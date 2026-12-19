@@ -51,6 +51,12 @@ type Service struct {
 	// service actually needs from auth.
 	tokens TokenRegistry
 
+	// routes is the opcode registry: which opcodes are routed and what each
+	// does (table in boot.go). Built once in New, read-only after — drain
+	// reads it under s.mu on every message, and concurrent reads of a
+	// fully-built map are safe while mutation would not be.
+	routes map[uint32]route
+
 	mu       sync.Mutex
 	sessions map[string]*clientSession // keyed by remote address
 
@@ -134,7 +140,7 @@ func (cs *clientSession) close() {
 // New creates a game service. tokens resolves auth tokens to session keys and
 // st persists blood messages; both must be non-nil.
 func New(cfg config.Config, log *slog.Logger, tokens TokenRegistry, st PersistedState) *Service {
-	return &Service{
+	s := &Service{
 		cfg:          cfg,
 		log:          log,
 		tokens:       tokens,
@@ -146,6 +152,10 @@ func New(cfg config.Config, log *slog.Logger, tokens TokenRegistry, st Persisted
 		mirrorKnight: newSignStoreFrom(firstMirrorKnightSignID),
 		quickMatch:   newQuickMatchStore(),
 	}
+	// Method values bind s; handlers run only after New returns, by which
+	// point every field above is set.
+	s.routes = newRoutes(s)
+	return s
 }
 
 // Name implements core.Service.

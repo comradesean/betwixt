@@ -1,6 +1,7 @@
 package game
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"testing"
@@ -10,20 +11,23 @@ import (
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/frpg/rudp"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
+	"github.com/sstreight/dso/internal/server/authtoken"
+	"github.com/sstreight/dso/internal/server/store"
 )
 
 // signTestService builds a service with two sessions registered, so pushes have
-// somewhere to go. Signs are memory-only, so no store is needed.
+// somewhere to go. Signs are memory-only and the store goes unused, but New
+// requires a non-nil PersistedState, so an in-memory store rides along — and
+// building through New is what gives the service its opcode registry.
 func signTestService(t *testing.T) (*Service, logger, *clientSession, *clientSession) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc := &Service{
-		cfg: config.Default(), log: log,
-		signs:        newSignStore(),
-		mirrorKnight: newSignStoreFrom(firstMirrorKnightSignID),
-		quickMatch:   newQuickMatchStore(),
-		sessions:     make(map[string]*clientSession),
+	st, err := store.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := New(config.Default(), log, authtoken.NewRegistry(), st)
 
 	host := newTestSession("comradesean", 1)
 	summoner := newTestSession("mgnomad2", 2)

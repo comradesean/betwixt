@@ -61,3 +61,32 @@ the switch's case labels.
    `opPushManagementText` (0x0389) and `opPushRegulationFileUpdate` (0x038B) are server→client
    PushMessageId values carried on outgoing pushes — correctly unrouted. The golden map is not full
    declaration coverage; do not read it as such in Phase 1.
+
+## Phase 1 outcome
+
+**2026-12-19.** The 66-case switch and `handledOpcodes` silence map are now one opcode registry.
+Three obligations discharged:
+
+- **Walk calls handleMessage:** `TestDispatchRoutingCharacterization` now invokes `handleMessage`
+  rather than mirroring its tri-state logic in `walkDispatch`. The phase-review concern about a
+  refactor that changes only `handleMessage`'s tri-state logic is resolved — the walk sees the real
+  dispatch path.
+
+- **Unhandled-branch probe:** `TestUnhandledOpcodeStaysUnhandled` pins that opcode 0x0389
+  (`opPushManagementText`, a server→client push constant) remains unregistered in the new table and
+  yields `(nil, false)` when walked through `handleMessage`. If a future phase ever routes 0x0389
+  (it should not; it is an outgoing push), this probe fails by design — intentional, not a
+  regression.
+
+- **Enumeration test retired:** `TestHandledOpcodesAreAllDispatched` is gone. The sync invariant it
+  guarded (every key of the golden map is also a case in the switch) is now structural: there is one
+  registry, one lookup. The enumeration in `opcodes_test.go` is registry-based; the regex
+  source-parser over `boot.go` case labels is deleted.
+
+Diagnostic readability is hex-only until Phase 2's optional `Opcode.String()`. The `opcodeName`
+helper is gone (hex-only in failure messages); adding it back would require a parallel
+`uint32→string` map (a drift-prone structure the registry fold just eliminated). A Phase 2 typed
+`Opcode` with a `String()` method would restore names cleanly.
+
+An optional "expose registered opcode set" accessor (for corpus tooling) is deferred to the first
+real consumer — no caller exists today, so no interface is defined speculatively.

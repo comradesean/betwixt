@@ -15,15 +15,21 @@ import (
 	"github.com/sstreight/dso/internal/server/store"
 )
 
-// Characterization of the dispatch table: what every opcode does today, pinned
-// before the table is restructured.
+// Characterization of the dispatch table: what every opcode does, pinned before
+// the table was restructured (Phase 0) and kept as the proof that the Phase 1
+// registry fold preserved it.
 //
-// Routing is owned by two structures that must be edited together — the switch
-// in boot.go and the handledOpcodes silence map — and the tri-state outcome
-// (reply / deliberate silence / unhandled) is spread across the switch
-// default, the map, and drain's nil checks. The golden map below is the
-// before-picture: a later restructure that merges the two structures into one
-// registry has to reproduce it opcode for opcode, or these tests fail.
+// Routing used to be owned by two structures that had to be edited together —
+// the switch in boot.go and the handledOpcodes silence map — and the tri-state
+// outcome (reply / deliberate silence / unhandled) was spread across the switch
+// default, the map, and drain's nil checks. Phase 1 merged both into the opcode
+// registry (boot.go's newRoutes): one entry per opcode, its handler, and
+// whether silence is the deliberate answer. The golden map below is the
+// before-picture and the after-proof at once — the registry has to reproduce it
+// opcode for opcode, or these tests fail. The sync-invariant test that guarded
+// the two structures' overlap (TestHandledOpcodesAreAllDispatched) went with
+// the merge, as its own comment predicted: the hazard cannot exist in one
+// structure.
 //
 // Only routing is pinned, never handler internals. The walk feeds every opcode
 // an empty payload and records the shape of the answer; what the handlers do
@@ -43,18 +49,18 @@ type dispatchOutcome struct {
 	kind     string
 	replyLen int // length of the reply payload; only meaningful for outcomeReply
 
-	// inSilenceMap records handledOpcodes membership separately from kind.
-	// The empty-payload error masks it: 13 of the 15 silence-map members
-	// reject an empty payload before returning nil, so kind alone would show
-	// them as errors and never reveal the set. Phase 1 folds the map into the
-	// registry's silent flag; pinning membership per opcode is what proves the
-	// fold preserved it.
-	inSilenceMap bool
+	// silent records the registry's silent flag separately from kind.
+	// The empty-payload error masks it: 13 of the 15 silent members reject an
+	// empty payload before returning nil, so kind alone would show them as
+	// errors and never reveal the set. The flag absorbed the handledOpcodes
+	// map in Phase 1; pinning membership per opcode is what proves the fold
+	// preserved it.
+	silent bool
 }
 
 const (
 	outcomeReply     = "reply"     // dispatch returned a payload; drain sends it
-	outcomeSilent    = "silent"    // dispatch returned nil and handledOpcodes claims the opcode
+	outcomeSilent    = "silent"    // nil reply and the registry's silent flag claims the opcode
 	outcomeUnhandled = "unhandled" // dispatch returned nil and nothing claims the opcode
 	outcomeError     = "error"     // dispatch returned an error
 )
@@ -68,13 +74,13 @@ const (
 // The shape is dominated by empty payloads: 58 of the 66 request messages are
 // proto2 with required fields, so an empty payload fails proto.Unmarshal
 // before any handler logic runs and the outcome is error. The error still
-// pins the routing fact that matters here — the case was reached, and the
-// default branch cannot produce one — while what the handler would answer a
-// real payload stays unpinned on purpose; the existing game tests own that.
+// pins the routing fact that matters here — the route was reached, and an
+// unregistered opcode cannot produce one — while what the handler would answer
+// a real payload stays unpinned on purpose; the existing game tests own that.
 // The 8 opcodes whose messages carry no required fields show their true
 // outcome. Nothing classifies as unhandled: every routed opcode answers, is
-// silent, or errors, and no handler returns nil without its opcode being in
-// handledOpcodes.
+// silent, or errors, and no handler returns nil without its route being marked
+// silent.
 var goldenDispatchRouting = map[uint32]dispatchOutcome{
 	// Six opcodes answer an empty payload. The four probes reply with a
 	// zero-length buffer — their request messages are empty, and
@@ -90,18 +96,18 @@ var goldenDispatchRouting = map[uint32]dispatchOutcome{
 
 	// Two opcodes are deliberately silent on an empty payload: the notify
 	// handlers whose messages carry no required fields and whose handlers
-	// return nil, nil. (The other thirteen handledOpcodes members error on
-	// the empty payload and are marked inSilenceMap below.)
-	opRequestNotifyRingBell:  {kind: outcomeSilent, inSilenceMap: true},
-	opRequestNotifyKillEnemy: {kind: outcomeSilent, inSilenceMap: true},
+	// return nil, nil. (The other thirteen silent members error on the empty
+	// payload and are marked silent below.)
+	opRequestNotifyRingBell:  {kind: outcomeSilent, silent: true},
+	opRequestNotifyKillEnemy: {kind: outcomeSilent, silent: true},
 
 	// The other 58 opcodes error on an empty payload — a proto2 required
-	// field is unset — which proves the case was reached but masks
-	// everything past unmarshalling. inSilenceMap marks the thirteen
-	// silence-map members whose membership the error would otherwise hide.
+	// field is unset — which proves the route was reached but masks
+	// everything past unmarshalling. silent marks the thirteen silent members
+	// whose membership the error would otherwise hide.
 	opRequestSendMessageToPlayers:       {kind: outcomeError},
 	opRequestWaitForUserLogin:           {kind: outcomeError},
-	opRequestCreateBloodstain:           {kind: outcomeError, inSilenceMap: true},
+	opRequestCreateBloodstain:           {kind: outcomeError, silent: true},
 	opRequestGetBloodstainList:          {kind: outcomeError},
 	opRequestGetDeadingGhost:            {kind: outcomeError},
 	opRequestCreateSign:                 {kind: outcomeError},
@@ -116,7 +122,7 @@ var goldenDispatchRouting = map[uint32]dispatchOutcome{
 	opRequestGetMirrorKnightSignList:    {kind: outcomeError},
 	opRequestSummonMirrorKnightSign:     {kind: outcomeError},
 	opRequestRejectMirrorKnightSign:     {kind: outcomeError},
-	opRequestUpdatePlayerCharacter:      {kind: outcomeError, inSilenceMap: true},
+	opRequestUpdatePlayerCharacter:      {kind: outcomeError, silent: true},
 	opRequestGetPlayerCharacter:         {kind: outcomeError},
 	opRequestCreateBloodMessage:         {kind: outcomeError},
 	opRequestRemoveBloodMessage:         {kind: outcomeError},
@@ -129,127 +135,99 @@ var goldenDispatchRouting = map[uint32]dispatchOutcome{
 	opRequestGetLoginPlayerCharacter:    {kind: outcomeError},
 	opRequestGetPlayerCharacterList:     {kind: outcomeError},
 	opRequestUpdateLoginPlayerCharacter: {kind: outcomeError},
-	opRequestUpdatePlayerStatus:         {kind: outcomeError, inSilenceMap: true},
+	opRequestUpdatePlayerStatus:         {kind: outcomeError, silent: true},
 	opRequestGetBreakInTargetList:       {kind: outcomeError},
 	opRequestBreakInTarget:              {kind: outcomeError},
 	opRequestRejectBreakInTarget:        {kind: outcomeError},
 	opRequestGetVisitorList:             {kind: outcomeError},
 	opRequestVisit:                      {kind: outcomeError},
 	opRequestRejectVisit:                {kind: outcomeError},
-	opRequestNotifyMirrorKnight:         {kind: outcomeError, inSilenceMap: true},
+	opRequestNotifyMirrorKnight:         {kind: outcomeError, silent: true},
 	opRequestRegisterQuickMatch:         {kind: outcomeError},
 	opRequestUnregisterQuickMatch:       {kind: outcomeError},
 	opRequestUpdateQuickMatch:           {kind: outcomeError},
 	opRequestSearchQuickMatch:           {kind: outcomeError},
 	opRequestJoinQuickMatch:             {kind: outcomeError},
 	opRequestRejectQuickMatch:           {kind: outcomeError},
-	opRequestNotifyJoinGuestPlayer:      {kind: outcomeError, inSilenceMap: true},
-	opRequestNotifyLeaveGuestPlayer:     {kind: outcomeError, inSilenceMap: true},
-	opRequestNotifyJoinSession:          {kind: outcomeError, inSilenceMap: true},
-	opRequestNotifyLeaveSession:         {kind: outcomeError, inSilenceMap: true},
+	opRequestNotifyJoinGuestPlayer:      {kind: outcomeError, silent: true},
+	opRequestNotifyLeaveGuestPlayer:     {kind: outcomeError, silent: true},
+	opRequestNotifyJoinSession:          {kind: outcomeError, silent: true},
+	opRequestNotifyLeaveSession:         {kind: outcomeError, silent: true},
 	opRequestGetAnnounceMessageList:     {kind: outcomeError},
-	opRequestNotifyKillPlayer:           {kind: outcomeError, inSilenceMap: true},
-	opRequestNotifyDeath:                {kind: outcomeError, inSilenceMap: true},
-	opRequestNotifyOfflineDeathCount:    {kind: outcomeError, inSilenceMap: true},
+	opRequestNotifyKillPlayer:           {kind: outcomeError, silent: true},
+	opRequestNotifyDeath:                {kind: outcomeError, silent: true},
+	opRequestNotifyOfflineDeathCount:    {kind: outcomeError, silent: true},
 	opRequestRegisterPowerStoneData:     {kind: outcomeError},
 	opRequestGetPowerStoneRanking:       {kind: outcomeError},
 	opRequestGetPowerStoneMyRanking:     {kind: outcomeError},
-	opRequestNotifyBuyItem:              {kind: outcomeError, inSilenceMap: true},
-	opRequestNotifyDisconnectSession:    {kind: outcomeError, inSilenceMap: true},
+	opRequestNotifyBuyItem:              {kind: outcomeError, silent: true},
+	opRequestNotifyDisconnectSession:    {kind: outcomeError, silent: true},
 	opRequestGetRightMatchingArea:       {kind: outcomeError},
 }
 
-// TestDispatchRoutingCharacterization walks every opcode the package routes and
+// TestDispatchRoutingCharacterization walks every opcode the registry routes and
 // compares the outcome against the golden map in both directions: an opcode
 // that lost its route, gained one, or changed its answer all fail here.
 func TestDispatchRoutingCharacterization(t *testing.T) {
-	// The enumeration is the same source reader opcodes_test.go uses: every
-	// case label in dispatch, resolved to its constant's value. The package
-	// declares 68 op* constants and routes 66 of them. The two it does not
-	// route — opPushManagementText (0x0389) and opPushRegulationFileUpdate
-	// (0x038B) — are server-to-client PushMessageId values carried on outgoing
-	// pushes, not incoming request opcodes, and are correctly absent from
-	// dispatch. So the walk covers every opcode the package routes, but not
-	// every constant it declares; whoever rewires this in Phase 1 must not read
-	// the golden map as full declaration coverage.
+	// The enumeration is the registry itself, through opcodes_test.go's
+	// dispatchedOpcodes. The package declares 68 op* constants and routes 66
+	// of them. The two it does not route — opPushManagementText (0x0389) and
+	// opPushRegulationFileUpdate (0x038B) — are server-to-client PushMessageId
+	// values carried on outgoing pushes, not incoming request opcodes, and are
+	// correctly absent from the registry. So the walk covers every opcode the
+	// package routes, but not every constant it declares; the golden map must
+	// not be read as full declaration coverage.
+	//
+	// The walk used to also check that two case labels resolving to the same
+	// value could not collapse a map entry; registry keys are distinct by
+	// construction, so that hazard died with the source parser.
 	routed := dispatchedOpcodes(t)
 
-	names := make(map[uint32]string, len(routed))
-	for name, op := range routed {
-		names[op] = name
-	}
-
 	got := make(map[uint32]dispatchOutcome, len(routed))
-	for _, op := range routed {
+	for op := range routed {
 		got[op] = walkDispatch(t, op)
-	}
-	// Two case labels resolving to the same value would silently collapse a
-	// map entry; the golden map is keyed by value, so it must not lose any.
-	if len(got) != len(routed) {
-		t.Fatalf("%d dispatch cases resolved to %d distinct opcode values; entries "+
-			"would be lost from the comparison", len(routed), len(got))
 	}
 
 	for op, want := range goldenDispatchRouting {
 		actual, ok := got[op]
 		if !ok {
-			t.Errorf("%#04x (%s) is in the golden map but nothing dispatches it "+
-				"anymore", op, opcodeName(names, op))
+			t.Errorf("%#04x is in the golden map but nothing routes it anymore", op)
 			continue
 		}
 		if actual != want {
-			t.Errorf("%#04x (%s) routing changed: golden=%+v actual=%+v",
-				op, opcodeName(names, op), want, actual)
+			t.Errorf("%#04x routing changed: golden=%+v actual=%+v", op, want, actual)
 		}
 	}
 	for op, actual := range got {
 		if _, ok := goldenDispatchRouting[op]; !ok {
-			t.Errorf("%#04x (%s) routes to %+v but is absent from the golden map; "+
-				"if the routing is intended, record it there", op, opcodeName(names, op), actual)
+			t.Errorf("%#04x routes to %+v but is absent from the golden map; "+
+				"if the routing is intended, record it there", op, actual)
 		}
 	}
 }
 
-// opcodeName resolves an opcode to its constant's name for a diagnostic. The
-// names map is built from the routed set, so an opcode that lost its route —
-// exactly the case the dropped-route report covers — has no entry there; print
-// a marker instead of empty parens.
-func opcodeName(names map[uint32]string, op uint32) string {
-	if name, ok := names[op]; ok {
-		return name
-	}
-	return "unrouted or unnamed"
-}
-
-// TestHandledOpcodesAreAllDispatched pins the sync hazard between the two
-// structures that share ownership of "answered with silence": every key of
-// handledOpcodes must also appear as a case in dispatch.
-//
-// The hazard is quiet in exactly the direction that matters. An opcode in the
-// map but not in the switch is dispatched to the default branch, and
-// handleMessage then reports it handled purely because of the map — so the
-// message vanishes with no handler run and not even the "no handler, not
-// replying" capture log that an unimplemented opcode produces. Adding a
-// deliberately-silent opcode means editing both structures; this test is what
-// fails when only one of them is edited. When the two structures are merged
-// into a single registry the hazard disappears with them, and this test goes
-// too.
-func TestHandledOpcodesAreAllDispatched(t *testing.T) {
-	routed := map[uint32]bool{}
-	for _, op := range dispatchedOpcodes(t) {
-		routed[op] = true
-	}
-	for op := range handledOpcodes {
-		if !routed[op] {
-			t.Errorf("%#04x is listed in handledOpcodes but has no case in "+
-				"dispatch; the map would mark it handled while no handler runs, "+
-				"and the message would be dropped without a log line", op)
-		}
+// TestUnhandledOpcodeStaysUnhandled pins the third state of handleMessage's
+// tri-state. The golden walk only covers routed opcodes, and every routed opcode
+// answers, is silent, or errors — so nothing else pinned the unregistered branch:
+// a handleMessage refactor that flipped handled=true for nil-reply, non-silent
+// opcodes would have passed every other test in the package. This probe walks an
+// opcode the registry must never route — opPushManagementText, a server-to-client
+// PushMessageId value (tasks/dispatch-characterization.md oddity 8) — through the
+// same handleMessage entry point drain uses, and requires the capture-signal
+// outcome: no reply, not handled. That is the (nil, false, nil) return the "no
+// handler, not replying" log in drain keys off; losing it would silence the
+// signal the next handlers get built from.
+func TestUnhandledOpcodeStaysUnhandled(t *testing.T) {
+	outcome := walkDispatch(t, opPushManagementText)
+	if outcome.kind != outcomeUnhandled || outcome.silent {
+		t.Errorf("%#04x is unrouted but handleMessage classified it %+v; want "+
+			"{kind:%s} with no silence claim", opPushManagementText, outcome,
+			outcomeUnhandled)
 	}
 }
 
-// walkDispatch runs dispatch for one opcode against a pristine service and
-// classifies the outcome.
+// walkDispatch runs one opcode through handleMessage — the same entry point
+// drain uses — against a pristine service and classifies the outcome.
 //
 // Everything is rebuilt per opcode — store, service, session — because several
 // handlers write (bloodstains, quick-match registrations, world counters) and
@@ -258,10 +236,15 @@ func TestHandledOpcodesAreAllDispatched(t *testing.T) {
 // session's send function discards, so a handler that pushes on an empty
 // payload writes into a void instead of dereferencing a nil conn.
 //
-// Classification mirrors handleMessage: error first, then reply, then the
-// silence map, then unhandled. (An opcode that is both in handledOpcodes and
-// answered by its handler would classify as reply — handleMessage would send
-// that reply too, so the pin matches the wire behavior either way.)
+// The walk calls handleMessage rather than dispatch and classifies by the
+// tri-state it returns: error first, then reply, then handled-but-silent, then
+// unhandled. Phase 0 called dispatch directly and mirrored handleMessage's
+// classification order here by hand, which left handleMessage's own logic
+// unpinned — a refactor that changed the tri-state without changing routing
+// would have passed. Calling it is what the Phase 0 review note asked Phase 1
+// to do. (An opcode that is both silent and answered by its handler still
+// classifies as reply — handleMessage would send that reply too, so the pin
+// matches the wire behavior either way.)
 func walkDispatch(t *testing.T, op uint32) dispatchOutcome {
 	t.Helper()
 
@@ -284,8 +267,8 @@ func walkDispatch(t *testing.T, op uint32) dispatchOutcome {
 	}
 	t.Cleanup(cs.close)
 
-	reply, err := svc.dispatch(log, cs, op, nil)
-	outcome := dispatchOutcome{inSilenceMap: handledOpcodes[op]}
+	reply, handled, err := svc.handleMessage(log, cs, op, nil)
+	outcome := dispatchOutcome{silent: svc.routes[op].silent}
 	switch {
 	case err != nil:
 		outcome.kind = outcomeError
@@ -301,7 +284,7 @@ func walkDispatch(t *testing.T, op uint32) dispatchOutcome {
 		}
 		outcome.kind = outcomeReply
 		outcome.replyLen = len(reply)
-	case handledOpcodes[op]:
+	case handled:
 		outcome.kind = outcomeSilent
 	default:
 		outcome.kind = outcomeUnhandled

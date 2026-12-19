@@ -38,185 +38,138 @@ func (s *Service) handleMessage(log logger, cs *clientSession, msgType uint32, p
 	if err != nil {
 		return nil, true, err
 	}
-	if reply == nil && !handledOpcodes[msgType] {
+	// An unregistered opcode misses the map and reads silent=false, exactly as
+	// a miss in the handledOpcodes map this replaced: nil reply, not handled.
+	if reply == nil && !s.routes[msgType].silent {
 		return nil, false, nil
 	}
 	return reply, true, nil
 }
 
-// handledOpcodes lists opcodes we deliberately answer with no reply, so they are
-// not mistaken for unimplemented ones.
-var handledOpcodes = map[uint32]bool{
-	opRequestUpdatePlayerStatus:      true,
-	opRequestUpdatePlayerCharacter:   true,
-	opRequestCreateBloodstain:        true,
-	opRequestNotifyDeath:             true,
-	opRequestNotifyOfflineDeathCount: true,
-	opRequestNotifyKillPlayer:        true,
-	opRequestNotifyJoinSession:       true,
-	opRequestNotifyLeaveSession:      true,
-	opRequestNotifyJoinGuestPlayer:   true,
-	opRequestNotifyLeaveGuestPlayer:  true,
-	opRequestNotifyRingBell:          true,
-	opRequestNotifyKillEnemy:         true,
-	opRequestNotifyBuyItem:           true,
-	opRequestNotifyDisconnectSession: true,
-	opRequestNotifyMirrorKnight:      true,
+// route is one opcode's routing decision: the handler that answers it, and
+// whether the answer is deliberately silence.
+//
+// The type folds together the two structures that used to own routing — the
+// switch in dispatch and the handledOpcodes silence map — which had to be
+// edited in lockstep: adding a deliberately-silent opcode meant touching both,
+// and a test existed only to catch edits that touched one. silent absorbed
+// that map. One registry entry now carries the whole decision.
+type route struct {
+	// handle answers the opcode: payload in, reply-or-error out, the same
+	// shape every dispatch case had.
+	handle func(log logger, cs *clientSession, payload []byte) ([]byte, error)
+
+	// silent marks opcodes we deliberately answer with no reply, so they are
+	// not mistaken for unimplemented ones. (Formerly the handledOpcodes map.)
+	silent bool
 }
 
+// newRoutes builds the opcode registry: every opcode the server routes, in the
+// order the dispatch switch used to list them. Handler bodies stay in their own
+// files, where the per-opcode capture evidence lives; only the routing moves
+// here. Adding an opcode is one entry here plus its handler — there is no
+// second structure to remember.
+//
+// Built once in New and never mutated after: drain reads the registry under
+// s.mu on every message, and concurrent reads of a fully-built map are safe
+// while mutation after construction would not be.
+func newRoutes(s *Service) map[uint32]route {
+	return map[uint32]route{
+		opRequestWaitForUserLogin:           {handle: s.handleWaitForUserLogin},
+		opRequestGetAnnounceMessageList:     {handle: s.handleGetAnnounceMessageList},
+		opRequestUpdateLoginPlayerCharacter: {handle: s.handleUpdateLoginPlayerCharacter},
+
+		opRequestCreateBloodMessage:        {handle: s.handleCreateBloodMessage},
+		opRequestGetBloodMessageList:       {handle: s.handleGetBloodMessageList},
+		opRequestReentryBloodMessage:       {handle: s.handleReentryBloodMessage},
+		opRequestRemoveBloodMessage:        {handle: s.handleRemoveBloodMessage},
+		opRequestEvaluateBloodMessage:      {handle: s.handleEvaluateBloodMessage},
+		opRequestGetBloodMessageEvaluation: {handle: s.handleGetBloodMessageEvaluation},
+
+		opRequestCreateBloodstain:  {handle: s.handleCreateBloodstain, silent: true},
+		opRequestGetBloodstainList: {handle: s.handleGetBloodstainList},
+		opRequestGetDeadingGhost:   {handle: s.handleGetDeadingGhost},
+
+		opRequestCreateGhostData:  {handle: s.handleCreateGhostData},
+		opRequestGetGhostDataList: {handle: s.handleGetGhostDataList},
+
+		opRequestCreateSign:  {handle: s.handleCreateSign},
+		opRequestUpdateSign:  {handle: s.handleUpdateSign},
+		opRequestRemoveSign:  {handle: s.handleRemoveSign},
+		opRequestGetSignList: {handle: s.handleGetSignList},
+		opRequestSummonSign:  {handle: s.handleSummonSign},
+		opRequestRejectSign:  {handle: s.handleRejectSign},
+
+		opRequestCreateMirrorKnightSign:  {handle: s.handleCreateMirrorKnightSign},
+		opRequestUpdateMirrorKnightSign:  {handle: s.handleUpdateMirrorKnightSign},
+		opRequestRemoveMirrorKnightSign:  {handle: s.handleRemoveMirrorKnightSign},
+		opRequestGetMirrorKnightSignList: {handle: s.handleGetMirrorKnightSignList},
+		opRequestSummonMirrorKnightSign:  {handle: s.handleSummonMirrorKnightSign},
+		opRequestRejectMirrorKnightSign:  {handle: s.handleRejectMirrorKnightSign},
+		opRequestNotifyMirrorKnight:      {handle: s.handleNotifyMirrorKnight, silent: true},
+
+		opRequestGetTotalDeathCount:      {handle: s.handleGetTotalDeathCount},
+		opRequestNotifyDeath:             {handle: s.handleNotifyDeath, silent: true},
+		opRequestNotifyOfflineDeathCount: {handle: s.handleNotifyOfflineDeathCount, silent: true},
+		opRequestNotifyKillPlayer:        {handle: s.handleNotifyKillPlayer, silent: true},
+
+		opRequestRegisterPowerStoneData:         {handle: s.handleRegisterPowerStoneData},
+		opRequestGetPowerStoneRanking:           {handle: s.handleGetPowerStoneRanking},
+		opRequestGetPowerStoneMyRanking:         {handle: s.handleGetPowerStoneMyRanking},
+		opRequestGetPowerStoneRankingRecordCoun: {handle: s.handleGetPowerStoneRankingRecordCount},
+
+		opRequestSendMessageToPlayers: {handle: s.handleSendMessageToPlayers},
+
+		opRequestRegisterQuickMatch:   {handle: s.handleRegisterQuickMatch},
+		opRequestUnregisterQuickMatch: {handle: s.handleUnregisterQuickMatch},
+		opRequestUpdateQuickMatch:     {handle: s.handleUpdateQuickMatch},
+		opRequestSearchQuickMatch:     {handle: s.handleSearchQuickMatch},
+		opRequestJoinQuickMatch:       {handle: s.handleJoinQuickMatch},
+		opRequestRejectQuickMatch:     {handle: s.handleRejectQuickMatch},
+
+		opRequestGetRightMatchingArea: {handle: s.handleGetRightMatchingArea},
+
+		opRequestGetVisitorList: {handle: s.handleGetVisitorList},
+		opRequestVisit:          {handle: s.handleVisit},
+		opRequestRejectVisit:    {handle: s.handleRejectVisit},
+
+		opRequestGetBreakInTargetList: {handle: s.handleGetBreakInTargetList},
+		opRequestBreakInTarget:        {handle: s.handleBreakInTarget},
+		opRequestRejectBreakInTarget:  {handle: s.handleRejectBreakInTarget},
+
+		opRequestGetLoginPlayerCharacter: {handle: s.handleGetLoginPlayerCharacter},
+		opRequestGetPlayerCharacter:      {handle: s.handleGetPlayerCharacter},
+		opRequestGetPlayerCharacterList:  {handle: s.handleGetPlayerCharacterList},
+
+		opServerPing:                     {handle: s.handleServerPing},
+		opRequestMeasureUploadBandwidth:  {handle: s.handleMeasureUploadBandwidth},
+		opRequestMeasureDownloadBandwith: {handle: s.handleMeasureDownloadBandwidth},
+		opRequestBenchmarkThroughput:     {handle: s.handleBenchmarkThroughput},
+
+		opRequestNotifyJoinSession:       {handle: s.handleNotifyJoinSession, silent: true},
+		opRequestNotifyLeaveSession:      {handle: s.handleNotifyLeaveSession, silent: true},
+		opRequestNotifyJoinGuestPlayer:   {handle: s.handleNotifyJoinGuestPlayer, silent: true},
+		opRequestNotifyLeaveGuestPlayer:  {handle: s.handleNotifyLeaveGuestPlayer, silent: true},
+		opRequestNotifyRingBell:          {handle: s.handleNotifyRingBell, silent: true},
+		opRequestNotifyKillEnemy:         {handle: s.handleNotifyKillEnemy, silent: true},
+		opRequestNotifyBuyItem:           {handle: s.handleNotifyBuyItem, silent: true},
+		opRequestNotifyDisconnectSession: {handle: s.handleNotifyDisconnectSession, silent: true},
+
+		opRequestUpdatePlayerStatus:    {handle: s.handleUpdatePlayerStatus, silent: true},
+		opRequestUpdatePlayerCharacter: {handle: s.handleUpdatePlayerCharacter, silent: true},
+	}
+}
+
+// dispatch routes one message to its registered handler. An opcode with no
+// entry returns nil, nil — drain turns that into the "no handler, not
+// replying" capture log, which is the signal the remaining handlers get built
+// from.
 func (s *Service) dispatch(log logger, cs *clientSession, msgType uint32, payload []byte) ([]byte, error) {
-	switch msgType {
-	case opRequestWaitForUserLogin:
-		return s.handleWaitForUserLogin(log, cs, payload)
-	case opRequestGetAnnounceMessageList:
-		return s.handleGetAnnounceMessageList(log, cs, payload)
-	case opRequestUpdateLoginPlayerCharacter:
-		return s.handleUpdateLoginPlayerCharacter(log, cs, payload)
-
-	case opRequestCreateBloodMessage:
-		return s.handleCreateBloodMessage(log, cs, payload)
-	case opRequestGetBloodMessageList:
-		return s.handleGetBloodMessageList(log, cs, payload)
-	case opRequestReentryBloodMessage:
-		return s.handleReentryBloodMessage(log, cs, payload)
-	case opRequestRemoveBloodMessage:
-		return s.handleRemoveBloodMessage(log, cs, payload)
-	case opRequestEvaluateBloodMessage:
-		return s.handleEvaluateBloodMessage(log, cs, payload)
-	case opRequestGetBloodMessageEvaluation:
-		return s.handleGetBloodMessageEvaluation(log, cs, payload)
-
-	case opRequestCreateBloodstain:
-		return s.handleCreateBloodstain(log, cs, payload)
-	case opRequestGetBloodstainList:
-		return s.handleGetBloodstainList(log, cs, payload)
-	case opRequestGetDeadingGhost:
-		return s.handleGetDeadingGhost(log, cs, payload)
-
-	case opRequestCreateGhostData:
-		return s.handleCreateGhostData(log, cs, payload)
-	case opRequestGetGhostDataList:
-		return s.handleGetGhostDataList(log, cs, payload)
-
-	case opRequestCreateSign:
-		return s.handleCreateSign(log, cs, payload)
-	case opRequestUpdateSign:
-		return s.handleUpdateSign(log, cs, payload)
-	case opRequestRemoveSign:
-		return s.handleRemoveSign(log, cs, payload)
-	case opRequestGetSignList:
-		return s.handleGetSignList(log, cs, payload)
-	case opRequestSummonSign:
-		return s.handleSummonSign(log, cs, payload)
-	case opRequestRejectSign:
-		return s.handleRejectSign(log, cs, payload)
-
-	case opRequestCreateMirrorKnightSign:
-		return s.handleCreateMirrorKnightSign(log, cs, payload)
-	case opRequestUpdateMirrorKnightSign:
-		return s.handleUpdateMirrorKnightSign(log, cs, payload)
-	case opRequestRemoveMirrorKnightSign:
-		return s.handleRemoveMirrorKnightSign(log, cs, payload)
-	case opRequestGetMirrorKnightSignList:
-		return s.handleGetMirrorKnightSignList(log, cs, payload)
-	case opRequestSummonMirrorKnightSign:
-		return s.handleSummonMirrorKnightSign(log, cs, payload)
-	case opRequestRejectMirrorKnightSign:
-		return s.handleRejectMirrorKnightSign(log, cs, payload)
-	case opRequestNotifyMirrorKnight:
-		return s.handleNotifyMirrorKnight(log, cs, payload)
-
-	case opRequestGetTotalDeathCount:
-		return s.handleGetTotalDeathCount(log, cs, payload)
-	case opRequestNotifyDeath:
-		return s.handleNotifyDeath(log, cs, payload)
-	case opRequestNotifyOfflineDeathCount:
-		return s.handleNotifyOfflineDeathCount(log, cs, payload)
-	case opRequestNotifyKillPlayer:
-		return s.handleNotifyKillPlayer(log, cs, payload)
-
-	case opRequestRegisterPowerStoneData:
-		return s.handleRegisterPowerStoneData(log, cs, payload)
-	case opRequestGetPowerStoneRanking:
-		return s.handleGetPowerStoneRanking(log, cs, payload)
-	case opRequestGetPowerStoneMyRanking:
-		return s.handleGetPowerStoneMyRanking(log, cs, payload)
-	case opRequestGetPowerStoneRankingRecordCoun:
-		return s.handleGetPowerStoneRankingRecordCount(log, cs, payload)
-
-	case opRequestSendMessageToPlayers:
-		return s.handleSendMessageToPlayers(log, cs, payload)
-
-	case opRequestRegisterQuickMatch:
-		return s.handleRegisterQuickMatch(log, cs, payload)
-	case opRequestUnregisterQuickMatch:
-		return s.handleUnregisterQuickMatch(log, cs, payload)
-	case opRequestUpdateQuickMatch:
-		return s.handleUpdateQuickMatch(log, cs, payload)
-	case opRequestSearchQuickMatch:
-		return s.handleSearchQuickMatch(log, cs, payload)
-	case opRequestJoinQuickMatch:
-		return s.handleJoinQuickMatch(log, cs, payload)
-	case opRequestRejectQuickMatch:
-		return s.handleRejectQuickMatch(log, cs, payload)
-
-	case opRequestGetRightMatchingArea:
-		return s.handleGetRightMatchingArea(log, cs, payload)
-
-	case opRequestGetVisitorList:
-		return s.handleGetVisitorList(log, cs, payload)
-	case opRequestVisit:
-		return s.handleVisit(log, cs, payload)
-	case opRequestRejectVisit:
-		return s.handleRejectVisit(log, cs, payload)
-
-	case opRequestGetBreakInTargetList:
-		return s.handleGetBreakInTargetList(log, cs, payload)
-	case opRequestBreakInTarget:
-		return s.handleBreakInTarget(log, cs, payload)
-	case opRequestRejectBreakInTarget:
-		return s.handleRejectBreakInTarget(log, cs, payload)
-
-	case opRequestGetLoginPlayerCharacter:
-		return s.handleGetLoginPlayerCharacter(log, cs, payload)
-	case opRequestGetPlayerCharacter:
-		return s.handleGetPlayerCharacter(log, cs, payload)
-	case opRequestGetPlayerCharacterList:
-		return s.handleGetPlayerCharacterList(log, cs, payload)
-
-	case opServerPing:
-		return s.handleServerPing(log, cs, payload)
-	case opRequestMeasureUploadBandwidth:
-		return s.handleMeasureUploadBandwidth(log, cs, payload)
-	case opRequestMeasureDownloadBandwith:
-		return s.handleMeasureDownloadBandwidth(log, cs, payload)
-	case opRequestBenchmarkThroughput:
-		return s.handleBenchmarkThroughput(log, cs, payload)
-
-	case opRequestNotifyJoinSession:
-		return s.handleNotifyJoinSession(log, cs, payload)
-	case opRequestNotifyLeaveSession:
-		return s.handleNotifyLeaveSession(log, cs, payload)
-	case opRequestNotifyJoinGuestPlayer:
-		return s.handleNotifyJoinGuestPlayer(log, cs, payload)
-	case opRequestNotifyLeaveGuestPlayer:
-		return s.handleNotifyLeaveGuestPlayer(log, cs, payload)
-	case opRequestNotifyRingBell:
-		return s.handleNotifyRingBell(log, cs, payload)
-	case opRequestNotifyKillEnemy:
-		return s.handleNotifyKillEnemy(log, cs, payload)
-	case opRequestNotifyBuyItem:
-		return s.handleNotifyBuyItem(log, cs, payload)
-	case opRequestNotifyDisconnectSession:
-		return s.handleNotifyDisconnectSession(log, cs, payload)
-
-	case opRequestUpdatePlayerStatus:
-		return s.handleUpdatePlayerStatus(log, cs, payload)
-	case opRequestUpdatePlayerCharacter:
-		return s.handleUpdatePlayerCharacter(log, cs, payload)
-	default:
+	r, ok := s.routes[msgType]
+	if !ok {
 		return nil, nil
 	}
+	return r.handle(log, cs, payload)
 }
 
 // handleGetAnnounceMessageList answers the client's request for server

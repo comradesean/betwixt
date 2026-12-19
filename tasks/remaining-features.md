@@ -36,7 +36,7 @@ client connected.
 
 ## 2. ~~Telemetry notifies~~ — DONE (2026-08-05)
 
-All fire-and-forget (`M`): no reply, but they must be marked handled in `handledOpcodes` or they
+All fire-and-forget (`M`): no reply, but they must be registered in the opcode registry with `silent` set or they
 pollute the "no handler" log that is our main discovery signal.
 
 | Opcode | Message |

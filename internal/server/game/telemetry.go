@@ -13,9 +13,10 @@ import (
 //
 // All of these are "M" opcodes: the client sends them through its
 // no-response-callback path (EBOOT 0x1587DE8) and never retransmits, so none get
-// a reply. They must still be registered in handledOpcodes, or they land in the
-// "no handler" log alongside opcodes we genuinely have not built — and that log
-// is the main signal for finding the next thing to implement.
+// a reply. They must still be registered in the opcode registry with silent
+// set, or they land in the "no handler" log alongside opcodes we genuinely have
+// not built — and that log is the main signal for finding the next thing to
+// implement.
 //
 // The bell broadcast subsystem is not here despite sharing an opcode family: its
 // handler, region filter and synthetic-toll test rig live in bell.go, which is
