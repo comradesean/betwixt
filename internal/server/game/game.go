@@ -44,6 +44,11 @@ const (
 type Service struct {
 	srv *core.Server
 
+	// tokens resolves a client's auth token to the CWC key protecting its
+	// session. Held directly rather than reached through srv, so the dependency
+	// is narrow and says what this service actually needs from auth.
+	tokens TokenRegistry
+
 	mu       sync.Mutex
 	sessions map[string]*clientSession // keyed by remote address
 
@@ -129,6 +134,7 @@ func (cs *clientSession) close() {
 func New(srv *core.Server, st PersistedState) *Service {
 	return &Service{
 		srv:          srv,
+		tokens:       srv.Tokens,
 		sessions:     make(map[string]*clientSession),
 		store:        st,
 		ghosts:       newGhostStore(),
@@ -228,7 +234,7 @@ func (s *Service) session(pc net.PacketConn, from net.Addr, tok authtoken.Token)
 		return cs, nil
 	}
 
-	cwcKey, ok := s.srv.Tokens.Lookup(tok)
+	cwcKey, ok := s.tokens.Lookup(tok)
 	if !ok {
 		return nil, fmt.Errorf("unknown or expired auth token")
 	}
@@ -336,7 +342,7 @@ func (s *Service) pumpOnce() {
 		// find its token gone, and be stuck on "unknown or expired auth token"
 		// until it backed out to the menu and re-authenticated. A recoverable
 		// network blip became a hard kick.
-		s.srv.Tokens.Lookup(cs.token)
+		s.tokens.Lookup(cs.token)
 
 		if now.Sub(cs.lastSeen) > sessionIdle {
 			s.srv.Logger.Info("game session idle, dropping", "service", "game", "peer", key,
