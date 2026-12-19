@@ -52,6 +52,16 @@ func TestLoginResourcePushesFollowConfig(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			// The chest's payloads are built from the operator's extracted game
+			// data, which lives in /data/ and is not in the repo. Without it the
+			// chest contributes no pushes, so a case that expects any would fail
+			// for a reason unrelated to the ordering under test. Skip the same way
+			// the other data-dependent tests in this package do.
+			if len(tc.chest) > 0 {
+				mustReadOrSkip(t, lotFile)
+				mustReadOrSkip(t, onlineFile)
+			}
+
 			svc, log, _ := testService(t)
 			svc.srv.Config.ObeliskText = tc.obelisk
 			svc.srv.Config.EventChestRotation = tc.chest

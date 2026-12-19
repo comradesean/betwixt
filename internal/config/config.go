@@ -262,8 +262,8 @@ func Default() Config {
 		// to arrive in separate frames. See RegulationPushGapSeconds.
 		RegulationPushGapSeconds: 2,
 		BootstrapHTTPPort:        80,
-		DNSPort:                53,
-		DNSUpstream:            "8.8.8.8:53",
+		DNSPort:                  53,
+		DNSUpstream:              "8.8.8.8:53",
 		DNSRedirectHosts: []string{
 			"frpg2-ps3-ope.fromsoftware.jp",
 			"frpg2-ps3-internal.s3-website-us-west-2.amazonaws.com",
