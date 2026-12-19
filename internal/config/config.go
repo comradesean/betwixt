@@ -373,6 +373,23 @@ func (c Config) Validate() error {
 func (c Config) PrivateKeyPath() string { return c.KeyDir + "/server.private.pem" }
 func (c Config) PublicKeyPath() string  { return c.KeyDir + "/server.public.pem" }
 
+// AdvertisedAddressFor returns the address to hand a client in the handshake
+// replies. Clients on a private, loopback, or link-local network get the private
+// advertise address when one is configured, so two machines on the same LAN can
+// reach each other; everyone else gets the public AdvertiseAddress.
+func (c Config) AdvertisedAddressFor(peer netip.Addr) string {
+	if c.AdvertisePrivateAddress != "" && isPrivate(peer) {
+		return c.AdvertisePrivateAddress
+	}
+	return c.AdvertiseAddress
+}
+
+// isPrivate reports whether a peer lives on a network where the public address
+// would be unreachable without NAT hairpinning.
+func isPrivate(addr netip.Addr) bool {
+	return addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast()
+}
+
 func envStr(key, def string) string {
 	if v, ok := os.LookupEnv(key); ok {
 		return v
