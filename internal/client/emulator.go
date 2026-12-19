@@ -33,6 +33,16 @@ type Config struct {
 	DialTimeout time.Duration
 }
 
+// Emulator drives the login -> auth handshake against a server. The
+// connection parameters are plain data (Config); everything that dials
+// belongs to the Emulator.
+type Emulator struct {
+	cfg Config
+}
+
+// New returns an Emulator configured by cfg.
+func New(cfg Config) *Emulator { return &Emulator{cfg: cfg} }
+
 // AuthResult is what the auth handshake yields.
 type AuthResult struct {
 	AuthToken    [8]byte
@@ -41,21 +51,21 @@ type AuthResult struct {
 	GamePort     int
 }
 
-func (c Config) dialTimeout() time.Duration {
-	if c.DialTimeout == 0 {
+func (e *Emulator) dialTimeout() time.Duration {
+	if e.cfg.DialTimeout == 0 {
 		return 5 * time.Second
 	}
-	return c.DialTimeout
+	return e.cfg.DialTimeout
 }
 
 // RunLoginAuth performs the login query and the full auth handshake, returning
 // the game-server address, auth token, and negotiated game CWC key.
-func (c Config) RunLoginAuth(ctx context.Context) (AuthResult, error) {
-	authAddr, err := c.login(ctx)
+func (e *Emulator) RunLoginAuth(ctx context.Context) (AuthResult, error) {
+	authAddr, err := e.login(ctx)
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("login: %w", err)
 	}
-	res, err := c.auth(ctx, authAddr)
+	res, err := e.auth(ctx, authAddr)
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("auth: %w", err)
 	}
@@ -63,20 +73,20 @@ func (c Config) RunLoginAuth(ctx context.Context) (AuthResult, error) {
 }
 
 // login connects to the login server and returns the auth server's address.
-func (c Config) login(ctx context.Context) (string, error) {
-	conn, err := dial(ctx, c.LoginAddr, c.dialTimeout())
+func (e *Emulator) login(ctx context.Context) (string, error) {
+	conn, err := dial(ctx, e.cfg.LoginAddr, e.dialTimeout())
 	if err != nil {
 		return "", err
 	}
 	defer conn.Close()
 
 	stream := message.NewStream(conn)
-	enc, dec := frpgcipher.NewRSAClient(c.PublicKey)
+	enc, dec := frpgcipher.NewRSAClient(e.cfg.PublicKey)
 	stream.SetCiphers(enc, dec)
 
 	req := &sharedpb.RequestQueryLoginServerInfo{
-		PsnId:      proto.String(c.PSNID),
-		AppVersion: proto.Uint64(c.AppVersion),
+		PsnId:      proto.String(e.cfg.PSNID),
+		AppVersion: proto.Uint64(e.cfg.AppVersion),
 	}
 	body, err := proto.Marshal(req)
 	if err != nil {
@@ -100,15 +110,15 @@ func (c Config) login(ctx context.Context) (string, error) {
 }
 
 // auth performs the four-step auth handshake.
-func (c Config) auth(ctx context.Context, addr string) (AuthResult, error) {
-	conn, err := dial(ctx, addr, c.dialTimeout())
+func (e *Emulator) auth(ctx context.Context, addr string) (AuthResult, error) {
+	conn, err := dial(ctx, addr, e.dialTimeout())
 	if err != nil {
 		return AuthResult{}, err
 	}
 	defer conn.Close()
 
 	stream := message.NewStream(conn)
-	enc, dec := frpgcipher.NewRSAClient(c.PublicKey)
+	enc, dec := frpgcipher.NewRSAClient(e.cfg.PublicKey)
 	stream.SetCiphers(enc, dec)
 
 	var index uint32 = 1
@@ -145,8 +155,8 @@ func (c Config) auth(ctx context.Context, addr string) (AuthResult, error) {
 	index++
 	ss := &sharedpb.GetServiceStatus{
 		Id:         proto.Int64(1),
-		PsnId:      proto.String(c.PSNID),
-		AppVersion: proto.Int64(int64(c.AppVersion)),
+		PsnId:      proto.String(e.cfg.PSNID),
+		AppVersion: proto.Int64(int64(e.cfg.AppVersion)),
 	}
 	if body, err = proto.Marshal(ss); err != nil {
 		return AuthResult{}, err
@@ -178,9 +188,9 @@ func (c Config) auth(ctx context.Context, addr string) (AuthResult, error) {
 
 	// Step 4: ticket — send [gameKey(16) | ticket], receive the 56-byte info.
 	index++
-	ticketMsg := make([]byte, 0, 16+len(c.Ticket))
+	ticketMsg := make([]byte, 0, 16+len(e.cfg.Ticket))
 	ticketMsg = append(ticketMsg, gameKey...)
-	ticketMsg = append(ticketMsg, c.Ticket...)
+	ticketMsg = append(ticketMsg, e.cfg.Ticket...)
 	if err := stream.Send(message.Message{Type: message.PSNTicket, Index: index, Payload: ticketMsg}); err != nil {
 		return AuthResult{}, err
 	}

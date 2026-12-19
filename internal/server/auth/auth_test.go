@@ -69,13 +69,13 @@ func TestAuthCheckpoint2(t *testing.T) {
 	waitForPort(t, loginPort)
 	waitForPort(t, authPort)
 
-	emu := client.Config{
+	emu := client.New(client.Config{
 		LoginAddr:  net.JoinHostPort("127.0.0.1", strconv.Itoa(loginPort)),
 		PublicKey:  &priv.PublicKey,
 		PSNID:      "76561198000000000",
 		AppVersion: 17039619,
 		Ticket:     []byte("fake-psn-ticket-bytes"),
-	}
+	})
 	res, err := emu.RunLoginAuth(ctx)
 	if err != nil {
 		t.Fatalf("login+auth handshake failed: %v", err)

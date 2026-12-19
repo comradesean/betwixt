@@ -33,13 +33,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	emu := client.Config{
+	emu := client.New(client.Config{
 		LoginAddr:  *loginAddr,
 		PublicKey:  pub,
 		PSNID:      *psnID,
 		AppVersion: *appVersion,
 		Ticket:     []byte(*ticket),
-	}
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
