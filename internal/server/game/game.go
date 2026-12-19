@@ -78,7 +78,7 @@ type Service struct {
 // clientSession is one client's reliable-UDP session and its crypto state.
 type clientSession struct {
 	token     authtoken.Token
-	cipher    *frpgcipher.ServerUDPCipher
+	cipher    frpgcipher.UDPCipher
 	sess      *rudp.Session
 	conn      *rudp.MessageConn
 	lastSeen  time.Time
