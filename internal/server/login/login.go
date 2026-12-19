@@ -5,7 +5,9 @@ package login
 
 import (
 	"context"
+	"crypto/rsa"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"time"
@@ -25,23 +27,28 @@ const clientTimeout = 120 * time.Second
 
 // Service is the login TCP service.
 type Service struct {
-	srv *core.Server
+	cfg config.Config
+	log *slog.Logger
+	key *rsa.PrivateKey
 }
 
-// New creates a login service bound to the given server.
-func New(srv *core.Server) *Service { return &Service{srv: srv} }
+// New creates a login service. key is the server RSA private key the login
+// stream is encrypted with; the service reads its settings from cfg.
+func New(cfg config.Config, log *slog.Logger, key *rsa.PrivateKey) *Service {
+	return &Service{cfg: cfg, log: log, key: key}
+}
 
 // Name implements core.Service.
 func (s *Service) Name() string { return "login" }
 
 // Serve listens and accepts connections until ctx is cancelled.
 func (s *Service) Serve(ctx context.Context) error {
-	addr := fmt.Sprintf("%s:%d", s.srv.Config.BindAddress, s.srv.Config.LoginPort)
+	addr := fmt.Sprintf("%s:%d", s.cfg.BindAddress, s.cfg.LoginPort)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
 	}
-	s.srv.Logger.Info("login service listening", "addr", addr)
+	s.log.Info("login service listening", "addr", addr)
 
 	go func() {
 		<-ctx.Done()
@@ -62,15 +69,15 @@ func (s *Service) Serve(ctx context.Context) error {
 
 func (s *Service) handle(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
-	log := s.srv.Logger.With("service", "login", "peer", conn.RemoteAddr().String())
+	log := s.log.With("service", "login", "peer", conn.RemoteAddr().String())
 	log.Info("login connection opened")
 
-	if s.srv.Config.DebugRaw {
+	if s.cfg.DebugRaw {
 		conn = netdebug.Wrap(conn, log)
 	}
 
 	stream := message.NewStream(conn)
-	enc, dec := frpgcipher.NewRSAServer(s.srv.Key)
+	enc, dec := frpgcipher.NewRSAServer(s.key)
 	stream.SetCiphers(enc, dec)
 
 	for {
@@ -101,21 +108,21 @@ func (s *Service) handle(ctx context.Context, conn net.Conn) {
 			return
 		}
 
-		serverIP := s.srv.Config.AdvertiseAddress
+		serverIP := s.cfg.AdvertiseAddress
 		if peer, ok := peerAddr(conn); ok {
-			serverIP = s.srv.AdvertisedAddressFor(peer)
+			serverIP = s.cfg.AdvertisedAddressFor(peer)
 		}
 
 		// The PS3 client parses this message with all-varint fields and no
 		// string; see encodeServerInfoPS3 for the evidence. PC keeps the
 		// schema's string form.
 		var body []byte
-		if s.srv.Config.Platform == config.PlatformPS3 {
-			body, err = encodeServerInfoPS3(serverIP, uint16(s.srv.Config.AuthPort))
+		if s.cfg.Platform == config.PlatformPS3 {
+			body, err = encodeServerInfoPS3(serverIP, uint16(s.cfg.AuthPort))
 		} else {
 			resp := &sharedpb.RequestQueryLoginServerInfoResponse{
 				ServerIp: proto.String(serverIP),
-				Port:     proto.Int64(int64(s.srv.Config.AuthPort)),
+				Port:     proto.Int64(int64(s.cfg.AuthPort)),
 			}
 			body, err = proto.Marshal(resp)
 		}
@@ -129,7 +136,7 @@ func (s *Service) handle(ctx context.Context, conn net.Conn) {
 		}
 		log.Info("directed client to auth server",
 			"psn_id", req.GetPsnId(), "app_version", req.GetAppVersion(),
-			"auth_ip", serverIP, "auth_port", s.srv.Config.AuthPort)
+			"auth_ip", serverIP, "auth_port", s.cfg.AuthPort)
 	}
 }
 

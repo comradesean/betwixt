@@ -54,8 +54,8 @@ func run() error {
 		logger.Warn("auth mode is noop: any ticket is accepted; do not expose this on an untrusted network")
 	}
 
-	srv.AddService(login.New(srv))
-	srv.AddService(auth.New(srv))
+	srv.AddService(login.New(cfg, logger, srv.Key))
+	srv.AddService(auth.New(cfg, logger, srv.Key, srv.Tokens, srv.Auth))
 	st, err := store.Open(context.Background(), cfg.DatabasePath)
 	if err != nil {
 		return err

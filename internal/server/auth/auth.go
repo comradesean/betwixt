@@ -8,15 +8,19 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/rsa"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/crypto/frpgcipher"
 	"github.com/sstreight/dso/internal/frpg/message"
+	"github.com/sstreight/dso/internal/identity"
 	"github.com/sstreight/dso/internal/netdebug"
 	"github.com/sstreight/dso/internal/proto/sharedpb"
 	"github.com/sstreight/dso/internal/server/authtoken"
@@ -27,23 +31,31 @@ const clientTimeout = 120 * time.Second
 
 // Service is the auth TCP service.
 type Service struct {
-	srv *core.Server
+	cfg       config.Config
+	log       *slog.Logger
+	key       *rsa.PrivateKey
+	tokens    TokenRegistrar
+	validator identity.Validator
 }
 
-// New creates an auth service bound to the given server.
-func New(srv *core.Server) *Service { return &Service{srv: srv} }
+// New creates an auth service. key is the server RSA private key the handshake
+// begins with; tokens records each completed client's auth token against its
+// negotiated game key; validator checks the client's PSN ticket.
+func New(cfg config.Config, log *slog.Logger, key *rsa.PrivateKey, tokens TokenRegistrar, validator identity.Validator) *Service {
+	return &Service{cfg: cfg, log: log, key: key, tokens: tokens, validator: validator}
+}
 
 // Name implements core.Service.
 func (s *Service) Name() string { return "auth" }
 
 // Serve listens and accepts connections until ctx is cancelled.
 func (s *Service) Serve(ctx context.Context) error {
-	addr := fmt.Sprintf("%s:%d", s.srv.Config.BindAddress, s.srv.Config.AuthPort)
+	addr := fmt.Sprintf("%s:%d", s.cfg.BindAddress, s.cfg.AuthPort)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
 	}
-	s.srv.Logger.Info("auth service listening", "addr", addr)
+	s.log.Info("auth service listening", "addr", addr)
 
 	go func() {
 		<-ctx.Done()
@@ -64,16 +76,16 @@ func (s *Service) Serve(ctx context.Context) error {
 
 func (s *Service) handle(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
-	log := s.srv.Logger.With("service", "auth", "peer", conn.RemoteAddr().String())
+	log := s.log.With("service", "auth", "peer", conn.RemoteAddr().String())
 	log.Info("auth connection opened")
 
-	if s.srv.Config.DebugRaw {
+	if s.cfg.DebugRaw {
 		conn = netdebug.Wrap(conn, log)
 	}
 	stream := message.NewStream(conn)
 
 	// Stage 1: RSA handshake + CWC key exchange.
-	rsaEnc, rsaDec := frpgcipher.NewRSAServer(s.srv.Key)
+	rsaEnc, rsaDec := frpgcipher.NewRSAServer(s.key)
 	stream.SetCiphers(rsaEnc, rsaDec)
 
 	// A stage failing part-way through is a real problem (bad crypto, an
@@ -230,15 +242,15 @@ func (s *Service) doPSNTicket(ctx context.Context, conn net.Conn, stream *messag
 	}
 	ticket := msg.Payload[16:]
 
-	id, err := s.srv.Auth.Validate(ctx, psnID, ticket)
+	id, err := s.validator.Validate(ctx, psnID, ticket)
 	if err != nil {
 		return fmt.Errorf("ticket validation: %w", err)
 	}
 
 	// Choose the game-server address to advertise.
-	serverIP := s.srv.Config.AdvertiseAddress
+	serverIP := s.cfg.AdvertiseAddress
 	if peer, ok := peerAddr(conn); ok {
-		serverIP = s.srv.AdvertisedAddressFor(peer)
+		serverIP = s.cfg.AdvertisedAddressFor(peer)
 	}
 
 	// Random 8-byte auth token.
@@ -246,7 +258,7 @@ func (s *Service) doPSNTicket(ctx context.Context, conn net.Conn, stream *messag
 	if _, err := rand.Read(token[:]); err != nil {
 		return err
 	}
-	info, err := encodeGameServerInfo(token, serverIP, uint16(s.srv.Config.GamePort))
+	info, err := encodeGameServerInfo(token, serverIP, uint16(s.cfg.GamePort))
 	if err != nil {
 		return err
 	}
@@ -254,22 +266,32 @@ func (s *Service) doPSNTicket(ctx context.Context, conn net.Conn, stream *messag
 		return err
 	}
 
-	s.srv.Tokens.Add(token, gameKey)
+	s.tokens.Add(token, gameKey)
 	log.Info("authentication complete",
 		"identity", id.ID, "platform", id.Platform,
-		"game_ip", serverIP, "game_port", s.srv.Config.GamePort,
+		"game_ip", serverIP, "game_port", s.cfg.GamePort,
 		"token", fmt.Sprintf("%x", token))
 	return nil
 }
 
 // versionAccepted applies the (lenient by default) app-version gate.
 func (s *Service) versionAccepted(v uint64) bool {
-	c := s.srv.Config
+	c := s.cfg
 	if !c.EnforceAppVersion {
 		return true
 	}
 	return v >= c.AppVersionMin && v <= c.AppVersionMax
 }
+
+// TokenRegistrar is the write side of the auth-token registry: after a
+// successful handshake auth mints a token and records the CWC key negotiated
+// for it, so the UDP game service can resolve the token when the client
+// arrives. The read side is the game package's TokenRegistry.
+type TokenRegistrar interface {
+	Add(tok authtoken.Token, key []byte)
+}
+
+var _ TokenRegistrar = (*authtoken.Registry)(nil)
 
 // logger is the subset of slog.Logger used here.
 type logger interface {

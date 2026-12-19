@@ -15,7 +15,6 @@ import (
 	"github.com/sstreight/dso/internal/frpg/message"
 	"github.com/sstreight/dso/internal/logging"
 	"github.com/sstreight/dso/internal/proto/sharedpb"
-	"github.com/sstreight/dso/internal/server/core"
 )
 
 // TestLoginCheckpoint1 is CP1: a client connects to the login service over TCP,
@@ -45,8 +44,7 @@ func TestLoginCheckpoint1(t *testing.T) {
 	cfg.AdvertisePrivateAddress = "192.168.1.50" // used for our loopback client
 	cfg.KeyDir = dir
 
-	srv := &core.Server{Config: cfg, Logger: logging.New("error", "text"), Key: priv}
-	svc := New(srv)
+	svc := New(cfg, logging.New("error", "text"), priv)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

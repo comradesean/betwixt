@@ -50,17 +50,16 @@ func TestAuthCheckpoint2(t *testing.T) {
 	cfg.GamePort = 50010
 	cfg.KeyDir = dir
 
-	srv := &core.Server{
-		Config: cfg,
-		Logger: logging.New("error", "text"),
-		Key:    priv,
-		Tokens: authtoken.NewRegistry(),
-		Auth:   identity.Noop{},
-	}
+	tokens := authtoken.NewRegistry()
+	log := logging.New("error", "text")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	for _, svc := range []core.Service{login.New(srv), auth.New(srv)} {
+	svcs := []core.Service{
+		login.New(cfg, log, priv),
+		auth.New(cfg, log, priv, tokens, identity.Noop{}),
+	}
+	for _, svc := range svcs {
 		go func(s core.Service) {
 			if err := s.Serve(ctx); err != nil {
 				t.Errorf("%s serve: %v", s.Name(), err)
@@ -96,7 +95,7 @@ func TestAuthCheckpoint2(t *testing.T) {
 	}
 
 	// The token must be registered with the game key for the UDP service.
-	key, ok := srv.Tokens.Lookup(authtoken.Token(res.AuthToken))
+	key, ok := tokens.Lookup(authtoken.Token(res.AuthToken))
 	if !ok {
 		t.Fatal("auth token was not registered in the game service")
 	}
