@@ -18,15 +18,16 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
 
+	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/crypto/frpgcipher"
 	"github.com/sstreight/dso/internal/frpg/rudp"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
 	"github.com/sstreight/dso/internal/server/authtoken"
-	"github.com/sstreight/dso/internal/server/core"
 )
 
 const (
@@ -42,11 +43,12 @@ const (
 
 // Service is the game UDP service.
 type Service struct {
-	srv *core.Server
+	cfg config.Config
+	log *slog.Logger
 
 	// tokens resolves a client's auth token to the CWC key protecting its
-	// session. Held directly rather than reached through srv, so the dependency
-	// is narrow and says what this service actually needs from auth.
+	// session. Held as a narrow interface, so the dependency says what this
+	// service actually needs from auth.
 	tokens TokenRegistry
 
 	mu       sync.Mutex
@@ -129,12 +131,13 @@ func (cs *clientSession) close() {
 	})
 }
 
-// New creates a game service bound to the given server. st persists blood
-// messages and must be non-nil.
-func New(srv *core.Server, st PersistedState) *Service {
+// New creates a game service. tokens resolves auth tokens to session keys and
+// st persists blood messages; both must be non-nil.
+func New(cfg config.Config, log *slog.Logger, tokens TokenRegistry, st PersistedState) *Service {
 	return &Service{
-		srv:          srv,
-		tokens:       srv.Tokens,
+		cfg:          cfg,
+		log:          log,
+		tokens:       tokens,
 		sessions:     make(map[string]*clientSession),
 		store:        st,
 		ghosts:       newGhostStore(),
@@ -150,12 +153,12 @@ func (s *Service) Name() string { return "game" }
 
 // Serve runs the UDP listener until ctx is cancelled.
 func (s *Service) Serve(ctx context.Context) error {
-	addr := fmt.Sprintf("%s:%d", s.srv.Config.BindAddress, s.srv.Config.GamePort)
+	addr := fmt.Sprintf("%s:%d", s.cfg.BindAddress, s.cfg.GamePort)
 	pc, err := net.ListenPacket("udp", addr)
 	if err != nil {
 		return fmt.Errorf("listen udp %s: %w", addr, err)
 	}
-	s.srv.Logger.Info("game service listening", "addr", addr)
+	s.log.Info("game service listening", "addr", addr)
 
 	go func() {
 		<-ctx.Done()
@@ -184,7 +187,7 @@ func (s *Service) Serve(ctx context.Context) error {
 func (s *Service) handleDatagram(pc net.PacketConn, from net.Addr, datagram []byte) {
 	tok, ok := frpgcipher.TokenFromDatagram(datagram)
 	if !ok {
-		s.srv.Logger.Debug("game: datagram too short to carry a token",
+		s.log.Debug("game: datagram too short to carry a token",
 			"peer", from.String(), "bytes", len(datagram))
 		return
 	}
@@ -193,21 +196,21 @@ func (s *Service) handleDatagram(pc net.PacketConn, from net.Addr, datagram []by
 	if err != nil {
 		// Unknown or expired token: stay silent rather than confirming to an
 		// unauthenticated peer that anything is listening.
-		s.srv.Logger.Debug("game: rejecting datagram",
+		s.log.Debug("game: rejecting datagram",
 			"peer", from.String(), "token", hex.EncodeToString(tok[:]), "err", err)
 		return
 	}
 
 	pt, prefix, err := cs.cipher.Open(datagram)
 	if err != nil {
-		s.srv.Logger.Warn("game: datagram failed to decrypt",
+		s.log.Warn("game: datagram failed to decrypt",
 			"peer", from.String(), "token", hex.EncodeToString(tok[:]), "err", err)
 		return
 	}
 
-	log := s.srv.Logger.With("service", "game", "peer", from.String(),
+	log := s.log.With("service", "game", "peer", from.String(),
 		"token", hex.EncodeToString(cs.token[:]))
-	if s.srv.Config.DebugRaw {
+	if s.cfg.DebugRaw {
 		log.Info("game raw recv", "bytes", len(pt), "connection_prefix", prefix)
 		log.Info("hexdump\n" + hex.Dump(pt))
 	}
@@ -261,7 +264,7 @@ func (s *Service) session(pc net.PacketConn, from net.Addr, tok authtoken.Token)
 	cs.lastState = cs.sess.State()
 	s.sessions[key] = cs
 
-	s.srv.Logger.Info("game session opened", "service", "game", "peer", key,
+	s.log.Info("game session opened", "service", "game", "peer", key,
 		"token", hex.EncodeToString(tok[:]))
 	return cs, nil
 }
@@ -283,7 +286,7 @@ func (s *Service) drain(log logger, cs *clientSession) {
 		}
 		log.Info("game message", "type", fmt.Sprintf("%#04x", msg.Type),
 			"index", msg.Index, "payload_bytes", len(msg.Payload))
-		if s.srv.Config.DebugRaw && len(msg.Payload) > 0 {
+		if s.cfg.DebugRaw && len(msg.Payload) > 0 {
 			log.Info("hexdump\n" + hex.Dump(msg.Payload))
 		}
 
@@ -322,7 +325,7 @@ func (s *Service) pumpLoop(ctx context.Context) {
 			return
 		case <-t.C:
 			s.pumpOnce()
-			s.maybeSendTestBellToll(s.srv.Logger)
+			s.maybeSendTestBellToll(s.log)
 		}
 	}
 }
@@ -345,14 +348,14 @@ func (s *Service) pumpOnce() {
 		s.tokens.Lookup(cs.token)
 
 		if now.Sub(cs.lastSeen) > sessionIdle {
-			s.srv.Logger.Info("game session idle, dropping", "service", "game", "peer", key,
+			s.log.Info("game session idle, dropping", "service", "game", "peer", key,
 				"token", hex.EncodeToString(cs.token[:]))
 			s.dropSession(key, cs)
 			continue
 		}
 		if err := cs.sess.Pump(); err != nil {
 			d := cs.sess.Diag()
-			s.srv.Logger.Warn("game: session pump failed",
+			s.log.Warn("game: session pump failed",
 				"service", "game", "peer", key, "err", err,
 				"stuck_seq", d.StuckSeq, "peer_acked", d.Acked,
 				"pending", d.Pending, "racks", d.RACKs,
@@ -365,13 +368,13 @@ func (s *Service) pumpOnce() {
 		// sent — from the client it looks like the server went quiet, and the
 		// first log line today came only when the connection finally died.
 		if d := cs.sess.Diag(); d.Retransmitting && d.Tries > 0 && d.Tries%25 == 0 {
-			s.srv.Logger.Warn("game: send queue blocked on an unacknowledged packet",
+			s.log.Warn("game: send queue blocked on an unacknowledged packet",
 				"service", "game", "peer", key, "stuck_seq", d.StuckSeq,
 				"peer_acked", d.Acked, "tries", d.Tries, "of", d.MaxTries,
 				"pending", d.Pending, "racks", d.RACKs)
 		}
 		if st := cs.sess.State(); st == rudp.StateClosed {
-			s.srv.Logger.Info("game session closed", "service", "game", "peer", key)
+			s.log.Info("game session closed", "service", "game", "peer", key)
 			s.dropSession(key, cs)
 		}
 	}
@@ -394,9 +397,9 @@ func (s *Service) dropSession(key string, cs *clientSession) {
 	cs.close()
 	delete(s.sessions, key)
 	if cs.playerID != 0 {
-		s.dropSignsForPlayer(s.srv.Logger, cs.playerID)
-		s.dropMirrorKnightSignsForPlayer(s.srv.Logger, cs.playerID)
-		s.dropQuickMatchForPlayer(s.srv.Logger, cs.playerID)
+		s.dropSignsForPlayer(s.log, cs.playerID)
+		s.dropMirrorKnightSignsForPlayer(s.log, cs.playerID)
+		s.dropQuickMatchForPlayer(s.log, cs.playerID)
 	}
 }
 

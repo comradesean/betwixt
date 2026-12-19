@@ -58,7 +58,7 @@ const (
 // The lot goes first so that if only one lands, the chest stays shut rather than
 // opening on the wrong prize.
 func (s *Service) eventChestPushes(log logger) []resourcePush {
-	cfg := s.srv.Config
+	cfg := s.cfg
 	if len(cfg.EventChestRotation) == 0 {
 		return nil
 	}
@@ -116,7 +116,7 @@ func (s *Service) eventChestPushes(log logger) []resourcePush {
 }
 
 func (s *Service) eventChestPeriod() time.Duration {
-	d, err := time.ParseDuration(s.srv.Config.EventChestPeriod)
+	d, err := time.ParseDuration(s.cfg.EventChestPeriod)
 	if err != nil || d <= 0 {
 		return 168 * time.Hour // one week, as the original event ran
 	}
@@ -124,7 +124,7 @@ func (s *Service) eventChestPeriod() time.Duration {
 }
 
 func (s *Service) eventChestEpoch() time.Time {
-	t, err := time.Parse(time.RFC3339, s.srv.Config.EventChestEpoch)
+	t, err := time.Parse(time.RFC3339, s.cfg.EventChestEpoch)
 	if err != nil {
 		return time.Date(2026, 8, 6, 0, 0, 0, 0, time.UTC)
 	}

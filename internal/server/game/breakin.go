@@ -159,7 +159,7 @@ func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payl
 	// RequestBreakInTarget at all, and shows "Unable to find a world to invade" of
 	// its own accord — which looks exactly like a working rejection but exercises
 	// nothing. The id is deliberately one no player can hold.
-	if s.srv.Config.DebugForceBreakInReject && len(targets) == 0 {
+	if s.cfg.DebugForceBreakInReject && len(targets) == 0 {
 		targets = append(targets, &ds2pb.BreakInTargetData{
 			PlayerId: proto.Uint32(debugPhantomTargetID),
 			PsnId:    proto.String("dso-reject-test"),
@@ -196,7 +196,7 @@ func (s *Service) handleBreakInTarget(log logger, cs *clientSession, payload []b
 		return nil, fmt.Errorf("parse RequestBreakInTarget: %w", err)
 	}
 
-	if s.srv.Config.DebugForceBreakInReject {
+	if s.cfg.DebugForceBreakInReject {
 		cs.breakInType = req.GetType()
 		log.Info("DEBUG: forcing break-in rejection instead of invading",
 			"invader_player_id", cs.playerID, "target_player_id", req.GetPlayerId(),
@@ -316,7 +316,7 @@ func breakInPushIDFor(mode ds2pb.BreakInType, role int) int32 {
 
 // rejectPushID is the alias actually sent, honouring the debug override.
 func (s *Service) rejectPushID(mode ds2pb.BreakInType) int32 {
-	if v := s.srv.Config.BreakInRejectPushID; v != 0 {
+	if v := s.cfg.BreakInRejectPushID; v != 0 {
 		return int32(v)
 	}
 	return breakInPushIDFor(mode, breakInRoleReject)

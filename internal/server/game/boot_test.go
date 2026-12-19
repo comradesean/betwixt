@@ -11,7 +11,6 @@ import (
 
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
-	"github.com/sstreight/dso/internal/server/core"
 	"github.com/sstreight/dso/internal/server/store"
 )
 
@@ -26,7 +25,7 @@ func bootService(t *testing.T) (*Service, logger) {
 	t.Cleanup(func() { _ = st.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return &Service{
-		srv:   &core.Server{Config: config.Default(), Logger: log},
+		cfg: config.Default(), log: log,
 		store: st,
 	}, log
 }

@@ -63,7 +63,7 @@ func run() error {
 	defer st.Close()
 	logger.Info("store opened", "path", cfg.DatabasePath)
 
-	srv.AddService(game.New(srv, st))
+	srv.AddService(game.New(cfg, logger, srv.Tokens, st))
 	if cfg.BootstrapHTTPEnabled {
 		srv.AddService(bootstrap.New(cfg, logger))
 	}

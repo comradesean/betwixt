@@ -251,7 +251,7 @@ func (s *Service) handleRegisterQuickMatch(log logger, cs *clientSession, payloa
 		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
 		"cell_id", req.GetCellId(), "mode", req.GetMode())
 
-	if s.srv.Config.QuickMatchAutoPair {
+	if s.cfg.QuickMatchAutoPair {
 		s.autoPair(log, cs, req.GetOnlineAreaId(), req.GetCellId(), req.GetMode())
 	}
 

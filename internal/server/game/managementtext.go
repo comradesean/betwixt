@@ -55,7 +55,7 @@ var managementTextTimestamp = &ds2datapb.DateTime{
 // has-bits with 0x1F and demands all five, and recursively validates the
 // timestamp. An omitted field means the client drops the push in silence.
 func (s *Service) sendManagementText(log logger, cs *clientSession) {
-	text := s.srv.Config.ManagementText
+	text := s.cfg.ManagementText
 	if text == "" {
 		return
 	}
@@ -65,7 +65,7 @@ func (s *Service) sendManagementText(log logger, cs *clientSession) {
 		Message:       proto.String(text),
 		Timestamp:     managementTextTimestamp,
 		// Language: 0 is JP, 1 is EN.
-		Unknown_4: proto.Uint32(uint32(s.srv.Config.ManagementTextLanguage)),
+		Unknown_4: proto.Uint32(uint32(s.cfg.ManagementTextLanguage)),
 		Unknown_5: proto.Uint32(0),
 	})
 	if err != nil {
@@ -77,6 +77,6 @@ func (s *Service) sendManagementText(log logger, cs *clientSession) {
 	log.Info("management text pushed",
 		"player_id", cs.playerID,
 		"push_id", fmt.Sprintf("%#04x", opPushManagementText),
-		"language", s.srv.Config.ManagementTextLanguage,
+		"language", s.cfg.ManagementTextLanguage,
 		"payload_bytes", len(body))
 }

@@ -113,7 +113,7 @@ func buildObeliskFMG(text string) ([]byte, error) {
 // obeliskPush returns the push replacing the obelisk text, or nothing if no text
 // is configured.
 func (s *Service) obeliskPush(log logger) []resourcePush {
-	text := s.srv.Config.ObeliskText
+	text := s.cfg.ObeliskText
 	if text == "" {
 		return nil
 	}

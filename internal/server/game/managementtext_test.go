@@ -30,8 +30,8 @@ func TestManagementTextDisabledByDefault(t *testing.T) {
 // a feature that simply does not exist. So the round-trip is the test.
 func TestManagementTextWireFormat(t *testing.T) {
 	svc, log, _ := testService(t)
-	svc.srv.Config.ManagementText = "Seek the land of an ancient king, in the Black Gulch, deep below"
-	svc.srv.Config.ManagementTextLanguage = 1
+	svc.cfg.ManagementText = "Seek the land of an ancient king, in the Black Gulch, deep below"
+	svc.cfg.ManagementTextLanguage = 1
 
 	// Exercise the real send path against a session with a real reliable-UDP
 	// connection, so a panic or marshal failure in the production path surfaces
@@ -43,9 +43,9 @@ func TestManagementTextWireFormat(t *testing.T) {
 	// covered by the push tests; what is new and fragile here is the message body.
 	sent, err := proto.Marshal(&ds2pb.ManagementTextMessage{
 		PushMessageId: ds2pb.PushMessageId(opPushManagementText).Enum(),
-		Message:       proto.String(svc.srv.Config.ManagementText),
+		Message:       proto.String(svc.cfg.ManagementText),
 		Timestamp:     managementTextTimestamp,
-		Unknown_4:     proto.Uint32(uint32(svc.srv.Config.ManagementTextLanguage)),
+		Unknown_4:     proto.Uint32(uint32(svc.cfg.ManagementTextLanguage)),
 		Unknown_5:     proto.Uint32(0),
 	})
 	if err != nil {
@@ -64,8 +64,8 @@ func TestManagementTextWireFormat(t *testing.T) {
 			"client's dispatcher branches on at EBOOT 0x158C1D8",
 			int(got.GetPushMessageId()), opPushManagementText)
 	}
-	if got.GetMessage() != svc.srv.Config.ManagementText {
-		t.Errorf("message = %q, want %q", got.GetMessage(), svc.srv.Config.ManagementText)
+	if got.GetMessage() != svc.cfg.ManagementText {
+		t.Errorf("message = %q, want %q", got.GetMessage(), svc.cfg.ManagementText)
 	}
 	if got.GetUnknown_4() != 1 {
 		t.Errorf("language = %d, want 1 (EN)", got.GetUnknown_4())

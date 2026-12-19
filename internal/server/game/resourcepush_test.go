@@ -63,10 +63,10 @@ func TestLoginResourcePushesFollowConfig(t *testing.T) {
 			}
 
 			svc, log, _ := testService(t)
-			svc.srv.Config.ObeliskText = tc.obelisk
-			svc.srv.Config.EventChestRotation = tc.chest
-			svc.srv.Config.EventChestLotParamFile = lotFile
-			svc.srv.Config.EventChestOnlineEventFile = onlineFile
+			svc.cfg.ObeliskText = tc.obelisk
+			svc.cfg.EventChestRotation = tc.chest
+			svc.cfg.EventChestLotParamFile = lotFile
+			svc.cfg.EventChestOnlineEventFile = onlineFile
 
 			got := svc.loginResourcePushes(log)
 			if len(got) != len(tc.want) {
@@ -92,7 +92,7 @@ func TestResourcePushRunStopsWhenSessionEnds(t *testing.T) {
 	// Long enough that the test would hang, not merely flake, if the abandon
 	// path were broken. cs.conn is nil here, so a send would panic — which is
 	// the assertion: nothing may be sent after the session ends.
-	svc.srv.Config.RegulationPushDelaySeconds = 3600
+	svc.cfg.RegulationPushDelaySeconds = 3600
 	cs.done = make(chan struct{})
 	close(cs.done)
 

@@ -11,7 +11,6 @@ import (
 
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
-	"github.com/sstreight/dso/internal/server/core"
 	"github.com/sstreight/dso/internal/server/store"
 )
 
@@ -29,7 +28,7 @@ func TestCharacterDataSurvivesRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 		return &Service{
-			srv:   &core.Server{Config: config.Default(), Logger: log},
+			cfg: config.Default(), log: log,
 			store: st,
 		}, func() { _ = st.Close() }
 	}

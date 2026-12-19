@@ -92,7 +92,7 @@ var (
 // the old text. A visible-text probe can therefore read "no change" on complete
 // success, which is how the obelisk misled us. The version counter cannot.
 func (s *Service) regulationFilePushes(log logger) []resourcePush {
-	cfg := s.srv.Config
+	cfg := s.cfg
 	if cfg.RegulationPushFile == "" {
 		return nil
 	}
@@ -199,8 +199,8 @@ func (s *Service) sendResourcePushes(log logger, cs *clientSession, pushes []res
 		return
 	}
 
-	delay := time.Duration(s.srv.Config.RegulationPushDelaySeconds) * time.Second
-	gap := time.Duration(s.srv.Config.RegulationPushGapSeconds) * time.Second
+	delay := time.Duration(s.cfg.RegulationPushDelaySeconds) * time.Second
+	gap := time.Duration(s.cfg.RegulationPushGapSeconds) * time.Second
 
 	// Log the schedule before sending any of it. Every failure in this message is
 	// silent on the client, so the server's account of what it intended to send,
@@ -260,7 +260,7 @@ func (s *Service) pushResource(log logger, cs *clientSession, path string, data 
 		"path", path,
 		"payload_bytes", len(data),
 		"entries", len(entries),
-		"sweep", s.srv.Config.RegulationPushVersionSweep)
+		"sweep", s.cfg.RegulationPushVersionSweep)
 }
 
 // regulationPushEntries builds the diff list.
@@ -280,7 +280,7 @@ func (s *Service) pushResource(log logger, cs *clientSession, path string, data 
 // the payload is an FMG each entry can carry its own text naming the candidate
 // it was built for — which makes the game itself report the answer.
 func (s *Service) regulationPushEntries(log logger, path string, data []byte) []*ds2pb.RegulationFileDiffData {
-	cfg := s.srv.Config
+	cfg := s.cfg
 
 	candidates := parseVersionSweep(cfg.RegulationPushVersionSweep)
 	if len(candidates) == 0 {

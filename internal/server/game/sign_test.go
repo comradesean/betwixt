@@ -10,7 +10,6 @@ import (
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/frpg/rudp"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
-	"github.com/sstreight/dso/internal/server/core"
 )
 
 // signTestService builds a service with two sessions registered, so pushes have
@@ -19,7 +18,7 @@ func signTestService(t *testing.T) (*Service, logger, *clientSession, *clientSes
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := &Service{
-		srv:          &core.Server{Config: config.Default(), Logger: log},
+		cfg: config.Default(), log: log,
 		signs:        newSignStore(),
 		mirrorKnight: newSignStoreFrom(firstMirrorKnightSignID),
 		quickMatch:   newQuickMatchStore(),

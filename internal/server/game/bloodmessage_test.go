@@ -11,7 +11,6 @@ import (
 
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
-	"github.com/sstreight/dso/internal/server/core"
 	"github.com/sstreight/dso/internal/server/store"
 )
 
@@ -24,11 +23,11 @@ func testService(t *testing.T) (*Service, logger, *clientSession) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	// A real Server with real config rather than a zero value: handlers read
-	// config, and a nil srv would make them panic in tests while working in
+	// Real config and a real logger rather than zero values: handlers read
+	// config, and nil dependencies would panic in tests while working in
 	// production, which is the wrong way round.
 	svc := &Service{
-		srv:      &core.Server{Config: config.Default(), Logger: log},
+		cfg: config.Default(), log: log,
 		store:    st,
 		sessions: make(map[string]*clientSession),
 	}

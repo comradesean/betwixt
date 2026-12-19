@@ -13,14 +13,13 @@ import (
 	"github.com/sstreight/dso/internal/crypto/frpgcipher"
 	"github.com/sstreight/dso/internal/frpg/rudp"
 	"github.com/sstreight/dso/internal/server/authtoken"
-	"github.com/sstreight/dso/internal/server/core"
 	"github.com/sstreight/dso/internal/server/store"
 )
 
 // newTestService starts a game service on an ephemeral UDP port and returns it
 // along with the address to dial. It mirrors what the auth service does: mint a
 // token, register it against a CWC key.
-func newTestService(t *testing.T) (*core.Server, authtoken.Token, []byte, *net.UDPAddr) {
+func newTestService(t *testing.T) (authtoken.Token, []byte, *net.UDPAddr) {
 	t.Helper()
 
 	// Pick a free UDP port by binding and releasing one.
@@ -35,11 +34,8 @@ func newTestService(t *testing.T) (*core.Server, authtoken.Token, []byte, *net.U
 	cfg.BindAddress = "127.0.0.1"
 	cfg.GamePort = port
 
-	srv := &core.Server{
-		Config: cfg,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Tokens: authtoken.NewRegistry(),
-	}
+	tokens := authtoken.NewRegistry()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	var tok authtoken.Token
 	if _, err := rand.Read(tok[:]); err != nil {
@@ -49,21 +45,21 @@ func newTestService(t *testing.T) (*core.Server, authtoken.Token, []byte, *net.U
 	if _, err := rand.Read(key); err != nil {
 		t.Fatal(err)
 	}
-	srv.Tokens.Add(tok, key)
+	tokens.Add(tok, key)
 
 	st, err := store.Open(context.Background(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc := New(srv, st)
+	svc := New(cfg, log, tokens, st)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = svc.Serve(ctx) }()
 
 	addr := &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: port}
 	waitForListener(t, addr)
-	return srv, tok, key, addr
+	return tok, key, addr
 }
 
 // waitForListener blocks until something is bound to addr. A UDP write cannot
@@ -88,7 +84,7 @@ func waitForListener(t *testing.T, addr *net.UDPAddr) {
 // TestSessionEstablishes drives the reliable-UDP handshake from a client that
 // holds a valid token, and asserts the server answers the SYN.
 func TestSessionEstablishes(t *testing.T) {
-	_, tok, key, addr := newTestService(t)
+	tok, key, addr := newTestService(t)
 
 	conn, err := net.DialUDP("udp", nil, addr)
 	if err != nil {
@@ -155,7 +151,7 @@ func TestSessionEstablishes(t *testing.T) {
 // TestUnknownTokenIsIgnored checks that a peer without a registered token gets
 // no reply at all — it should not be able to probe for the service.
 func TestUnknownTokenIsIgnored(t *testing.T) {
-	_, _, _, addr := newTestService(t)
+	_, _, addr := newTestService(t)
 
 	conn, err := net.DialUDP("udp", nil, addr)
 	if err != nil {
@@ -188,7 +184,7 @@ func TestUnknownTokenIsIgnored(t *testing.T) {
 
 // TestShortDatagramIsIgnored guards the token-extraction bounds check.
 func TestShortDatagramIsIgnored(t *testing.T) {
-	_, _, _, addr := newTestService(t)
+	_, _, addr := newTestService(t)
 
 	conn, err := net.DialUDP("udp", nil, addr)
 	if err != nil {
