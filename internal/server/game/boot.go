@@ -21,7 +21,7 @@ const (
 	opRequestGetAnnounceMessageList Opcode = 0x03EC
 )
 
-// handleMessage dispatches one decoded game message.
+// handleMessage dispatches one decoded game message through the opcode registry.
 //
 // It returns the reply payload (nil for messages that take no reply), whether the
 // opcode was handled at all, and any error. The handled flag matters for
@@ -33,14 +33,22 @@ const (
 // Genuinely unhandled messages are logged with their payload rather than
 // answered: the client tolerates silence better than a malformed reply, and the
 // capture is what the remaining handlers get built from.
+//
+// The lookup and the tri-state classification live in one function because the
+// classification needs the route it looked up. Phase 1 first shaped this as a
+// dispatch middleman over the registry, which forced a second s.routes read here
+// just to consult silent and made the unregistered branch depend on the zero
+// value of a missed map read. One lookup, no zero-value reasoning.
 func (s *Service) handleMessage(log logger, cs *clientSession, msgType Opcode, payload []byte) ([]byte, bool, error) {
-	reply, err := s.dispatch(log, cs, msgType, payload)
+	r, ok := s.routes[msgType]
+	if !ok {
+		return nil, false, nil
+	}
+	reply, err := r.handle(log, cs, payload)
 	if err != nil {
 		return nil, true, err
 	}
-	// An unregistered opcode misses the map and reads silent=false, exactly as
-	// a miss in the handledOpcodes map this replaced: nil reply, not handled.
-	if reply == nil && !s.routes[msgType].silent {
+	if reply == nil && !r.silent {
 		return nil, false, nil
 	}
 	return reply, true, nil
@@ -158,18 +166,6 @@ func newRoutes(s *Service) map[Opcode]route {
 		opRequestUpdatePlayerStatus:    {handle: s.handleUpdatePlayerStatus, silent: true},
 		opRequestUpdatePlayerCharacter: {handle: s.handleUpdatePlayerCharacter, silent: true},
 	}
-}
-
-// dispatch routes one message to its registered handler. An opcode with no
-// entry returns nil, nil — drain turns that into the "no handler, not
-// replying" capture log, which is the signal the remaining handlers get built
-// from.
-func (s *Service) dispatch(log logger, cs *clientSession, msgType Opcode, payload []byte) ([]byte, error) {
-	r, ok := s.routes[msgType]
-	if !ok {
-		return nil, nil
-	}
-	return r.handle(log, cs, payload)
 }
 
 // handleGetAnnounceMessageList answers the client's request for server

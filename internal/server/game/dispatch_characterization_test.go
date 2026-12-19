@@ -236,15 +236,17 @@ func TestUnhandledOpcodeStaysUnhandled(t *testing.T) {
 // session's send function discards, so a handler that pushes on an empty
 // payload writes into a void instead of dereferencing a nil conn.
 //
-// The walk calls handleMessage rather than dispatch and classifies by the
-// tri-state it returns: error first, then reply, then handled-but-silent, then
-// unhandled. Phase 0 called dispatch directly and mirrored handleMessage's
-// classification order here by hand, which left handleMessage's own logic
-// unpinned — a refactor that changed the tri-state without changing routing
-// would have passed. Calling it is what the Phase 0 review note asked Phase 1
-// to do. (An opcode that is both silent and answered by its handler still
-// classifies as reply — handleMessage would send that reply too, so the pin
-// matches the wire behavior either way.)
+// The walk calls handleMessage — not the dispatch middleman Phase 0 called
+// directly — and classifies by the tri-state it returns: error first, then
+// reply, then handled-but-silent, then unhandled. Mirroring the classification
+// order here by hand, as Phase 0 did, left handleMessage's own logic unpinned —
+// a refactor that changed the tri-state without changing routing would have
+// passed. Calling it is what the Phase 0 review note asked Phase 1 to do; Phase
+// 5 then inlined the dispatch middleman into handleMessage, and the walk never
+// noticed — the point of pinning the entry point drain actually uses. (An
+// opcode that is both silent and answered by its handler still classifies as
+// reply — handleMessage would send that reply too, so the pin matches the wire
+// behavior either way.)
 func walkDispatch(t *testing.T, op Opcode) dispatchOutcome {
 	t.Helper()
 

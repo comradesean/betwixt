@@ -90,3 +90,13 @@ helper is gone (hex-only in failure messages); adding it back would require a pa
 
 An optional "expose registered opcode set" accessor (for corpus tooling) is deferred to the first
 real consumer — no caller exists today, so no interface is defined speculatively.
+
+## Phase 5 outcome
+
+**2026-12-19.** The `Service.dispatch` middleman (added in Phase 1 as a one-lookup delegation) is
+inlined into `handleMessage`. The fold removes the second `s.routes` read and the zero-value
+reasoning it forced on the unregistered branch; the tri-state contract (miss → `(nil, false, nil)`;
+hit → error/reply/silent classification) survives untouched. The characterization walk already
+pinned `handleMessage` — the entry point `drain` actually uses — so the deletion changed nothing in
+the test's ability to catch routing regressions. That was the test: deletion is the honest test of
+whether each abstraction earned its place.
