@@ -15,6 +15,18 @@
 # Runtime data (keys, config, sqlite, packet dumps)
 /data/
 
+# Extracted game data. These are pulled out of the retail game by the operator
+# and are not redistributable; docs/calibration-urls.md records where each came
+# from so it can be re-extracted.
+/calibrations/
+
+# Capture scratch output, including dumped session keys.
+/tmp/
+
+# Python bytecode from the tools/ helpers
+__pycache__/
+*.pyc
+
 # Go
 /vendor/
 *.test

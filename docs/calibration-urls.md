@@ -5,9 +5,10 @@ Dark Souls II on PS3 (BLUS41045), with the address it was served from, its size 
 How the files are *built* and *decrypted* is in [`regulation-format.md`](regulation-format.md);
 how they are *delivered to a client* is in [`STATUS.md`](STATUS.md).
 
-All twenty are already mirrored in the repo under `calibrations/`, so nothing here needs
-downloading to work on the project. The URLs are recorded so the mirror can be re-derived, and
-checked, from the original source.
+The twenty are held outside the repo, in `calibrations/`, which is gitignored: they are
+extracted from the retail game and are not redistributable, so a fresh clone will not have
+them. The URLs are recorded so the mirror can be re-derived, and checked, from the original
+source.
 
 ## The host
 
