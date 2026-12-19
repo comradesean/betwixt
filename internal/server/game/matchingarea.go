@@ -63,7 +63,7 @@ func (s *Service) handleGetRightMatchingArea(log logger, cs *clientSession, payl
 	// become visible with players spread across several areas.
 	counts := make(map[uint32]uint32)
 	for _, other := range s.sessions {
-		if other.playerID == 0 || other.areaID == 0 {
+		if !other.identified() || other.areaID == 0 {
 			continue
 		}
 		counts[other.areaID]++

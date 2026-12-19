@@ -62,7 +62,7 @@ func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payl
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetBreakInTargetList: %w", err)
 	}
-	cs.areaID = req.GetOnlineAreaId()
+	cs.rememberArea(req.GetOnlineAreaId())
 
 	var targets []*ds2pb.BreakInTargetData
 	max := int(req.GetMaxTargets())
@@ -75,7 +75,7 @@ func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payl
 	// whether the client ever asks about a cell someone is actually in.
 	var availableCells []uint32
 	for _, other := range s.sessions {
-		if other.playerID == 0 || other.playerID == cs.playerID {
+		if !other.identified() || other.playerID == cs.playerID {
 			continue
 		}
 		if filtering {
@@ -197,7 +197,7 @@ func (s *Service) handleBreakInTarget(log logger, cs *clientSession, payload []b
 	}
 
 	if s.cfg.DebugForceBreakInReject {
-		cs.breakInType = req.GetType()
+		cs.rememberBreakInType(req.GetType())
 		log.Info("DEBUG: forcing break-in rejection instead of invading",
 			"invader_player_id", cs.playerID, "target_player_id", req.GetPlayerId(),
 			"push_id", fmt.Sprintf("%#04x", s.rejectPushID(req.GetType())))
@@ -213,9 +213,7 @@ func (s *Service) handleBreakInTarget(log logger, cs *clientSession, payload []b
 		return proto.Marshal(&ds2pb.RequestBreakInTargetResponse{})
 	}
 
-	// Remember the invasion type: RequestRejectBreakInTarget does not carry it,
-	// but the rejection push must use the same mode's alias.
-	cs.breakInType = req.GetType()
+	cs.rememberBreakInType(req.GetType())
 
 	// Tell the host where the session actually happens: THEIR cell, not the one
 	// the invader's client happened to ask about.

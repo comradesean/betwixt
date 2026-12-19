@@ -147,7 +147,7 @@ func (s *Service) handleGetVisitorList(log logger, cs *clientSession, payload []
 
 	var skippedPool, skippedSoul int
 	for _, other := range s.sessions {
-		if other.playerID == 0 || other.playerID == cs.playerID {
+		if !other.identified() || other.playerID == cs.playerID {
 			continue
 		}
 		if filtering {

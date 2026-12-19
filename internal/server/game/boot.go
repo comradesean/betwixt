@@ -213,16 +213,13 @@ func (s *Service) handleWaitForUserLogin(log logger, cs *clientSession, payload 
 		return nil, fmt.Errorf("RequestWaitForUserLogin has an empty account id")
 	}
 
-	cs.accountID = accountID
-	// Persisted and stable: the same PSN account always gets the same player id.
-	// Player ids appear in blood messages, signs and the leaderboard, and other
-	// clients cache them — a per-run id would make all of that point at the wrong
-	// person after a restart.
+	// Persisted and stable: the same PSN account always gets the same player id
+	// (setIdentity documents why that matters).
 	playerID, err := s.store.PlayerID(context.Background(), accountID)
 	if err != nil {
 		return nil, err
 	}
-	cs.playerID = playerID
+	cs.setIdentity(accountID, playerID)
 
 	log.Info("player logged in to game service",
 		"account_id", accountID, "player_id", cs.playerID,
