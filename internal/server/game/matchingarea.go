@@ -29,7 +29,7 @@ import (
 // that feeds them. It had been going unanswered, which for a request/response
 // opcode is never harmless: the client retries silently and will not open other
 // online UI while one is outstanding.
-const opRequestGetRightMatchingArea uint32 = 0x03FA
+const opRequestGetRightMatchingArea Opcode = 0x03FA
 
 // matchingAreaReportLimit is how many areas the response carries.
 //

@@ -23,14 +23,14 @@ import (
 // also where bellregion_test.go has always pointed. Only 0x03EE's constant stays
 // below, because the block documents the whole M-opcode family together.
 const (
-	opRequestNotifyJoinGuestPlayer   uint32 = 0x03E8
-	opRequestNotifyLeaveGuestPlayer  uint32 = 0x03E9
-	opRequestNotifyJoinSession       uint32 = 0x03EA
-	opRequestNotifyLeaveSession      uint32 = 0x03EB
-	opRequestNotifyRingBell          uint32 = 0x03EE
-	opRequestNotifyKillEnemy         uint32 = 0x03F6
-	opRequestNotifyBuyItem           uint32 = 0x03F7
-	opRequestNotifyDisconnectSession uint32 = 0x03F9
+	opRequestNotifyJoinGuestPlayer   Opcode = 0x03E8
+	opRequestNotifyLeaveGuestPlayer  Opcode = 0x03E9
+	opRequestNotifyJoinSession       Opcode = 0x03EA
+	opRequestNotifyLeaveSession      Opcode = 0x03EB
+	opRequestNotifyRingBell          Opcode = 0x03EE
+	opRequestNotifyKillEnemy         Opcode = 0x03F6
+	opRequestNotifyBuyItem           Opcode = 0x03F7
+	opRequestNotifyDisconnectSession Opcode = 0x03F9
 )
 
 // Cumulative world statistics, sharing the counters table with the death counter.

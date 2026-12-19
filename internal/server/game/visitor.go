@@ -17,9 +17,9 @@ import (
 // sessions and steps out, exactly as breakin.go does — which is why this file is
 // stateless and reuses the same session lookup.
 const (
-	opRequestGetVisitorList uint32 = 0x03D5
-	opRequestVisit          uint32 = 0x03D6
-	opRequestRejectVisit    uint32 = 0x03D7
+	opRequestGetVisitorList Opcode = 0x03D5
+	opRequestVisit          Opcode = 0x03D6
+	opRequestRejectVisit    Opcode = 0x03D7
 )
 
 // Push alias layout, CONFIRMED at the instruction level in both v1.00 and v1.10.

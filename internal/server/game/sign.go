@@ -16,12 +16,12 @@ import (
 // Note there is deliberately no RequestGetRightMatchingArea (0x03FA) here: that
 // opcode has no code at all in the PS3 client. It is a PC/SOTFS addition.
 const (
-	opRequestCreateSign  uint32 = 0x0394
-	opRequestUpdateSign  uint32 = 0x0395
-	opRequestRemoveSign  uint32 = 0x0396
-	opRequestGetSignList uint32 = 0x0397
-	opRequestSummonSign  uint32 = 0x0398
-	opRequestRejectSign  uint32 = 0x039A
+	opRequestCreateSign  Opcode = 0x0394
+	opRequestUpdateSign  Opcode = 0x0395
+	opRequestRemoveSign  Opcode = 0x0396
+	opRequestGetSignList Opcode = 0x0397
+	opRequestSummonSign  Opcode = 0x0398
+	opRequestRejectSign  Opcode = 0x039A
 )
 
 // firstSignID keeps sign ids clear of the low numbers, for the same reason

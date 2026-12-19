@@ -25,13 +25,13 @@ import (
 // QuickMatch blocks there is no alias guesswork here. Note 0x03A3 is unused
 // within the block — the sequence is 0x039E-0x03A2 then 0x03A4.
 const (
-	opRequestCreateMirrorKnightSign  uint32 = 0x039E
-	opRequestUpdateMirrorKnightSign  uint32 = 0x039F
-	opRequestRemoveMirrorKnightSign  uint32 = 0x03A0
-	opRequestGetMirrorKnightSignList uint32 = 0x03A1
-	opRequestSummonMirrorKnightSign  uint32 = 0x03A2
-	opRequestRejectMirrorKnightSign  uint32 = 0x03A4
-	opRequestNotifyMirrorKnight      uint32 = 0x03D8
+	opRequestCreateMirrorKnightSign  Opcode = 0x039E
+	opRequestUpdateMirrorKnightSign  Opcode = 0x039F
+	opRequestRemoveMirrorKnightSign  Opcode = 0x03A0
+	opRequestGetMirrorKnightSignList Opcode = 0x03A1
+	opRequestSummonMirrorKnightSign  Opcode = 0x03A2
+	opRequestRejectMirrorKnightSign  Opcode = 0x03A4
+	opRequestNotifyMirrorKnight      Opcode = 0x03D8
 )
 
 // toMirrorKnightProto renders a Mirror Knight sign as SignData.

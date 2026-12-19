@@ -55,7 +55,7 @@ type Service struct {
 	// does (table in boot.go). Built once in New, read-only after — drain
 	// reads it under s.mu on every message, and concurrent reads of a
 	// fully-built map are safe while mutation would not be.
-	routes map[uint32]route
+	routes map[Opcode]route
 
 	mu       sync.Mutex
 	sessions map[string]*clientSession // keyed by remote address
@@ -294,16 +294,20 @@ func (s *Service) drain(log logger, cs *clientSession) {
 		if !ok {
 			return
 		}
-		log.Info("game message", "type", fmt.Sprintf("%#04x", msg.Type),
+		// The wire boundary: rudp's uint32 message type becomes the typed Opcode
+		// here, once. Everything downstream — handleMessage, the registry —
+		// speaks Opcode, so a stray bare uint32 can no longer pose as one.
+		op := Opcode(msg.Type)
+		log.Info("game message", "type", op.String(),
 			"index", msg.Index, "payload_bytes", len(msg.Payload))
 		if s.cfg.DebugRaw && len(msg.Payload) > 0 {
 			log.Info("hexdump\n" + hex.Dump(msg.Payload))
 		}
 
-		reply, handled, err := s.handleMessage(log, cs, msg.Type, msg.Payload)
+		reply, handled, err := s.handleMessage(log, cs, op, msg.Payload)
 		if err != nil {
 			log.Warn("game: message handler failed",
-				"type", fmt.Sprintf("%#04x", msg.Type), "err", err)
+				"type", op.String(), "err", err)
 			continue
 		}
 		if handled && reply == nil {
@@ -315,11 +319,11 @@ func (s *Service) drain(log logger, cs *clientSession) {
 			// an unanswered message better than a malformed reply, and the
 			// hexdump above is what the remaining handlers get built from.
 			log.Info("game: no handler, not replying",
-				"type", fmt.Sprintf("%#04x", msg.Type))
+				"type", op.String())
 			continue
 		}
 		cs.conn.SendReply(msg, reply)
-		log.Info("game reply sent", "type", fmt.Sprintf("%#04x", msg.Type),
+		log.Info("game reply sent", "type", op.String(),
 			"payload_bytes", len(reply))
 	}
 }

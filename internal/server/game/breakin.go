@@ -10,9 +10,9 @@ import (
 
 // Invasion (break-in) opcodes.
 const (
-	opRequestGetBreakInTargetList uint32 = 0x03D2
-	opRequestBreakInTarget        uint32 = 0x03D3
-	opRequestRejectBreakInTarget  uint32 = 0x03D4
+	opRequestGetBreakInTargetList Opcode = 0x03D2
+	opRequestBreakInTarget        Opcode = 0x03D3
+	opRequestRejectBreakInTarget  Opcode = 0x03D4
 )
 
 // minSinForBlueOrb is how much sin a host must carry to be a valid Cracked Blue

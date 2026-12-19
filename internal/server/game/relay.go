@@ -12,7 +12,7 @@ import (
 //
 // Direction matters for this opcode: client->server 0x0320 is this request,
 // while server->client 0x0320 is how every push is framed.
-const opRequestSendMessageToPlayers uint32 = 0x0320
+const opRequestSendMessageToPlayers Opcode = 0x0320
 
 // maxRelayRecipients caps how many players one relay may target.
 //

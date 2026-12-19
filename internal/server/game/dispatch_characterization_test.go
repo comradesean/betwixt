@@ -81,7 +81,7 @@ const (
 // outcome. Nothing classifies as unhandled: every routed opcode answers, is
 // silent, or errors, and no handler returns nil without its route being marked
 // silent.
-var goldenDispatchRouting = map[uint32]dispatchOutcome{
+var goldenDispatchRouting = map[Opcode]dispatchOutcome{
 	// Six opcodes answer an empty payload. The four probes reply with a
 	// zero-length buffer — their request messages are empty, and
 	// proto.Marshal of an empty message is non-nil but zero bytes, which
@@ -183,7 +183,7 @@ func TestDispatchRoutingCharacterization(t *testing.T) {
 	// construction, so that hazard died with the source parser.
 	routed := dispatchedOpcodes(t)
 
-	got := make(map[uint32]dispatchOutcome, len(routed))
+	got := make(map[Opcode]dispatchOutcome, len(routed))
 	for op := range routed {
 		got[op] = walkDispatch(t, op)
 	}
@@ -191,16 +191,16 @@ func TestDispatchRoutingCharacterization(t *testing.T) {
 	for op, want := range goldenDispatchRouting {
 		actual, ok := got[op]
 		if !ok {
-			t.Errorf("%#04x is in the golden map but nothing routes it anymore", op)
+			t.Errorf("%s is in the golden map but nothing routes it anymore", op)
 			continue
 		}
 		if actual != want {
-			t.Errorf("%#04x routing changed: golden=%+v actual=%+v", op, want, actual)
+			t.Errorf("%s routing changed: golden=%+v actual=%+v", op, want, actual)
 		}
 	}
 	for op, actual := range got {
 		if _, ok := goldenDispatchRouting[op]; !ok {
-			t.Errorf("%#04x routes to %+v but is absent from the golden map; "+
+			t.Errorf("%s routes to %+v but is absent from the golden map; "+
 				"if the routing is intended, record it there", op, actual)
 		}
 	}
@@ -245,12 +245,12 @@ func TestUnhandledOpcodeStaysUnhandled(t *testing.T) {
 // to do. (An opcode that is both silent and answered by its handler still
 // classifies as reply — handleMessage would send that reply too, so the pin
 // matches the wire behavior either way.)
-func walkDispatch(t *testing.T, op uint32) dispatchOutcome {
+func walkDispatch(t *testing.T, op Opcode) dispatchOutcome {
 	t.Helper()
 
 	st, err := store.Open(context.Background(), ":memory:")
 	if err != nil {
-		t.Fatalf("open store for %#04x: %v", op, err)
+		t.Fatalf("open store for %s: %v", op, err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
@@ -279,7 +279,7 @@ func walkDispatch(t *testing.T, op uint32) dispatchOutcome {
 		// bytes, so this pins "marshalable" without naming a response type.
 		var sink emptypb.Empty
 		if err := proto.Unmarshal(reply, &sink); err != nil {
-			t.Errorf("%#04x replied with bytes that are not valid protobuf wire "+
+			t.Errorf("%s replied with bytes that are not valid protobuf wire "+
 				"format: %v", op, err)
 		}
 		outcome.kind = outcomeReply

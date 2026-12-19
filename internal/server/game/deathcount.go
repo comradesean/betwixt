@@ -23,10 +23,10 @@ import (
 // when ignored. 0x03F0 *is* retried — twice, 5.3s apart — and that unanswered
 // retry is exactly what made the in-game counter time out.
 const (
-	opRequestNotifyKillPlayer        uint32 = 0x03ED
-	opRequestGetTotalDeathCount      uint32 = 0x03F0
-	opRequestNotifyDeath             uint32 = 0x03F1
-	opRequestNotifyOfflineDeathCount uint32 = 0x03F2
+	opRequestNotifyKillPlayer        Opcode = 0x03ED
+	opRequestGetTotalDeathCount      Opcode = 0x03F0
+	opRequestNotifyDeath             Opcode = 0x03F1
+	opRequestNotifyOfflineDeathCount Opcode = 0x03F2
 )
 
 // counterTotalDeaths is the store key for the world death total.

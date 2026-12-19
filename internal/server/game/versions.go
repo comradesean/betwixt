@@ -40,7 +40,7 @@ const (
 // sent to us), so entries here are documentation and test input rather than a
 // runtime gate. There is no need to refuse to answer a 1.10 opcode on a 1.00
 // client, because a 1.00 client will never ask.
-var opcodeIntroducedIn = map[uint32]GameVersion{
+var opcodeIntroducedIn = map[Opcode]GameVersion{
 	// CONFIRMED: `li r4,0x03fa` (encoding 38 80 03 fa) occurs 0 times in the
 	// v1.00 EBOOT and twice in v1.10. Confirmed live on 2026-08-05 — two v1.10
 	// clients on separate machines each sent it at boot with a 29-byte payload
@@ -54,7 +54,7 @@ var opcodeIntroducedIn = map[uint32]GameVersion{
 
 // IntroducedIn returns the earliest supported build containing an opcode, and
 // whether it is version-specific at all.
-func IntroducedIn(op uint32) (GameVersion, bool) {
+func IntroducedIn(op Opcode) (GameVersion, bool) {
 	v, ok := opcodeIntroducedIn[op]
 	return v, ok
 }

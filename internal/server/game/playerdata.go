@@ -12,9 +12,9 @@ import (
 
 // CONFIRMED ON PS3 by live capture from a real BLUS41045 client, 2026-08-05.
 const (
-	opRequestUpdateLoginPlayerCharacter uint32 = 0x03B6
-	opRequestUpdatePlayerStatus         uint32 = 0x03B8
-	opRequestUpdatePlayerCharacter      uint32 = 0x03A8
+	opRequestUpdateLoginPlayerCharacter Opcode = 0x03B6
+	opRequestUpdatePlayerStatus         Opcode = 0x03B8
+	opRequestUpdatePlayerCharacter      Opcode = 0x03A8
 )
 
 // handleUpdateLoginPlayerCharacter assigns the character slot the client will
@@ -177,7 +177,7 @@ func (s *Service) handleUpdatePlayerCharacter(log logger, cs *clientSession, pay
 }
 
 // opRequestGetLoginPlayerCharacter is request/response and was going unanswered.
-const opRequestGetLoginPlayerCharacter uint32 = 0x03B3
+const opRequestGetLoginPlayerCharacter Opcode = 0x03B3
 
 // handleGetLoginPlayerCharacter returns a player's current character blob.
 func (s *Service) handleGetLoginPlayerCharacter(log logger, cs *clientSession, payload []byte) ([]byte, error) {
@@ -209,8 +209,8 @@ func (s *Service) handleGetLoginPlayerCharacter(log logger, cs *clientSession, p
 
 // Character reads. Both are request/response and were going unanswered.
 const (
-	opRequestGetPlayerCharacter     uint32 = 0x03A9
-	opRequestGetPlayerCharacterList uint32 = 0x03B5
+	opRequestGetPlayerCharacter     Opcode = 0x03A9
+	opRequestGetPlayerCharacterList Opcode = 0x03B5
 )
 
 // handleGetPlayerCharacter returns one character's saved blob.

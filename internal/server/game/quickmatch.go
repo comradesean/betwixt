@@ -32,12 +32,12 @@ import (
 // session is up, which is where anything like a map choice lives.
 // See docs/protocol-map-ps3.md §5.2.8.
 const (
-	opRequestRegisterQuickMatch   uint32 = 0x03D9
-	opRequestUnregisterQuickMatch uint32 = 0x03DA
-	opRequestUpdateQuickMatch     uint32 = 0x03DB
-	opRequestSearchQuickMatch     uint32 = 0x03DC
-	opRequestJoinQuickMatch       uint32 = 0x03DD
-	opRequestRejectQuickMatch     uint32 = 0x03DE
+	opRequestRegisterQuickMatch   Opcode = 0x03D9
+	opRequestUnregisterQuickMatch Opcode = 0x03DA
+	opRequestUpdateQuickMatch     Opcode = 0x03DB
+	opRequestSearchQuickMatch     Opcode = 0x03DC
+	opRequestJoinQuickMatch       Opcode = 0x03DD
+	opRequestRejectQuickMatch     Opcode = 0x03DE
 )
 
 // Push alias layout, CONFIRMED at the instruction level in v1.10 (and v1.00).

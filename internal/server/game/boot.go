@@ -17,8 +17,8 @@ import (
 // evidence that PS3 shares the PC/SOTFS opcode numbering; the rest of the table in
 // docs/protocol-map.md is still reference-derived and unverified.
 const (
-	opRequestWaitForUserLogin       uint32 = 0x0386
-	opRequestGetAnnounceMessageList uint32 = 0x03EC
+	opRequestWaitForUserLogin       Opcode = 0x0386
+	opRequestGetAnnounceMessageList Opcode = 0x03EC
 )
 
 // handleMessage dispatches one decoded game message.
@@ -33,7 +33,7 @@ const (
 // Genuinely unhandled messages are logged with their payload rather than
 // answered: the client tolerates silence better than a malformed reply, and the
 // capture is what the remaining handlers get built from.
-func (s *Service) handleMessage(log logger, cs *clientSession, msgType uint32, payload []byte) ([]byte, bool, error) {
+func (s *Service) handleMessage(log logger, cs *clientSession, msgType Opcode, payload []byte) ([]byte, bool, error) {
 	reply, err := s.dispatch(log, cs, msgType, payload)
 	if err != nil {
 		return nil, true, err
@@ -73,8 +73,8 @@ type route struct {
 // Built once in New and never mutated after: drain reads the registry under
 // s.mu on every message, and concurrent reads of a fully-built map are safe
 // while mutation after construction would not be.
-func newRoutes(s *Service) map[uint32]route {
-	return map[uint32]route{
+func newRoutes(s *Service) map[Opcode]route {
+	return map[Opcode]route{
 		opRequestWaitForUserLogin:           {handle: s.handleWaitForUserLogin},
 		opRequestGetAnnounceMessageList:     {handle: s.handleGetAnnounceMessageList},
 		opRequestUpdateLoginPlayerCharacter: {handle: s.handleUpdateLoginPlayerCharacter},
@@ -164,7 +164,7 @@ func newRoutes(s *Service) map[uint32]route {
 // entry returns nil, nil — drain turns that into the "no handler, not
 // replying" capture log, which is the signal the remaining handlers get built
 // from.
-func (s *Service) dispatch(log logger, cs *clientSession, msgType uint32, payload []byte) ([]byte, error) {
+func (s *Service) dispatch(log logger, cs *clientSession, msgType Opcode, payload []byte) ([]byte, error) {
 	r, ok := s.routes[msgType]
 	if !ok {
 		return nil, nil

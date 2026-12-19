@@ -20,10 +20,10 @@ import (
 // alike, is defined with no fields at all. An empty message is therefore the
 // complete and only possible reply, not a stub.
 const (
-	opServerPing                     uint32 = 0x038D
-	opRequestMeasureUploadBandwidth  uint32 = 0x038E
-	opRequestMeasureDownloadBandwith uint32 = 0x038F
-	opRequestBenchmarkThroughput     uint32 = 0x03B7
+	opServerPing                     Opcode = 0x038D
+	opRequestMeasureUploadBandwidth  Opcode = 0x038E
+	opRequestMeasureDownloadBandwith Opcode = 0x038F
+	opRequestBenchmarkThroughput     Opcode = 0x03B7
 )
 
 // handleServerPing answers the client's liveness probe.

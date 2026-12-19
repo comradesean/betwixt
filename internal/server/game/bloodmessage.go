@@ -12,12 +12,12 @@ import (
 
 // Blood message opcodes. All decomp-confirmed for PS3; see docs/protocol-map-ps3.md.
 const (
-	opRequestReentryBloodMessage       uint32 = 0x03AD
-	opRequestCreateBloodMessage        uint32 = 0x03AB
-	opRequestRemoveBloodMessage        uint32 = 0x03AC
-	opRequestGetBloodMessageList       uint32 = 0x03AE
-	opRequestEvaluateBloodMessage      uint32 = 0x03AF
-	opRequestGetBloodMessageEvaluation uint32 = 0x03B0
+	opRequestReentryBloodMessage       Opcode = 0x03AD
+	opRequestCreateBloodMessage        Opcode = 0x03AB
+	opRequestRemoveBloodMessage        Opcode = 0x03AC
+	opRequestGetBloodMessageList       Opcode = 0x03AE
+	opRequestEvaluateBloodMessage      Opcode = 0x03AF
+	opRequestGetBloodMessageEvaluation Opcode = 0x03B0
 )
 
 // toProto converts a stored message to its wire form.

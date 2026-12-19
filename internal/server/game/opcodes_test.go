@@ -33,7 +33,7 @@ const ps3MapPath = "../../../docs/protocol-map-ps3.md"
 // So an opcode may leave this list on live evidence from a later build. The rest
 // stay because nothing has been observed sending them in any version. See
 // versions.go.
-var forbidden = map[uint32]string{
+var forbidden = map[Opcode]string{
 	0x03FB: "PushRequestBreakInTarget (PS3 uses 0x03B9-0x03C8)",
 	0x03FC: "PushRequestRejectBreakInTarget",
 	0x03FD: "PushRequestAllowBreakInTarget",
@@ -47,7 +47,7 @@ var forbidden = map[uint32]string{
 // constant declarations across the package — a parser that could only work
 // while the dispatcher was a switch. The registry made the parsing unnecessary:
 // the table is the table now.
-func dispatchedOpcodes(t *testing.T) map[uint32]route {
+func dispatchedOpcodes(t *testing.T) map[Opcode]route {
 	t.Helper()
 
 	// The registry hangs off a Service, so reading it means building one. A
@@ -76,7 +76,7 @@ func dispatchedOpcodes(t *testing.T) map[uint32]route {
 func TestNoForbiddenOpcodes(t *testing.T) {
 	for op := range dispatchedOpcodes(t) {
 		if why, bad := forbidden[op]; bad {
-			t.Errorf("%#04x is routed but does not exist in BLUS41045 (%s). "+
+			t.Errorf("%s is routed but does not exist in BLUS41045 (%s). "+
 				"See the DO NOT IMPLEMENT section of docs/protocol-map-ps3.md.",
 				op, why)
 		}
@@ -94,7 +94,7 @@ func TestDispatchedOpcodesAreInThePS3Map(t *testing.T) {
 
 	// Rows in the confirmed table look like:  | `0x03EC` | R/R | `Request...`
 	// Ranges look like:                       | `0x03B9`-`0x03C8` | P x16 | ...
-	present := map[uint32]bool{}
+	present := map[Opcode]bool{}
 	row := regexp.MustCompile("(?m)^\\| *`(0x[0-9A-Fa-f]{4})`(?:[-–]`(0x[0-9A-Fa-f]{4})`)? *\\|([^|]*)\\|")
 	for _, m := range row.FindAllSubmatch(doc, -1) {
 		if strings.Contains(string(m[3]), "Absent") {
@@ -106,7 +106,7 @@ func TestDispatchedOpcodesAreInThePS3Map(t *testing.T) {
 			hi, _ = strconv.ParseUint(strings.TrimPrefix(string(m[2]), "0x"), 16, 32)
 		}
 		for v := lo; v <= hi; v++ {
-			present[uint32(v)] = true
+			present[Opcode(v)] = true
 		}
 	}
 	if len(present) < 50 {
@@ -116,7 +116,7 @@ func TestDispatchedOpcodesAreInThePS3Map(t *testing.T) {
 
 	for op := range dispatchedOpcodes(t) {
 		if !present[op] {
-			t.Errorf("%#04x is routed but is not listed as present in %s. "+
+			t.Errorf("%s is routed but is not listed as present in %s. "+
 				"Either the opcode does not exist on PS3, or the map needs updating — "+
 				"do not assume the PC map or ds3os is right about it.",
 				op, ps3MapPath)
@@ -130,7 +130,7 @@ func TestDispatchedOpcodesAreInThePS3Map(t *testing.T) {
 func TestVersionSpecificOpcodesAreNotForbidden(t *testing.T) {
 	for op, ver := range opcodeIntroducedIn {
 		if why, bad := forbidden[op]; bad {
-			t.Errorf("%#04x is recorded as introduced in v%s but also listed as "+
+			t.Errorf("%s is recorded as introduced in v%s but also listed as "+
 				"absent from every build (%s); one of the two is wrong", op, ver, why)
 		}
 	}
@@ -143,7 +143,7 @@ func TestVersionSpecificOpcodesAreDispatched(t *testing.T) {
 	dispatched := dispatchedOpcodes(t)
 	for op, ver := range opcodeIntroducedIn {
 		if _, ok := dispatched[op]; !ok {
-			t.Errorf("%#04x exists in v%s but nothing dispatches it; an unanswered "+
+			t.Errorf("%s exists in v%s but nothing dispatches it; an unanswered "+
 				"request/response opcode makes the client retry silently and blocks "+
 				"other online UI", op, ver)
 		}
