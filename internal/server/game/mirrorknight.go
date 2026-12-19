@@ -222,7 +222,7 @@ func (s *Service) handleNotifyMirrorKnight(log logger, cs *clientSession, payloa
 
 // pushMirrorKnightReject tells a summoner their attempt failed. Caller holds s.mu.
 func (s *Service) pushMirrorKnightReject(log logger, target *clientSession, ownerID, signID uint32, reason ds2pb.SummonErrorId) {
-	body, err := proto.Marshal(&ds2pb.PushRequestRejectMirrorKnightSign{
+	s.sendPush(log, target, &ds2pb.PushRequestRejectMirrorKnightSign{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestRejectMirrorKnightSign.Enum(),
 		SignInfo: &ds2pb.SignInfo{
 			PlayerId: proto.Uint32(ownerID),
@@ -230,13 +230,7 @@ func (s *Service) pushMirrorKnightReject(log logger, target *clientSession, owne
 		},
 		Error:       reason.Enum(),
 		PlayerPsnId: proto.String(target.accountID),
-	})
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectMirrorKnightSign", "err", err)
-		return
-	}
-	target.conn.SendPush(body)
-	log.Info("pushed mirror knight rejection",
+	}, "pushed mirror knight rejection",
 		"target_player_id", target.playerID, "sign_id", signID, "error", reason)
 }
 

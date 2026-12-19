@@ -196,21 +196,14 @@ func (s *Service) pushEvaluationToAuthor(log logger, rater *clientSession, messa
 		return
 	}
 
-	push := &ds2pb.PushRequestEvaluateBloodMessage{
+	s.sendPush(log, author, &ds2pb.PushRequestEvaluateBloodMessage{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestEvaluateBloodMessage.Enum(),
 		PlayerId:      proto.Uint32(rater.playerID),
 		MessageId:     proto.Uint32(messageID),
 		PlayerPsnId:   proto.String(rater.accountID),
-	}
-	body, err := proto.Marshal(push)
-	if err != nil {
-		log.Warn("failed to build evaluation push", "err", err)
-		return
-	}
-	author.conn.SendPush(body)
-	log.Info("pushed evaluation to author",
+	}, "pushed evaluation to author",
 		"author_player_id", m.PlayerID, "rater_player_id", rater.playerID,
-		"message_id", messageID, "payload_bytes", len(body))
+		"message_id", messageID)
 }
 
 // sessionForPlayerLocked finds a live session by player id. Caller must hold s.mu.

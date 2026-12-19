@@ -323,19 +323,13 @@ func (s *Service) rejectPushID(mode ds2pb.BreakInType) int32 {
 // pushBreakInRejected tells an invader their attempt failed. Caller holds s.mu.
 func (s *Service) pushBreakInRejected(log logger, invader *clientSession, hostID uint32) {
 	pushID := s.rejectPushID(invader.breakInType)
-	body, err := proto.Marshal(&ds2pb.PushRequestRejectBreakInTarget{
+	s.sendPush(log, invader, &ds2pb.PushRequestRejectBreakInTarget{
 		PushMessageId: ds2pb.PushMessageId(pushID).Enum(),
 		PlayerId:      proto.Int64(int64(hostID)),
 		Unknown_3:     proto.Int64(0),
 		PsnId:         proto.String(invader.accountID),
 		Unknown_5:     proto.Int64(0),
-	})
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectBreakInTarget", "err", err)
-		return
-	}
-	invader.conn.SendPush(body)
-	log.Info("pushed break-in rejection",
+	}, "pushed break-in rejection",
 		"invader_player_id", invader.playerID, "host_player_id", hostID,
-		"push_id", fmt.Sprintf("%#04x", pushID), "payload_bytes", len(body))
+		"push_id", fmt.Sprintf("%#04x", pushID))
 }

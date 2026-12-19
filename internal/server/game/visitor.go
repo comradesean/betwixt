@@ -286,19 +286,13 @@ func (s *Service) handleRejectVisit(log logger, cs *clientSession, payload []byt
 // pushVisitRejected tells the HOST that the guest they asked for is not coming.
 // It is what renders the client's "summoning failed" text. Caller holds s.mu.
 func (s *Service) pushVisitRejected(log logger, host *clientSession, guestID uint32, vType ds2pb.VisitorType) {
-	body, err := proto.Marshal(&ds2pb.PushRequestRejectVisit{
+	s.sendPush(log, host, &ds2pb.PushRequestRejectVisit{
 		PushMessageId: ds2pb.PushMessageId(visitorPushIDFor(vType, visitorRoleReject)).Enum(),
 		PlayerId:      proto.Int64(int64(guestID)),
 		Unknown_3:     proto.Int64(0),
 		PsnId:         proto.String(host.accountID),
 		Type:          vType.Enum(),
-	})
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectVisit", "err", err)
-		return
-	}
-	host.conn.SendPush(body)
-	log.Info("pushed visit rejection",
+	}, "pushed visit rejection",
 		"host_player_id", host.playerID, "guest_player_id", guestID,
 		"type", vType, "push_id", fmt.Sprintf("%#04x", visitorPushIDFor(vType, visitorRoleReject)))
 }

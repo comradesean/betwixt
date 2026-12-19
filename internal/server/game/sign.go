@@ -399,7 +399,7 @@ func (s *Service) pushSummonRejected(log logger, summoner *clientSession, signID
 }
 
 func (s *Service) pushRejectTo(log logger, target *clientSession, ownerID, signID uint32, reason ds2pb.SummonErrorId) {
-	push := &ds2pb.PushRequestRejectSign{
+	s.sendPush(log, target, &ds2pb.PushRequestRejectSign{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestRejectSign.Enum(),
 		SignInfo: &ds2pb.SignInfo{
 			PlayerId: proto.Uint32(ownerID),
@@ -407,14 +407,7 @@ func (s *Service) pushRejectTo(log logger, target *clientSession, ownerID, signI
 		},
 		Error:       reason.Enum(),
 		PlayerPsnId: proto.String(target.accountID),
-	}
-	body, err := proto.Marshal(push)
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectSign", "err", err)
-		return
-	}
-	target.conn.SendPush(body)
-	log.Info("pushed sign rejection",
+	}, "pushed sign rejection",
 		"target_player_id", target.playerID, "sign_id", signID, "error", reason)
 }
 

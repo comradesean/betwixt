@@ -19,20 +19,28 @@ import (
 // which sit in alias blocks we had to guess at, there is no ambiguity here.
 const opPushManagementText = 0x0389
 
-// managementTextTimestamp is the timestamp sent with every management text.
+// managementTextTimestamp returns the timestamp sent with every management
+// text: a fresh message per push, not a shared pointer.
+//
+// A shared pointer would be safe only for as long as nothing mutates it, and
+// proto.Marshal never does — but a future field-set anywhere in the build
+// path would then be a data race across concurrent pushes. Returning a fresh
+// value costs one small allocation per login and removes the question.
 //
 // The client parses the field and requires it to be present and complete, but
 // the handler at 0x1587F60 only forwards it on; nothing observed compares it
 // against anything. A fixed value therefore costs nothing and keeps the push
 // byte-identical between sessions, which makes it far easier to spot in a log.
-var managementTextTimestamp = &ds2datapb.DateTime{
-	Year:    proto.Uint32(2021),
-	Month:   proto.Uint32(1),
-	Day:     proto.Uint32(1),
-	Hours:   proto.Uint32(0),
-	Minutes: proto.Uint32(0),
-	Seconds: proto.Uint32(0),
-	Tzdiff:  proto.Uint32(0),
+func managementTextTimestamp() *ds2datapb.DateTime {
+	return &ds2datapb.DateTime{
+		Year:    proto.Uint32(2021),
+		Month:   proto.Uint32(1),
+		Day:     proto.Uint32(1),
+		Hours:   proto.Uint32(0),
+		Minutes: proto.Uint32(0),
+		Seconds: proto.Uint32(0),
+		Tzdiff:  proto.Uint32(0),
+	}
 }
 
 // sendManagementText pushes the configured server text to one client.
@@ -60,23 +68,15 @@ func (s *Service) sendManagementText(log logger, cs *clientSession) {
 		return
 	}
 
-	body, err := proto.Marshal(&ds2pb.ManagementTextMessage{
+	s.sendPush(log, cs, &ds2pb.ManagementTextMessage{
 		PushMessageId: ds2pb.PushMessageId(opPushManagementText).Enum(),
 		Message:       proto.String(text),
-		Timestamp:     managementTextTimestamp,
+		Timestamp:     managementTextTimestamp(),
 		// Language: 0 is JP, 1 is EN.
 		Unknown_4: proto.Uint32(uint32(s.cfg.ManagementTextLanguage)),
 		Unknown_5: proto.Uint32(0),
-	})
-	if err != nil {
-		log.Warn("management text: marshal failed", "err", err)
-		return
-	}
-
-	cs.conn.SendPush(body)
-	log.Info("management text pushed",
+	}, "management text pushed",
 		"player_id", cs.playerID,
 		"push_id", fmt.Sprintf("%#04x", opPushManagementText),
-		"language", s.cfg.ManagementTextLanguage,
-		"payload_bytes", len(body))
+		"language", s.cfg.ManagementTextLanguage)
 }

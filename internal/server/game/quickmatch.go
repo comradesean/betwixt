@@ -276,20 +276,14 @@ func (s *Service) autoPair(log logger, joiner *clientSession, areaID, cellID int
 		return
 	}
 
-	body, err := proto.Marshal(&ds2pb.PushRequestJoinQuickMatch{
+	s.sendPush(log, host, &ds2pb.PushRequestJoinQuickMatch{
 		PushMessageId: ds2pb.PushMessageId(quickMatchPushIDFor(mode, quickMatchRoleJoin)).Enum(),
 		PlayerId:      proto.Int64(int64(joiner.playerID)),
 		PlayerPsnId:   proto.String(joiner.accountID),
 		OnlineAreaId:  proto.Int64(areaID),
 		CellId:        proto.Int64(cellID),
 		Mode:          mode.Enum(),
-	})
-	if err != nil {
-		log.Warn("auto-pair: failed to build PushRequestJoinQuickMatch", "err", err)
-		return
-	}
-	host.conn.SendPush(body)
-	log.Info("auto-paired two waiting arena players",
+	}, "auto-paired two waiting arena players",
 		"host_player_id", host.playerID, "joiner_player_id", joiner.playerID,
 		"mode", mode, "push_id", fmt.Sprintf("%#04x", quickMatchPushIDFor(mode, quickMatchRoleJoin)))
 }
@@ -434,7 +428,7 @@ func (s *Service) handleRejectQuickMatch(log logger, cs *clientSession, payload 
 
 // pushQuickMatchRejected tells a joiner their attempt failed. Caller holds s.mu.
 func (s *Service) pushQuickMatchRejected(log logger, joiner *clientSession, hostID uint32, areaID, cellID int64, mode ds2pb.QuickMatchGameMode) {
-	body, err := proto.Marshal(&ds2pb.PushRequestRejectQuickMatch{
+	s.sendPush(log, joiner, &ds2pb.PushRequestRejectQuickMatch{
 		PushMessageId: ds2pb.PushMessageId(quickMatchPushIDFor(mode, quickMatchRoleReject)).Enum(),
 		PlayerId:      proto.Int64(int64(hostID)),
 		PlayerPsnId:   proto.String(joiner.accountID),
@@ -442,13 +436,7 @@ func (s *Service) pushQuickMatchRejected(log logger, joiner *clientSession, host
 		CellId:        proto.Int64(cellID),
 		Mode:          mode.Enum(),
 		Unknown_7:     proto.Int64(0),
-	})
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectQuickMatch", "err", err)
-		return
-	}
-	joiner.conn.SendPush(body)
-	log.Info("pushed quick match rejection",
+	}, "pushed quick match rejection",
 		"joiner_player_id", joiner.playerID, "host_player_id", hostID)
 }
 

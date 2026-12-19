@@ -44,7 +44,7 @@ func TestManagementTextWireFormat(t *testing.T) {
 	sent, err := proto.Marshal(&ds2pb.ManagementTextMessage{
 		PushMessageId: ds2pb.PushMessageId(opPushManagementText).Enum(),
 		Message:       proto.String(svc.cfg.ManagementText),
-		Timestamp:     managementTextTimestamp,
+		Timestamp:     managementTextTimestamp(),
 		Unknown_4:     proto.Uint32(uint32(svc.cfg.ManagementTextLanguage)),
 		Unknown_5:     proto.Uint32(0),
 	})
