@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/sstreight/dso/internal/config"
-	"github.com/sstreight/dso/internal/server/core"
 )
 
 func testService(t *testing.T) (*Service, string) {
@@ -30,10 +29,10 @@ func testService(t *testing.T) (*Service, string) {
 
 	cfg := config.Default()
 	cfg.BootstrapContentsFile = filepath.Join(dir, "contents_0101.bin")
-	return &Service{srv: &core.Server{
-		Config: cfg,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}}, dir
+	return &Service{
+		cfg: cfg,
+		log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}, dir
 }
 
 func get(t *testing.T, s *Service, path string) (int, string) {
@@ -110,7 +109,7 @@ func TestResolveRejectsTraversal(t *testing.T) {
 // does not match the manifest it came from.
 func TestCalibrationVersionOverride(t *testing.T) {
 	s, _ := testService(t)
-	s.srv.Config.CalibrationVersion = "0114"
+	s.cfg.CalibrationVersion = "0114"
 
 	if code, body := get(t, s, "/contents_0101.bin"); code != http.StatusOK || body != "MANIFEST-0114" {
 		t.Errorf("override: got %d %q, want 200 %q", code, body, "MANIFEST-0114")
@@ -131,8 +130,8 @@ func TestCalibrationVersionOverride(t *testing.T) {
 // the whole archive, not just the configured manifest.
 func TestCalibrationDirServesEverything(t *testing.T) {
 	s, dir := testService(t)
-	s.srv.Config.BootstrapCalibrationDir = dir
-	s.srv.Config.BootstrapContentsFile = ""
+	s.cfg.BootstrapCalibrationDir = dir
+	s.cfg.BootstrapContentsFile = ""
 
 	for path, want := range map[string]string{
 		"/contents_0101.bin":   "MANIFEST-0101",

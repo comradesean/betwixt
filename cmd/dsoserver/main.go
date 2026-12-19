@@ -65,10 +65,10 @@ func run() error {
 
 	srv.AddService(game.New(srv, st))
 	if cfg.BootstrapHTTPEnabled {
-		srv.AddService(bootstrap.New(srv))
+		srv.AddService(bootstrap.New(cfg, logger))
 	}
 	if cfg.DNSEnabled {
-		srv.AddService(dnsredirect.New(srv))
+		srv.AddService(dnsredirect.New(cfg, logger))
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

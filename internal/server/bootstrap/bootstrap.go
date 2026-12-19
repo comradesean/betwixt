@@ -35,6 +35,7 @@ package bootstrap
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -44,16 +45,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sstreight/dso/internal/server/core"
+	"github.com/sstreight/dso/internal/config"
 )
 
 // Service is the HTTP bootstrap/preflight server.
 type Service struct {
-	srv *core.Server
+	cfg config.Config
+	log *slog.Logger
 }
 
-// New creates the bootstrap service.
-func New(srv *core.Server) *Service { return &Service{srv: srv} }
+// New creates the bootstrap service, which serves calibration payloads from
+// the directories named in cfg.
+func New(cfg config.Config, log *slog.Logger) *Service { return &Service{cfg: cfg, log: log} }
 
 // Name implements core.Service.
 func (s *Service) Name() string { return "bootstrap-http" }
@@ -62,24 +65,24 @@ func (s *Service) Name() string { return "bootstrap-http" }
 // advertised address specifically (the IP the client is redirected to), which
 // also avoids clashing with any other :80 listener on a different interface.
 func (s *Service) Serve(ctx context.Context) error {
-	bindHost := s.srv.Config.AdvertiseAddress
+	bindHost := s.cfg.AdvertiseAddress
 	if bindHost == "" {
-		bindHost = s.srv.Config.BindAddress
+		bindHost = s.cfg.BindAddress
 	}
-	addr := fmt.Sprintf("%s:%d", bindHost, s.srv.Config.BootstrapHTTPPort)
+	addr := fmt.Sprintf("%s:%d", bindHost, s.cfg.BootstrapHTTPPort)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		// Port 80 needs privilege. Log an actionable message but do NOT fail the
 		// whole server — login/auth should keep running.
-		s.srv.Logger.Error("bootstrap http could not bind; run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80 (then restart)",
+		s.log.Error("bootstrap http could not bind; run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80 (then restart)",
 			"addr", addr, "err", err)
 		return nil
 	}
-	version := s.srv.Config.CalibrationVersion
+	version := s.cfg.CalibrationVersion
 	if version == "" {
 		version = "(as requested)"
 	}
-	s.srv.Logger.Info("bootstrap http listening", "addr", addr,
+	s.log.Info("bootstrap http listening", "addr", addr,
 		"calibration_dir", s.dir(), "calibration_version", version)
 
 	mux := http.NewServeMux()
@@ -100,7 +103,7 @@ func (s *Service) Serve(ctx context.Context) error {
 }
 
 func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
-	log := s.srv.Logger.With("service", "bootstrap", "peer", r.RemoteAddr)
+	log := s.log.With("service", "bootstrap", "peer", r.RemoteAddr)
 	// Log the request in full — this is our reverse-engineering surface.
 	headers := make([]any, 0, len(r.Header)*2+8)
 	headers = append(headers, "method", r.Method, "host", r.Host, "url", r.URL.String(), "proto", r.Proto)
@@ -172,7 +175,7 @@ func (s *Service) resolve(urlPath string) (string, bool) {
 		return "", false
 	}
 
-	if v := s.srv.Config.CalibrationVersion; v != "" {
+	if v := s.cfg.CalibrationVersion; v != "" {
 		if contentsName.MatchString(name) {
 			name = "contents_" + v + ".bin"
 		}
@@ -183,7 +186,7 @@ func (s *Service) resolve(urlPath string) (string, bool) {
 		// Fall back to the explicitly configured manifest. This keeps a
 		// deployment working where that file was renamed or sits outside the
 		// calibration directory.
-		if cf := s.srv.Config.BootstrapContentsFile; cf != "" &&
+		if cf := s.cfg.BootstrapContentsFile; cf != "" &&
 			name == path.Base(filepath.ToSlash(cf)) {
 			return cf, true
 		}
@@ -194,10 +197,10 @@ func (s *Service) resolve(urlPath string) (string, bool) {
 
 // dir is the directory calibration payloads are served from.
 func (s *Service) dir() string {
-	if d := s.srv.Config.BootstrapCalibrationDir; d != "" {
+	if d := s.cfg.BootstrapCalibrationDir; d != "" {
 		return d
 	}
-	if cf := s.srv.Config.BootstrapContentsFile; cf != "" {
+	if cf := s.cfg.BootstrapContentsFile; cf != "" {
 		return filepath.Dir(cf)
 	}
 	return ""

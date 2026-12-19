@@ -7,29 +7,31 @@ package dnsredirect
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"strings"
 
 	"github.com/miekg/dns"
 
-	"github.com/sstreight/dso/internal/server/core"
+	"github.com/sstreight/dso/internal/config"
 )
 
 // Service is the DNS redirect server.
 type Service struct {
-	srv       *core.Server
+	cfg       config.Config
+	log       *slog.Logger
 	overrides map[string]net.IP // fqdn (lowercase) -> IP
 }
 
 // New creates the DNS service, mapping the configured hostnames to the advertise
 // address.
-func New(srv *core.Server) *Service {
-	ip := net.ParseIP(srv.Config.AdvertiseAddress)
+func New(cfg config.Config, log *slog.Logger) *Service {
+	ip := net.ParseIP(cfg.AdvertiseAddress)
 	ov := make(map[string]net.IP)
-	for _, h := range srv.Config.DNSRedirectHosts {
+	for _, h := range cfg.DNSRedirectHosts {
 		ov[dns.Fqdn(strings.ToLower(h))] = ip
 	}
-	return &Service{srv: srv, overrides: ov}
+	return &Service{cfg: cfg, log: log, overrides: ov}
 }
 
 // Name implements core.Service.
@@ -39,11 +41,11 @@ func (s *Service) Name() string { return "dns" }
 // advertise address specifically (the IP the console queries), avoiding a clash
 // with systemd-resolved on 127.0.0.53 / the WSL gateway.
 func (s *Service) Serve(ctx context.Context) error {
-	bindHost := s.srv.Config.AdvertiseAddress
+	bindHost := s.cfg.AdvertiseAddress
 	if bindHost == "" {
-		bindHost = s.srv.Config.BindAddress
+		bindHost = s.cfg.BindAddress
 	}
-	addr := fmt.Sprintf("%s:%d", bindHost, s.srv.Config.DNSPort)
+	addr := fmt.Sprintf("%s:%d", bindHost, s.cfg.DNSPort)
 	mux := dns.NewServeMux()
 	mux.HandleFunc(".", s.handle)
 
@@ -58,8 +60,8 @@ func (s *Service) Serve(ctx context.Context) error {
 	for h := range s.overrides {
 		hosts = append(hosts, h)
 	}
-	s.srv.Logger.Info("dns redirect listening", "addr", addr,
-		"advertise", s.srv.Config.AdvertiseAddress, "upstream", s.srv.Config.DNSUpstream, "hosts", hosts)
+	s.log.Info("dns redirect listening", "addr", addr,
+		"advertise", s.cfg.AdvertiseAddress, "upstream", s.cfg.DNSUpstream, "hosts", hosts)
 
 	go func() {
 		<-ctx.Done()
@@ -73,7 +75,7 @@ func (s *Service) Serve(ctx context.Context) error {
 	case err := <-errc:
 		// Port 53 needs privilege; make this non-fatal so the rest of the server
 		// keeps running.
-		s.srv.Logger.Error("dns bind failed; port 53 needs privilege (sudo sysctl -w net.ipv4.ip_unprivileged_port_start=53)",
+		s.log.Error("dns bind failed; port 53 needs privilege (sudo sysctl -w net.ipv4.ip_unprivileged_port_start=53)",
 			"addr", addr, "err", err)
 		return nil
 	}
@@ -94,11 +96,11 @@ func (s *Service) handle(w dns.ResponseWriter, r *dns.Msg) {
 						A:   v4,
 					})
 				}
-				s.srv.Logger.Info("dns redirect hit", "name", q.Name, "type", "A", "answer", ip.String())
+				s.log.Info("dns redirect hit", "name", q.Name, "type", "A", "answer", ip.String())
 			default:
 				// For AAAA and others on our hosts, answer with no records so the
 				// console falls back to the A record.
-				s.srv.Logger.Info("dns redirect hit (no-data)", "name", q.Name, "qtype", dns.TypeToString[q.Qtype])
+				s.log.Info("dns redirect hit (no-data)", "name", q.Name, "qtype", dns.TypeToString[q.Qtype])
 			}
 			_ = w.WriteMsg(m)
 			return
@@ -109,7 +111,7 @@ func (s *Service) handle(w dns.ResponseWriter, r *dns.Msg) {
 
 func (s *Service) forward(w dns.ResponseWriter, r *dns.Msg) {
 	c := new(dns.Client)
-	resp, _, err := c.Exchange(r, s.srv.Config.DNSUpstream)
+	resp, _, err := c.Exchange(r, s.cfg.DNSUpstream)
 	if err != nil || resp == nil {
 		m := new(dns.Msg)
 		m.SetRcode(r, dns.RcodeServerFailure)
