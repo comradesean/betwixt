@@ -1,14 +1,12 @@
-// Package core holds the server lifecycle: it loads the RSA key, constructs the
-// per-service listeners, and runs them until the context is cancelled or a
-// service fails fatally.
+// Package core holds the server lifecycle: it loads the RSA key and builds the
+// other artifacts more than one service needs, then runs the registered
+// services until the context is cancelled or one fails fatally.
 package core
 
 import (
 	"context"
 	"crypto/rsa"
 	"fmt"
-	"log/slog"
-	"net/netip"
 	"sync"
 
 	"github.com/sstreight/dso/internal/config"
@@ -24,11 +22,13 @@ type Service interface {
 	Serve(ctx context.Context) error
 }
 
-// Server owns shared state and orchestrates services.
+// Server holds the artifacts built at boot that more than one service needs,
+// and orchestrates the service lifecycle. The composition root
+// (cmd/dsoserver) reads Key, Tokens and Auth to wire each service's own
+// dependencies; the services themselves never see a Server.
 type Server struct {
-	Config config.Config
-	Logger *slog.Logger
-	Key    *rsa.PrivateKey
+	// Key encrypts the login and auth handshakes.
+	Key *rsa.PrivateKey
 
 	// Tokens maps a game-server auth token to its CWC key; written by the auth
 	// service, read by the game service.
@@ -41,7 +41,7 @@ type Server struct {
 
 // New constructs a server, loading or generating the RSA key pair and selecting
 // the ticket validator from configuration.
-func New(cfg config.Config, logger *slog.Logger) (*Server, error) {
+func New(cfg config.Config) (*Server, error) {
 	key, err := keys.LoadOrGenerate(cfg.PrivateKeyPath(), cfg.PublicKeyPath(), 2048)
 	if err != nil {
 		return nil, fmt.Errorf("core: load key: %w", err)
@@ -51,8 +51,6 @@ func New(cfg config.Config, logger *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	return &Server{
-		Config: cfg,
-		Logger: logger,
 		Key:    key,
 		Tokens: authtoken.NewRegistry(),
 		Auth:   validator,
@@ -106,20 +104,4 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// AdvertisedAddressFor returns the address to hand to a client, choosing the
-// private advertise address when the peer is on a private/loopback network and
-// one is configured.
-func (s *Server) AdvertisedAddressFor(peer netip.Addr) string {
-	if s.Config.AdvertisePrivateAddress != "" && isPrivate(peer) {
-		return s.Config.AdvertisePrivateAddress
-	}
-	return s.Config.AdvertiseAddress
-}
-
-// isPrivate reports whether addr is on a LAN-like network (RFC1918/ULA,
-// loopback, or link-local), mirroring the reference's IsPrivateNetwork.
-func isPrivate(addr netip.Addr) bool {
-	return addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast()
 }

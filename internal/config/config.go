@@ -384,8 +384,9 @@ func (c Config) AdvertisedAddressFor(peer netip.Addr) string {
 	return c.AdvertiseAddress
 }
 
-// isPrivate reports whether a peer lives on a network where the public address
-// would be unreachable without NAT hairpinning.
+// isPrivate reports whether a peer lives on a LAN-like network (RFC1918/ULA,
+// loopback, or link-local) where the public address would be unreachable
+// without NAT hairpinning, mirroring the reference's IsPrivateNetwork.
 func isPrivate(addr netip.Addr) bool {
 	return addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast()
 }
