@@ -42,6 +42,25 @@ Two independent axes of pluggability:
 - **Game** — version gate, message dispatch table, and feature set. Games register
   themselves and are chosen at boot from `DSO_GAME`.
 
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `cmd/` | The binaries. `dsoserver` is the server; the rest are clients and analysis tools. |
+| `internal/` | The library — everything the server is made of. |
+| `tools/` | Python helpers and Windows-only memory tooling. Not part of the server build. |
+| `dev/proto/` | Kaitai wire-framing specs, split by platform and direction. |
+| `proto/` | `.proto` sources; `internal/proto/` is generated from them. |
+| `docs/` | Protocol and feature documentation. |
+| `tasks/` | Working notes, including theories that were tried and refuted. |
+
+The wire format is described twice on purpose. `proto/` holds protobuf messages
+derived from the DS3OS reference, which targets **PC / Scholar of the First Sin**;
+`dev/proto/` holds Kaitai specs for the framing itself. Our client is **PS3 /
+original Dark Souls 2**, and the two genuinely diverge — **where they disagree,
+`dev/proto/ps3/` wins**, because it comes from retail disassembly and live console
+traffic rather than a reimplementation of a different edition.
+
 ## Building and running
 
 Requires Go 1.26+.
