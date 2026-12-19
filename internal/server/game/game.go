@@ -27,7 +27,6 @@ import (
 	"github.com/sstreight/dso/internal/proto/ds2pb"
 	"github.com/sstreight/dso/internal/server/authtoken"
 	"github.com/sstreight/dso/internal/server/core"
-	"github.com/sstreight/dso/internal/server/store"
 )
 
 const (
@@ -53,7 +52,7 @@ type Service struct {
 	// default too. Each has its own lock, so none of these may be touched while
 	// holding s.mu... except the store, whose calls are short and serialized by
 	// SQLite anyway.
-	store       *store.Store
+	store       PersistedState
 	ghosts      *ghostStore
 	bloodstains *bloodstainStore
 	signs       *signStore
@@ -127,7 +126,7 @@ func (cs *clientSession) close() {
 
 // New creates a game service bound to the given server. st persists blood
 // messages and must be non-nil.
-func New(srv *core.Server, st *store.Store) *Service {
+func New(srv *core.Server, st PersistedState) *Service {
 	return &Service{
 		srv:          srv,
 		sessions:     make(map[string]*clientSession),
