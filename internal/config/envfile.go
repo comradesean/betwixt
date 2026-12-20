@@ -98,3 +98,59 @@ func LoadEnvFile(path string) error {
 	}
 	return nil
 }
+
+// appendEnvLine appends one commented KEY=VALUE line to the env file at path,
+// creating the file when it does not exist. comment is written as a single
+// "#" line above the entry; pass "" for no comment. Existing content is
+// never rewritten — the file is append-only, so whatever is being bootstrapped
+// can be fixed or deleted by hand later without losing anything else.
+//
+// A trailing newline is added first when the existing file does not end with
+// one, so the appended line always starts on its own line.
+func appendEnvLine(path, comment, key, value string) error {
+	if err := ensureTrailingNewline(path); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return fmt.Errorf("config: open env file %q for append: %w", path, err)
+	}
+	defer f.Close()
+	var buf strings.Builder
+	if comment != "" {
+		fmt.Fprintf(&buf, "# %s\n", comment)
+	}
+	fmt.Fprintf(&buf, "%s=%s\n", key, value)
+	if _, err := f.WriteString(buf.String()); err != nil {
+		return fmt.Errorf("config: append to env file %q: %w", path, err)
+	}
+	return nil
+}
+
+// ensureTrailingNewline makes the next appended line start on its own line.
+// A missing or empty file needs no fix-up (the append opens it with O_CREATE).
+func ensureTrailingNewline(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return fmt.Errorf("config: open env file %q: %w", path, err)
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return fmt.Errorf("config: stat env file %q: %w", path, err)
+	}
+	if st.Size() == 0 {
+		return nil
+	}
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, st.Size()-1); err != nil {
+		return fmt.Errorf("config: read env file %q: %w", path, err)
+	}
+	if last[0] == '\n' {
+		return nil
+	}
+	if _, err := f.WriteAt([]byte("\n"), st.Size()); err != nil {
+		return fmt.Errorf("config: append newline to env file %q: %w", path, err)
+	}
+	return nil
+}

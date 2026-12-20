@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // GameType selects which game the server hosts.
@@ -196,6 +197,39 @@ type Config struct {
 	EventChestLotParamFile    string
 	EventChestOnlineEventFile string
 
+	// ScheduleFile points at the JSON schedule file that dates the Majula
+	// event chest periods and obelisk states. Empty (the default) leaves
+	// both features off and the world stock; a reference file reproducing
+	// the official history ships in config/schedules/. The file is parsed
+	// and validated at load: malformed entries are a startup error, not a
+	// silent fallback.
+	ScheduleFile string
+
+	// ScheduleMode says how schedule entries are matched against the clock:
+	// "dates" (the default) matches them literally; "rotation" replays the
+	// timeline looped from the ScheduleReplayStart anchor.
+	ScheduleMode ScheduleMode
+
+	// ScheduleReplayStart is the RFC3339 anchor rotation mode replays from.
+	// It is required in rotation mode; a first rotation boot with neither
+	// the real environment nor the env file carrying one appends it to the
+	// env file itself (the keys.LoadOrGenerate precedent — the replay
+	// begins at first boot, no database, no server state). It is ignored
+	// in dates mode.
+	ScheduleReplayStart string
+
+	// Schedule is the parsed ScheduleFile, nil when ScheduleFile is unset.
+	Schedule *Schedule
+
+	// MajulaEventLockoutCounter is the base of the chest claim-threshold
+	// ladder: period i pushes threshold counter+ordinal (dates mode) or
+	// counter+cycle*n+ordinal (rotation mode). It must exceed any threshold
+	// already claimed on a save, because the game writes the threshold into
+	// its per-object counter on claim and will not re-arm while
+	// counter >= threshold; the default leaves headroom for operators
+	// upgrading from configs that pushed higher thresholds.
+	MajulaEventLockoutCounter uint64
+
 	// Bootstrap HTTP: the DS2 PS3 client does an HTTP "calibration" check before
 	// going online. BootstrapHTTPEnabled starts an HTTP server (port 80 by
 	// default, needs privilege) that answers it; BootstrapContentsFile is an
@@ -271,9 +305,14 @@ func Default() Config {
 		// One applier pass accepts one entry and discards the rest, so pushes have
 		// to arrive in separate frames. See RegulationPushGapSeconds.
 		RegulationPushGapSeconds: 2,
-		BootstrapHTTPPort:        80,
-		DNSPort:                  53,
-		DNSUpstream:              "8.8.8.8:53",
+		// Majula event schedule: literal dates by default, and a threshold
+		// ladder starting at 1000 — headroom above the small thresholds
+		// older configs pushed, so claimed characters re-arm.
+		ScheduleMode:              ScheduleModeDates,
+		MajulaEventLockoutCounter: 1000,
+		BootstrapHTTPPort:         80,
+		DNSPort:                   53,
+		DNSUpstream:               "8.8.8.8:53",
 		DNSRedirectHosts: []string{
 			"frpg2-ps3-ope.fromsoftware.jp",
 			"frpg2-ps3-internal.s3-website-us-west-2.amazonaws.com",
@@ -334,6 +373,10 @@ func Load() (Config, error) {
 	c.EventChestThresholdBase = envUint("DSO_EVENT_CHEST_THRESHOLD_BASE", c.EventChestThresholdBase)
 	c.EventChestLotParamFile = envStr("DSO_EVENT_CHEST_LOT_PARAM_FILE", c.EventChestLotParamFile)
 	c.EventChestOnlineEventFile = envStr("DSO_EVENT_CHEST_ONLINE_EVENT_FILE", c.EventChestOnlineEventFile)
+	c.ScheduleFile = envStr("DSO_SCHEDULE_FILE", c.ScheduleFile)
+	c.ScheduleMode = ScheduleMode(envStr("DSO_EVENT_SCHEDULE_MODE", string(c.ScheduleMode)))
+	c.ScheduleReplayStart = envStr("DSO_EVENT_SCHEDULE_REPLAY_START", c.ScheduleReplayStart)
+	c.MajulaEventLockoutCounter = envUint("DSO_MAJULA_EVENT_LOCKOUT_COUNTER", c.MajulaEventLockoutCounter)
 	c.RegulationPushDelaySeconds = envUint("DSO_REGULATION_PUSH_DELAY_SECONDS", c.RegulationPushDelaySeconds)
 	c.BootstrapHTTPEnabled = envBool("DSO_BOOTSTRAP_HTTP", c.BootstrapHTTPEnabled)
 	c.BootstrapHTTPPort = envInt("DSO_BOOTSTRAP_HTTP_PORT", c.BootstrapHTTPPort)
@@ -344,6 +387,43 @@ func Load() (Config, error) {
 	c.DNSEnabled = envBool("DSO_DNS", c.DNSEnabled)
 	c.DNSPort = envInt("DSO_DNS_PORT", c.DNSPort)
 	c.DNSUpstream = envStr("DSO_DNS_UPSTREAM", c.DNSUpstream)
+
+	// Rotation mode needs an anchor to replay from. When neither the real
+	// environment nor the env file carries one, this boot writes it into the
+	// env file itself — the keys.LoadOrGenerate precedent: "the replay begins
+	// at first boot", with no database and no server state. The appended
+	// value is this boot's anchor; later boots re-read it, so the carousel
+	// position stays a pure function of the wall clock. Dates mode never
+	// writes.
+	if c.ScheduleMode == ScheduleModeRotation && c.ScheduleReplayStart == "" {
+		anchor := time.Now().UTC().Format(time.RFC3339)
+		comment := "Rotation replay anchor for the Majula event schedule, written at the " +
+			"first rotation boot; edit to re-anchor, delete the line to re-bootstrap."
+		if err := appendEnvLine(envFile, comment, "DSO_EVENT_SCHEDULE_REPLAY_START", anchor); err != nil {
+			return Config{}, fmt.Errorf("config: bootstrapping the rotation anchor into %q: %w; "+
+				"set it by hand instead: DSO_EVENT_SCHEDULE_REPLAY_START=%s", envFile, err, anchor)
+		}
+		if err := os.Setenv("DSO_EVENT_SCHEDULE_REPLAY_START", anchor); err != nil {
+			return Config{}, fmt.Errorf("config: set DSO_EVENT_SCHEDULE_REPLAY_START: %w", err)
+		}
+		c.ScheduleReplayStart = anchor
+	}
+
+	// dates mode never reads the anchor; say so rather than ignore silently
+	// (the bad-but-usable convention). This prints to stderr because Load
+	// runs before the slog logger exists.
+	if c.ScheduleMode == ScheduleModeDates && c.ScheduleReplayStart != "" {
+		fmt.Fprintf(os.Stderr, "config: DSO_EVENT_SCHEDULE_REPLAY_START=%q is ignored in dates mode; "+
+			"it applies only when DSO_EVENT_SCHEDULE_MODE=rotation\n", c.ScheduleReplayStart)
+	}
+
+	if c.ScheduleFile != "" {
+		s, err := LoadSchedule(c.ScheduleFile)
+		if err != nil {
+			return Config{}, err
+		}
+		c.Schedule = s
+	}
 
 	if err := c.Validate(); err != nil {
 		return Config{}, err
@@ -376,6 +456,43 @@ func (c Config) Validate() error {
 	case AuthNoop, AuthPSN, AuthSteam:
 	default:
 		return fmt.Errorf("config: unknown auth mode %q", c.AuthModeValue)
+	}
+	switch c.ScheduleMode {
+	case ScheduleModeDates, ScheduleModeRotation:
+	default:
+		return fmt.Errorf("config: unknown schedule mode %q (want %q or %q)",
+			c.ScheduleMode, ScheduleModeDates, ScheduleModeRotation)
+	}
+	if c.ScheduleMode == ScheduleModeRotation {
+		if strings.TrimSpace(c.ScheduleReplayStart) == "" {
+			return fmt.Errorf("config: DSO_EVENT_SCHEDULE_REPLAY_START is required in rotation mode")
+		}
+		anchor, err := time.Parse(time.RFC3339, strings.TrimSpace(c.ScheduleReplayStart))
+		if err != nil {
+			return fmt.Errorf("config: DSO_EVENT_SCHEDULE_REPLAY_START %q is not an RFC3339 instant: %w",
+				c.ScheduleReplayStart, err)
+		}
+		// The cycle arithmetic requires anchor <= now; scheduling a replay
+		// to begin later is out of scope.
+		if anchor.After(time.Now()) {
+			return fmt.Errorf("config: DSO_EVENT_SCHEDULE_REPLAY_START %s is in the future; "+
+				"the rotation replay must begin at or before now", c.ScheduleReplayStart)
+		}
+	}
+	if c.MajulaEventLockoutCounter < 1 {
+		return fmt.Errorf("config: DSO_MAJULA_EVENT_LOCKOUT_COUNTER must be at least 1, got %d",
+			c.MajulaEventLockoutCounter)
+	}
+	// dates mode can bound the ladder up front: the largest threshold is
+	// counter+n-1, so counter+n == 0x10000 would still fit u16 but is
+	// rejected — conservative by one, safe direction. Rotation thresholds
+	// grow with the cycle, so the runtime halt is their only backstop.
+	if c.ScheduleMode == ScheduleModeDates && c.Schedule != nil {
+		n := uint64(len(c.Schedule.Chest.Periods))
+		if c.MajulaEventLockoutCounter > 0xFFFF || c.MajulaEventLockoutCounter+n > 0xFFFF {
+			return fmt.Errorf("config: DSO_MAJULA_EVENT_LOCKOUT_COUNTER %d plus %d chest periods "+
+				"exceeds the u16 threshold headroom (%d)", c.MajulaEventLockoutCounter, n, 0xFFFF)
+		}
 	}
 	return nil
 }
