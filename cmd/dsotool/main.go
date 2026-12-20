@@ -1,6 +1,7 @@
 // Command dsotool provides development and operations helpers for the Lands
-// Betwixt Reborn server: key generation, RPCS3 patch emission, and the
-// login/auth checkpoint driver.
+// Betwixt Reborn server: key generation, RPCS3 patch emission, the
+// login/auth checkpoint driver, and capture analysis (corpus, decodecap,
+// verifykey).
 package main
 
 import (
@@ -26,6 +27,12 @@ func main() {
 		err = cmdPS3Patch(os.Args[2:])
 	case "authcheck":
 		err = cmdAuthCheck(os.Args[2:])
+	case "corpus":
+		err = cmdCorpus(os.Args[2:])
+	case "decodecap":
+		err = cmdDecodeCap(os.Args[2:])
+	case "verifykey":
+		err = cmdVerifyKey(os.Args[2:])
 	default:
 		usage()
 		os.Exit(2)
@@ -56,6 +63,18 @@ commands:
              [-psn-id 0110000100000000] [-app-version 100] [-ticket dev-ticket]
              Drive the login + auth handshake against a running server and print
              the game address, auth token, and game key.
+
+  corpus     -out DIR -session NAME -key HEX
+             Decrypt a tagged capture on stdin into a per-opcode message corpus,
+             reassembling fragments and inflating the compressed ones.
+
+  decodecap  -key HEX [-all] [-grep SUBSTR]
+             Decode tagged game datagrams from stdin one at a time and print the
+             reliable-UDP layer underneath each.
+
+  verifykey  -keys FILE -datagram HEX [s2c|c2s]  or  KEYHEX DATAGRAMHEX [s2c|c2s]
+             Check a candidate CWC key against a captured datagram; prints the
+             plaintext of the first key that verifies.
 `)
 }
 
