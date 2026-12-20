@@ -38,8 +38,8 @@ done
 [ -d "$root" ] || { echo "no such directory: $root" >&2; exit 1; }
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-go build -o "$tmp/corpus" ./cmd/corpus || exit 1
-go build -o "$tmp/verifykey" ./cmd/verifykey || exit 1
+go build -o "$tmp/corpus" ./cmd/analysis/corpus || exit 1
+go build -o "$tmp/verifykey" ./cmd/analysis/verifykey || exit 1
 
 # Every candidate key we can find, deduplicated.
 { find "$root" -iname 'keys.txt' -exec cat {} \; ; cat tmp/keys.txt 2>/dev/null ; } \

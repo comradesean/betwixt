@@ -2,11 +2,11 @@
 // layer underneath.
 //
 // Input is whatever tools/pcap/udpdump.py emits with --tagged: one datagram per
-// line as "<c2s|s2c> <hex>". The key comes from tools/keydump; cmd/verifykey tells
+// line as "<c2s|s2c> <hex>". The key comes from tools/keydump; cmd/analysis/verifykey tells
 // you which of the dumped keys is the game one.
 //
 //	python3 tools/pcap/udpdump.py cap.pcapng --port 50000 --tagged \
-//	  | go run ./cmd/decodecap -key <hex>
+//	  | go run ./cmd/analysis/decodecap -key <hex>
 //
 // The RUDP header is 7 bytes and the message framing sits inside it; see
 // internal/frpg/rudp. This prints enough to find message types and payloads

@@ -160,7 +160,7 @@ types:
           The body starts at offset 12 for a request, and NEVER at 8 - offset 8
           is the msg_index above. Four bytes of index parse as valid protobuf
           often enough to fool a decoder that probes offsets, which is exactly
-          what happened to cmd/corpus: 42% of its output carried the index
+          what happened to cmd/analysis/corpus: 42% of its output carried the index
           prepended to the payload and a decoded tree built from it.
 
           The body may contain protobuf GROUPS (wire types 3 and 4), the

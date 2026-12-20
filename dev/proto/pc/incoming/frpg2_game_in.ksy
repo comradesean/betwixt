@@ -166,7 +166,7 @@ types:
           written LITTLE-endian (the TCP response header holds the same values
           big-endian; they look alike in a hexdump only because the values are small).
 
-          DERIVE the offset from the header, never probe for it. cmd/corpus used to
+          DERIVE the offset from the header, never probe for it. cmd/analysis/corpus used to
           trial-parse starting at 8, and offset 8 is msg_index -- four bytes of index
           parse as valid protobuf often enough that 6,515 of 15,573 files, 42% of the
           corpus, were written with the index prepended to their payload. Verified after

@@ -119,7 +119,7 @@ types:
         if: msg_type == 0
         doc: |
           Present ONLY on replies, which makes a reply's total header 28 bytes
-          against a push's 12. Missing that distinction is what let cmd/corpus
+          against a push's 12. Missing that distinction is what let cmd/analysis/corpus
           mis-place 42% of its output. An empty reply body is normal and common.
       - id: protobuf_body
         size-eos: true

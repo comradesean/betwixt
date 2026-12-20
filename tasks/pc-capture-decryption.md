@@ -145,7 +145,7 @@ real and you have plaintext.
 
 ```
 python3 tools/pcap/udpdump.py cap.pcapng --port 50000 --tagged \
-  | go run ./cmd/decodecap -key <gamekeyhex>
+  | go run ./cmd/analysis/decodecap -key <gamekeyhex>
 ```
 
 ### Confirmed live, first successful run
@@ -221,7 +221,7 @@ signature matches more than once** — the whole approach rests on that uniquene
 is something to know rather than to silently take the first of. It writes exactly one byte (the
 INT3) and restores it on every hit; nothing else in the process is touched.
 
-**`cmd/verifykey`**
+**`cmd/analysis/verifykey`**
 
 ```
 verifykey <keyhex> <datagramhex> [s2c|c2s]
@@ -240,7 +240,7 @@ would have been debugged live with a correct key in hand:
   SYN datagram. Reading it as "ok" made a correct key report "tag failed" while returning correct
   plaintext.
 
-`cmd/verifykey/main_test.go` pins both.
+`cmd/analysis/verifykey/main_test.go` pins both.
 
 **Capture-side helpers** (scratchpad, not in the repo):
 `scratchpad/pccap/pcapng.py` — dependency-free pcapng + Ethernet/IPv4/TCP/UDP dissector;

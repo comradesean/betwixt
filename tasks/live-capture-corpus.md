@@ -6,11 +6,11 @@ so it must not be published).
 
 ```
 python3 tools/pcap/udpdump.py <cap> --port <50000|50001> --tagged \
-  | go run ./cmd/corpus -out corpus -session <label> -key <gamekey>
+  | go run ./cmd/analysis/corpus -out corpus -session <label> -key <gamekey>
 ```
 
 **Which key goes with which capture was never written down, and had to be re-derived.** Do not
-guess it: `cmd/verifykey -keys <all candidate keys> -datagram <one c2s datagram>` reports the one
+guess it: `cmd/analysis/verifykey -keys <all candidate keys> -datagram <one c2s datagram>` reports the one
 that authenticates, and the answer is not always the last key dumped. The captures and their keys,
 as rebuilt on 2026-08-07 (sources in `Desktop/PACKETS`, outside the repo):
 
@@ -123,7 +123,7 @@ First thing it settles, against FromSoftware's own server rather than ours:
 | response (s2c) | **28 bytes** | field is `0` |
 | push (s2c) | 12 bytes | wrapper opcode `0x0320`, real id in protobuf field 1 |
 
-`cmd/corpus` finds the boundary by trying candidate offsets and taking the first that parses cleanly
+`cmd/analysis/corpus` finds the boundary by trying candidate offsets and taking the first that parses cleanly
 to the end of the buffer, then records which offset worked — so the layout was derived from the
 corpus rather than assumed before reading it.
 
@@ -175,7 +175,7 @@ as upload scheduling, and a reason to leave it unimplemented rather than a reaso
 
 ## Not established
 
-- The 16 bytes between the opcode and the protobuf in a response header. `cmd/corpus` steps over
+- The 16 bytes between the opcode and the protobuf in a response header. `cmd/analysis/corpus` steps over
   them; nothing here says what they are.
 - The meaning of most `PlayerStatus` sub-message fields beyond the ones named above.
 - Whether `0x0320` is a push-specific wrapper or a general "server-originated message" opcode. Every
