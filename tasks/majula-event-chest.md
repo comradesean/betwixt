@@ -35,12 +35,12 @@ See `tasks/regulation-push-038b.md` for the transport and `docs/item-ids-0114.md
 empty `DSO_SCHEDULE_FILE` (the default) leaves the chest shut and the world stock.
 
 ```
-DSO_SCHEDULE_FILE=config/schedules/official-history.json   # shipped reference schedule: 12 dated
-                                                           # chest periods, each naming its prize
-DSO_EVENT_SCHEDULE_MODE=dates                              # dates = literal [start, end) windows;
-                                                           # rotation loops the timeline from
-                                                           # DSO_EVENT_SCHEDULE_REPLAY_START
-DSO_MAJULA_EVENT_LOCKOUT_COUNTER=1000                      # threshold-ladder base (default 1000)
+DSO_SCHEDULE_FILE=config/schedules/majula-events-schedule.json # shipped reference schedule: 12 dated
+                                                               # chest periods, each naming its prize
+DSO_EVENT_SCHEDULE_MODE=dates                                  # dates = literal [start, end) windows;
+                                                               # rotation loops the timeline from
+                                                               # DSO_EVENT_SCHEDULE_REPLAY_START
+DSO_MAJULA_EVENT_LOCKOUT_COUNTER=1000                          # threshold-ladder base (default 1000)
 ```
 
 Per period it computes `index`, then pushes two files:

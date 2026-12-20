@@ -20,7 +20,7 @@ const (
 	onlineEventKey  = "DSO_EVENT_CHEST_ONLINE_EVENT_FILE"
 )
 
-// Schedule fixtures: the official-history shape, half-open [start, end)
+// Schedule fixtures: the majula-events-schedule shape, half-open [start, end)
 // windows with explicit offsets.
 const (
 	periodA = `{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000}`
@@ -558,14 +558,14 @@ func TestBootstrapWithScheduleFile(t *testing.T) {
 // with no operator-extracted data.
 const ptObeliskText = "Os gigantes cruzaram os mares,\ntalvez para voltar para casa."
 
-// TestShippedOfficialHistory loads the config/schedules/official-history.json
-// fixture (relative to this package's directory) and pins its shape: it
-// parses, carries the official history's 12 chest periods and 4 obelisk
-// states, the periods are sorted and non-overlapping, the PT state carries
-// the 0107 recovery verbatim, and every text fits the 489-UTF-16-unit builder
-// cap.
-func TestShippedOfficialHistory(t *testing.T) {
-	s, err := LoadSchedule("../../config/schedules/official-history.json")
+// TestShippedMajulaEventsSchedule loads the
+// config/schedules/majula-events-schedule.json fixture (relative to this
+// package's directory) and pins its shape: it parses, carries the official
+// history's 12 chest periods and 4 obelisk states, the periods are sorted
+// and non-overlapping, the PT state carries the 0107 recovery verbatim, and
+// every text fits the 489-UTF-16-unit builder cap.
+func TestShippedMajulaEventsSchedule(t *testing.T) {
+	s, err := LoadSchedule("../../config/schedules/majula-events-schedule.json")
 	if err != nil {
 		t.Fatalf("shipped schedule failed to load: %v", err)
 	}
