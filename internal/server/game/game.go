@@ -86,6 +86,23 @@ type Service struct {
 	// lastTestBell paces the synthetic bell toll used to test whether the client
 	// reacts to 0x03EF at all. Only used when DSO_BELL_TEST_SECONDS is set.
 	lastTestBell time.Time
+
+	// scheduleKey is the event world's current push state (scheduleKeyFor),
+	// held service-wide: it is derived from the config, not from any character,
+	// and it is transient — same class as the pumpLoop timers above. Initialized
+	// in New so a restart computes a baseline instead of seeing the zero value
+	// as a boundary crossing on the first tick; refreshed by
+	// maybeRepushOnScheduleChange, which logs the transition. Only the pumpLoop
+	// goroutine reads or writes it after New, the same single-writer shape as
+	// lastTestBell.
+	scheduleKey string
+
+	// now is the clock the schedule key is computed against. The indirection
+	// exists so the boundary re-push tests can cross a schedule boundary
+	// deterministically instead of waiting for one; the push sources themselves
+	// derive their payloads from time.Now directly. In production the two are
+	// the same clock. Set in New, never swapped afterwards.
+	now func() time.Time
 }
 
 // clientSession is one client's reliable-UDP session and its crypto state.
@@ -131,6 +148,27 @@ type clientSession struct {
 	// spacing that exists to stop the client discarding a push.
 	done     chan struct{}
 	doneOnce sync.Once
+
+	// The resource-push run guard (review B2). A push run is spaced seconds
+	// apart on purpose; two runs overlapping on one session collapse that
+	// spacing and the client silently discards whatever lands in the same frame
+	// (see sendResourcePushes). lastPushedKey records the schedule key the
+	// session's most recent run started under — the state its client is known to
+	// be receiving — and runInFlight says a run is on the wire right now.
+	//
+	// Both the login push path and the boundary re-push go through
+	// pushResourceRun, the one guarded entry: skip if a run is in flight, else
+	// set the flag, run, record the key, clear. That makes two properties fall
+	// out: a re-push can never race a login run (or another re-push) for the
+	// same session, and a re-push skipped because a run was in flight is never
+	// lost — its lastPushedKey stays stale, so the next pump tick re-pushes it.
+	//
+	// Transient and per-session like everything above: the record dies with the
+	// session, and pushMu is only ever taken while s.mu is held or not at all,
+	// never the other way round.
+	pushMu        sync.Mutex
+	lastPushedKey string
+	runInFlight   bool
 }
 
 // close marks the session finished. Safe to call more than once.
@@ -245,6 +283,18 @@ func New(cfg config.Config, log *slog.Logger, tokens TokenRegistry, st Persisted
 		signs:        newSignStore(),
 		mirrorKnight: newSignStoreFrom(firstMirrorKnightSignID),
 		quickMatch:   newQuickMatchStore(),
+		now:          time.Now,
+	}
+	// Establish the schedule-key baseline at service start: without it the
+	// first pump tick would see the zero value as a boundary crossing and log
+	// (and sweep for) a re-push that did not happen. Sessions cannot exist yet,
+	// so the sweep would find nothing either way — but every session that logs
+	// in after a restart records the live key through pushResourceRun, and a
+	// baseline keeps the first tick's view of the world honest.
+	if key, err := s.currentScheduleKey(); err != nil {
+		s.log.Warn("event schedule: cannot compute start key", "err", err)
+	} else {
+		s.scheduleKey = key
 	}
 	// Method values bind s; handlers run only after New returns, by which
 	// point every field above is set.
@@ -446,6 +496,9 @@ func (s *Service) pumpLoop(ctx context.Context) {
 			// Service context only: the test bell is a global broadcast to every
 			// session, so there is no single peer/token to attach.
 			s.maybeSendTestBellToll(s.log.With("service", "game"))
+			// Boundary re-push: a client connected across a schedule boundary
+			// would otherwise see the old world until it relogs.
+			s.maybeRepushOnScheduleChange()
 		}
 	}
 }
@@ -497,6 +550,155 @@ func (s *Service) pumpOnce() {
 			s.dropSession(key, cs)
 		}
 	}
+}
+
+// currentScheduleKey computes the event world's push-state key against the
+// service clock. See scheduleKeyFor in schedule.go.
+func (s *Service) currentScheduleKey() (string, error) {
+	return scheduleKeyFor(s.cfg, s.now())
+}
+
+// maybeRepushOnScheduleChange is the boundary re-push: called from pumpLoop
+// every tick alongside the test bell. It computes the current schedule key and
+// re-runs the login push for every live session whose recorded key is stale,
+// so a client connected across a schedule boundary sees the new world without
+// relogging. Official behavior is "at distribution time a regulation load
+// occurs": the push happened at the boundary, not at the next login.
+//
+// The sweep runs every tick rather than only when the key changes: a session
+// skipped because a run was in flight keeps its stale recorded key, and a
+// later tick is what converges it (review B2 — gating the sweep on the change
+// alone would lose exactly those re-pushes). The service-level key field only
+// drives the boundary-crossing log line.
+//
+// Caveat — client-side, unfixable server-side (research note 6): the chest's
+// arm method may only fire when the object registers at map load, so even a
+// fresh push does not refresh a player already standing in the room; they must
+// leave and return. DSO_REGULATION_PUSH_DELAY_SECONDS keeps its
+// deliberate-reload purpose for that reason.
+func (s *Service) maybeRepushOnScheduleChange() {
+	key, err := s.currentScheduleKey()
+	if err != nil {
+		// Config.Validate rules an unparseable anchor or mode out at load, so
+		// this can only mean a hand-assembled Config; the push sources log the
+		// same class of error per login. Skip the sweep — staleness cannot be
+		// judged without a key.
+		s.log.Warn("event schedule: cannot compute key, re-push skipped", "err", err)
+		return
+	}
+	if key != s.scheduleKey {
+		s.log.Info("event schedule boundary crossed", "from", s.scheduleKey, "to", key)
+		s.scheduleKey = key
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, cs := range s.sessions {
+		// A session that has not completed login gets its state from its own
+		// login push moments from now; pushing to it early risks the client
+		// discarding it before the applier is up, which would leave it stale
+		// with a recorded key that says otherwise.
+		if !cs.identified() {
+			continue
+		}
+		cs.pushMu.Lock()
+		from := cs.lastPushedKey
+		// An empty recorded key means no run has ever started for this
+		// session — its login path is about to (or is about to have) run —
+		// so there is nothing stale to correct yet.
+		stale := from != "" && from != key
+		inFlight := cs.runInFlight
+		cs.pushMu.Unlock()
+
+		if !stale || inFlight {
+			continue
+		}
+		log := cs.boundLog()
+		if s.pushResourceRun(log, cs, key) {
+			log.Info("event schedule re-push", "from", from, "to", key)
+		}
+	}
+}
+
+// pushResourceRun is the one guarded entry into a resource-push run for one
+// session, shared by the login push path (boot.go) and the boundary re-push
+// sweep. See the clientSession guard fields for what the guard buys.
+//
+// key is the schedule key recorded as the state this run pushes; the caller
+// computes it at run start. Returns true when the run started, false when it
+// was skipped because another run for the session is in flight — a skipped
+// caller leaves the recorded key stale, which is what makes the re-push
+// converge on a later tick instead of being lost.
+//
+// Does not take s.mu; callers' locking rules are unchanged (the login handler
+// and the sweep both hold it, and nothing here needs it: the send path runs
+// without it).
+func (s *Service) pushResourceRun(log *slog.Logger, cs *clientSession, key string) bool {
+	cs.pushMu.Lock()
+	if cs.runInFlight {
+		cs.pushMu.Unlock()
+		return false
+	}
+	cs.runInFlight = true
+	cs.lastPushedKey = key
+	cs.pushMu.Unlock()
+
+	// Derived here rather than inside the goroutine so the span below and the
+	// recorded key describe the same run. The file reads behind this match the
+	// login path's existing behavior of deriving under the caller's lock.
+	pushes := s.loginResourcePushes(log)
+
+	go func() {
+		s.sendResourcePushes(log, cs, pushes)
+
+		// Hold the guard until the run is off the wire: sendResourcePushes
+		// reports no completion — its spacing goroutine outlives the call —
+		// so the hold is recomputed from the same config it spaces by.
+		if hold := pushRunSpan(s.cfg, len(pushes)); hold > 0 {
+			select {
+			case <-time.After(hold):
+			case <-cs.done:
+			}
+		}
+
+		cs.pushMu.Lock()
+		cs.runInFlight = false
+		cs.pushMu.Unlock()
+	}()
+	return true
+}
+
+// pushRunSpan is how long the guard must stay closed for a run of n pushes:
+// the run's wire span plus one gap of margin.
+//
+// The wire span mirrors sendResourcePushes's spacing — the first push lands
+// delay after the call, each subsequent one gap later — recomputed here
+// because sendResourcePushes reports no completion. If that spacing changes,
+// this must change with it. The margin keeps a following run's first push out
+// of this run's last push's client frame even when RegulationPushDelaySeconds
+// is 0 (the default), because two pushes landing in one frame means one is
+// silently thrown away. Zero means there is no run to guard: nothing queued.
+func pushRunSpan(cfg config.Config, n int) time.Duration {
+	if n <= 0 {
+		return 0
+	}
+	delay := time.Duration(cfg.RegulationPushDelaySeconds) * time.Second
+	if delay < 0 {
+		// An absurd value wrapping the conversion; the spacing code treats a
+		// non-positive wait as no wait, so mirror that.
+		delay = 0
+	}
+	gap := time.Duration(cfg.RegulationPushGapSeconds) * time.Second
+	if gap < 0 {
+		gap = 0
+	}
+	span := delay + time.Duration(n-1)*gap
+	if delay <= 0 && n == 1 {
+		// sendResourcePushes sends this inline; the run is over when the call
+		// returns, but the frame margin still applies.
+		span = 0
+	}
+	return span + gap
 }
 
 // dropSession removes a session and cleans up anything that referenced it.

@@ -230,7 +230,21 @@ func (s *Service) handleWaitForUserLogin(log *slog.Logger, cs *clientSession, pa
 	// queued behind the login reply rather than sent instead of it — the client
 	// will not proceed while a request/response is outstanding.
 	s.sendManagementText(log, cs)
-	s.sendLoginResourcePushes(log, cs)
+
+	// The resource pushes go through the same guarded helper the boundary
+	// re-push uses (review B2): a re-push can never overlap this run, and the
+	// run records the schedule key its state matches, so the sweep knows what
+	// this session's client is known to be receiving.
+	pushKey, keyErr := s.currentScheduleKey()
+	if keyErr != nil {
+		// Config.Validate rules an unparseable anchor out at load; only a
+		// hand-assembled Config reaches here. Push anyway — the client needs
+		// its state — but with no key recorded, so the boundary sweep leaves
+		// this session alone until its next login.
+		log.Warn("login push: schedule key unavailable, pushing without one",
+			"err", keyErr)
+	}
+	s.pushResourceRun(log, cs, pushKey)
 
 	resp := &ds2pb.RequestWaitForUserLoginResponse{
 		PsnId:    proto.String(accountID),

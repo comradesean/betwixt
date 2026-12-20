@@ -103,6 +103,58 @@ func activeScheduleIndex(windows []scheduleWindow, mode config.ScheduleMode, rep
 	}
 }
 
+// scheduleKeyFor identifies the event world's push state at now: which chest
+// period and which obelisk state are active, in which rotation cycle. It is
+// the change-detection currency of the boundary re-push (see maybeRepushOn-
+// ScheduleChange in game.go): the service holds one key, every session records
+// the key its last push run started under, and a session is stale exactly when
+// its recorded key differs from the current one.
+//
+// The key is deliberately mode-aware in what it carries:
+//
+//   - The chest part carries the COMPUTED threshold (dates: counter+ordinal;
+//     rotation: counter+cycle*n+ordinal), not just the ordinal. A cycle
+//     rollover re-enters the same ordinal in a new cycle with a new threshold,
+//     and the threshold is what actually changes on the wire — so carrying it
+//     makes the rollover register as a change on its own.
+//   - The obelisk part carries the active state's ordinal (its text is the
+//     whole payload; there is no threshold ladder).
+//   - "gap" (schedule configured, no entry active) and "none" (no schedule at
+//     all) are distinct from any active key and from each other, so entering
+//     or leaving a period registers as a change in both directions.
+//
+// An unparseable rotation anchor is an error, matching activeScheduleIndex:
+// Config.Validate rules it out at load, so it can only mean a hand-assembled
+// Config, and callers must log it, not paper over it.
+func scheduleKeyFor(cfg config.Config, now time.Time) (string, error) {
+	s := cfg.Schedule
+	if s == nil {
+		return "chest=none obelisk=none", nil
+	}
+
+	chestOrdinal, chestCycle, chestOK, err := activeScheduleIndex(chestWindows(s),
+		cfg.ScheduleMode, cfg.ScheduleReplayStart, now)
+	if err != nil {
+		return "", err
+	}
+	obsOrdinal, _, obsOK, err := activeScheduleIndex(obeliskWindows(s),
+		cfg.ScheduleMode, cfg.ScheduleReplayStart, now)
+	if err != nil {
+		return "", err
+	}
+
+	chest, obs := "gap", "gap"
+	if chestOK {
+		threshold := chestThreshold(cfg.MajulaEventLockoutCounter, chestOrdinal,
+			chestCycle, len(s.Chest.Periods))
+		chest = fmt.Sprintf("on%d@%d", chestOrdinal, threshold)
+	}
+	if obsOK {
+		obs = fmt.Sprintf("on%d", obsOrdinal)
+	}
+	return "chest=" + chest + " obelisk=" + obs, nil
+}
+
 // chestThreshold is the claim threshold for the period at (ordinal, cycle):
 // lockout counter + cycle*numPeriods + ordinal. In dates mode cycle is 0, so
 // the formula reduces to counter + ordinal. It is monotonic across both
