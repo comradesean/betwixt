@@ -543,9 +543,10 @@ still works after you have beaten the boss yourself. Real-player summons are **r
 | `0x03A7` | `PushRequestRemoveMirrorKnightSign` | P |
 | `0x03D8` | `RequestNotifyMirrorKnight` | M |
 
-**Status in Lands Betwixt Reborn: Implemented, unconfirmed.** `internal/server/game/mirrorknight.go`. Needs two clients
-at the Looking Glass Knight — and given how rare the summon is even on retail servers, testing it
-will need the sign spammed deliberately.
+**Status in Lands Betwixt Reborn: Working.** `internal/server/game/mirrorknight.go`. Two full fights
+completed live 2026-08-05, both outcomes, including the return to the summoner's own world
+(commit 6e8f542; STATUS.md table); the summon sign had to be spammed deliberately, as this section
+predicted.
 
 **Notes**
 
@@ -961,13 +962,16 @@ rebroadcasts the toll as `0x03EF` to the other connected clients.
     invasion state.
   - *The Majula Mansion event chest:* the mansion has no bell, and the chest's contents were set by
     a completely different mechanism (§17). The "suggestively named" connection was a coincidence.
-- **INFERRED, and now the best-supported reading: `0x03EE` is pure telemetry.** It is fire-and-forget,
-  registers no response callback, and sits in the same family as `RequestNotifyKillEnemy`,
-  `RequestNotifyBuyItem` and `RequestNotifyDeath` — all of which report a thing the player did so
-  FromSoftware could count it. "How many players have rung each belfry bell" is exactly the kind of
-  progression funnel a publisher instruments. Our handler treats the inbound half as telemetry and
-  the outbound half as a bell; the only change warranted is to **stop expecting it to be the chest
-  trigger**.
+- **~~INFERRED, and now the best-supported reading: `0x03EE` is pure telemetry.~~ Refuted by
+  `bell.go` (correction 2, below).** The case for it was real: fire-and-forget, registers no
+  response callback, sits in the same family as `RequestNotifyKillEnemy`, `RequestNotifyBuyItem` and
+  `RequestNotifyDeath` — all of which report a thing the player did so FromSoftware could count it —
+  and "How many players have rung each belfry bell" is exactly the kind of progression funnel a
+  publisher instruments. But the outbound half is confirmed live: the handler parses the ring and
+  rebroadcasts the toll as `0x03EF`, so `0x03EE` is not idle telemetry but the toll announcing a
+  successful belfry defence — script command 130631, observed live 2026-08-06. What survives of the
+  old reading is only the warning to **stop expecting it to be the chest trigger**: the chest runs
+  over `0x038B` (§17).
 - One loose thread worth recording: Fextralife states Bell Keeper **rank 3 additionally requires
   having rung the bells in both belfries**, while wiki.gg lists only the 100 kills. **The sources
   conflict.** Even on Fextralife's reading it is a flag on your own save, not a server event — but if
@@ -981,8 +985,10 @@ rebroadcasts the toll as `0x03EF` to the other connected clients.
   exist on PS3, at **`0x03EF`** — confirmed by the message's own `GetTypeName`, after our binary
   notes had mis-documented it as a session-disconnect push. The channel back is real; the server
   uses it.
-- **Still worth capturing the payload** during a Belfry Luna run, because it is free: if it carries an
-  area id, that confirms the telemetry reading outright and retires the question.
+- ~~**Still worth capturing the payload** during a Belfry Luna run~~ — **done 2026-08-06**: one
+  frame captured and logged in `bell.go` — `08 80 8f ec 04 12 00`, field 1 = 10160000 (Belfry
+  Luna's map id), field 2 empty — exactly the serialiser's predicted shape. Map-specific, yes;
+  "pure telemetry," no: the server consumes the ring to drive the `0x03EF` toll.
 
 ---
 

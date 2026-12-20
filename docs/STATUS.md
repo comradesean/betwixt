@@ -54,7 +54,7 @@ stretch.
 | **The belfry bell region** | **Partly settled** | A toll does NOT cross between Luna and Sol (6/6). The client reads none of the message — the server's choice of recipients is the only filter |
 | Persistence (SQLite) | Working | Messages, counters, **players, characters, rankings** survive restart |
 | **Stable player ids** | **Working** | Same PSN account keeps its id across restarts |
-| Player status blob | Recorded | Persisted and **parsed per-field** (`matchmaking.go`); break-in and visitor lists filter on it; **signs still unfiltered** |
+| Player status blob | Parsed | Persisted and **parsed per-field** (`matchmaking.go`); break-in and visitor lists filter on it; **signs still unfiltered** |
 
 ## Not built
 
@@ -261,13 +261,14 @@ session.
   identity in the first protobuf field — is **correct on PS3**, proven by a rating notification
   arriving live and by summon brokering working. Decompilation could not settle this; only a
   live test could.
-- **Push alias blocks are PARTLY mapped.** BreakIn registers 16 handlers for 4 message types,
-  Visitor 9 for 3, QuickMatch 8 for 4, and static analysis cannot separate them. A live
-  invasion confirmed **`0x03B9` is the BreakIn-target push** (group 3 of the four registration
-  groups), so the guess was right first time. The other three BreakIn groups —
-  reject/allow/remove — remain unassigned, as do all the Visitor and QuickMatch aliases.
-  `pushBreakInRejected` assumes the next alias in sequence and is **unverified**; a declined
-  invasion may not notify the invader.
+- **~~Push alias blocks are PARTLY mapped~~ RESOLVED — all 33 aliases are assigned by three
+  formulas**: BreakIn `0x3B9+4*mode+role`, Visitor `0x3C9+3*mode+role`, QuickMatch
+  `0x3E0+2*role+(1-mode)` — implemented in `breakin.go`, `visitor.go`, `quickmatch.go`, with the
+  layout confirmed at the instruction level in v1.00 and v1.10 (derivation:
+  `tasks/remaining-opcodes.md` §D; `docs/features.md` gap 8). Live evidence pins three of them:
+  `0x03B9` (BreakIn target, a real invasion), `0x03C1` (target, Blue Sentinel sessions) and
+  `0x03BB` (allow, via the `0x0320` relay). Still unverified: `pushBreakInRejected` assumes the
+  next alias in sequence (`0x03BA`) — a declined invasion may not notify the invader (next step 1).
 - **Four opcodes are unidentified**: `0x0387`, `0x0388`, `0x038A`, `0x0390`.
 - **~~Where `ManagementTextMessage` renders~~ RESOLVED.** Push `0x0389` draws the **banner in the
   upper left, immediately after login** — confirmed live on 2026-08-05. It is NOT the obelisk.
@@ -338,11 +339,14 @@ single board entry.
 
 The build-out phase is essentially over; what is left is verification and depth.
 
-1. **Live-test the three unverified push paths.** Each is minutes of play and retires real
+1. **Live-test the last unverified push path.** It is minutes of play and retires real
    ambiguity that no amount of static analysis has settled:
    - a *declined* invasion (`pushBreakInRejected` assumes `breakInPushID + 1`)
-   - a covenant auto-summon (the visitor push trio is an inference)
-   - a Mirror Knight summon and an arena duel, neither of which has ever run
+   - ~~a covenant auto-summon (the visitor push trio is an inference)~~ — **confirmed live** for
+     all three covenants, by 2026-08-06 (`docs/features.md` §6)
+   - ~~a Mirror Knight summon and an arena duel, neither of which has ever run~~ — **both ran
+     live 2026-08-05** (two full Mirror Knight fights, both outcomes; a full duel at Undead
+     Purgatory — table above; commits 6e8f542, 711fbd6)
 2. ~~**Consume the status blob for matchmaking.**~~ **DONE (2026-08-06)** — `matchmaking.go` parses
    the blob per-field and the break-in and visitor lists filter on it, confirmed live. What remains
    in this area: filtering sign listings (still unfiltered), physical distance
