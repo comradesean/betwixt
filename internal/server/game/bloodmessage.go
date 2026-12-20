@@ -12,12 +12,12 @@ import (
 
 // Blood message opcodes. All decomp-confirmed for PS3; see docs/protocol-map-ps3.md.
 const (
-	opRequestReentryBloodMessage       uint32 = 0x03AD
-	opRequestCreateBloodMessage        uint32 = 0x03AB
-	opRequestRemoveBloodMessage        uint32 = 0x03AC
-	opRequestGetBloodMessageList       uint32 = 0x03AE
-	opRequestEvaluateBloodMessage      uint32 = 0x03AF
-	opRequestGetBloodMessageEvaluation uint32 = 0x03B0
+	opRequestReentryBloodMessage       Opcode = 0x03AD
+	opRequestCreateBloodMessage        Opcode = 0x03AB
+	opRequestRemoveBloodMessage        Opcode = 0x03AC
+	opRequestGetBloodMessageList       Opcode = 0x03AE
+	opRequestEvaluateBloodMessage      Opcode = 0x03AF
+	opRequestGetBloodMessageEvaluation Opcode = 0x03B0
 )
 
 // toProto converts a stored message to its wire form.
@@ -72,7 +72,7 @@ func (s *Service) handleGetBloodMessageList(log logger, cs *clientSession, paylo
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetBloodMessageList: %w", err)
 	}
-	cs.areaID = req.GetOnlineAreaId()
+	cs.rememberArea(req.GetOnlineAreaId())
 
 	cells := make([]uint32, 0, len(req.GetSearchAreas()))
 	for _, a := range req.GetSearchAreas() {
@@ -196,21 +196,14 @@ func (s *Service) pushEvaluationToAuthor(log logger, rater *clientSession, messa
 		return
 	}
 
-	push := &ds2pb.PushRequestEvaluateBloodMessage{
+	s.sendPush(log, author, &ds2pb.PushRequestEvaluateBloodMessage{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestEvaluateBloodMessage.Enum(),
 		PlayerId:      proto.Uint32(rater.playerID),
 		MessageId:     proto.Uint32(messageID),
 		PlayerPsnId:   proto.String(rater.accountID),
-	}
-	body, err := proto.Marshal(push)
-	if err != nil {
-		log.Warn("failed to build evaluation push", "err", err)
-		return
-	}
-	author.conn.SendPush(body)
-	log.Info("pushed evaluation to author",
+	}, "pushed evaluation to author",
 		"author_player_id", m.PlayerID, "rater_player_id", rater.playerID,
-		"message_id", messageID, "payload_bytes", len(body))
+		"message_id", messageID)
 }
 
 // sessionForPlayerLocked finds a live session by player id. Caller must hold s.mu.

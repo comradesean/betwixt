@@ -17,9 +17,9 @@ import (
 // sessions and steps out, exactly as breakin.go does — which is why this file is
 // stateless and reuses the same session lookup.
 const (
-	opRequestGetVisitorList uint32 = 0x03D5
-	opRequestVisit          uint32 = 0x03D6
-	opRequestRejectVisit    uint32 = 0x03D7
+	opRequestGetVisitorList Opcode = 0x03D5
+	opRequestVisit          Opcode = 0x03D6
+	opRequestRejectVisit    Opcode = 0x03D7
 )
 
 // Push alias layout, CONFIRMED at the instruction level in both v1.00 and v1.10.
@@ -147,7 +147,7 @@ func (s *Service) handleGetVisitorList(log logger, cs *clientSession, payload []
 
 	var skippedPool, skippedSoul int
 	for _, other := range s.sessions {
-		if other.playerID == 0 || other.playerID == cs.playerID {
+		if !other.identified() || other.playerID == cs.playerID {
 			continue
 		}
 		if filtering {
@@ -286,19 +286,13 @@ func (s *Service) handleRejectVisit(log logger, cs *clientSession, payload []byt
 // pushVisitRejected tells the HOST that the guest they asked for is not coming.
 // It is what renders the client's "summoning failed" text. Caller holds s.mu.
 func (s *Service) pushVisitRejected(log logger, host *clientSession, guestID uint32, vType ds2pb.VisitorType) {
-	body, err := proto.Marshal(&ds2pb.PushRequestRejectVisit{
+	s.sendPush(log, host, &ds2pb.PushRequestRejectVisit{
 		PushMessageId: ds2pb.PushMessageId(visitorPushIDFor(vType, visitorRoleReject)).Enum(),
 		PlayerId:      proto.Int64(int64(guestID)),
 		Unknown_3:     proto.Int64(0),
 		PsnId:         proto.String(host.accountID),
 		Type:          vType.Enum(),
-	})
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectVisit", "err", err)
-		return
-	}
-	host.conn.SendPush(body)
-	log.Info("pushed visit rejection",
+	}, "pushed visit rejection",
 		"host_player_id", host.playerID, "guest_player_id", guestID,
 		"type", vType, "push_id", fmt.Sprintf("%#04x", visitorPushIDFor(vType, visitorRoleReject)))
 }

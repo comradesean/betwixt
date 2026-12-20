@@ -25,13 +25,13 @@ import (
 // QuickMatch blocks there is no alias guesswork here. Note 0x03A3 is unused
 // within the block — the sequence is 0x039E-0x03A2 then 0x03A4.
 const (
-	opRequestCreateMirrorKnightSign  uint32 = 0x039E
-	opRequestUpdateMirrorKnightSign  uint32 = 0x039F
-	opRequestRemoveMirrorKnightSign  uint32 = 0x03A0
-	opRequestGetMirrorKnightSignList uint32 = 0x03A1
-	opRequestSummonMirrorKnightSign  uint32 = 0x03A2
-	opRequestRejectMirrorKnightSign  uint32 = 0x03A4
-	opRequestNotifyMirrorKnight      uint32 = 0x03D8
+	opRequestCreateMirrorKnightSign  Opcode = 0x039E
+	opRequestUpdateMirrorKnightSign  Opcode = 0x039F
+	opRequestRemoveMirrorKnightSign  Opcode = 0x03A0
+	opRequestGetMirrorKnightSignList Opcode = 0x03A1
+	opRequestSummonMirrorKnightSign  Opcode = 0x03A2
+	opRequestRejectMirrorKnightSign  Opcode = 0x03A4
+	opRequestNotifyMirrorKnight      Opcode = 0x03D8
 )
 
 // toMirrorKnightProto renders a Mirror Knight sign as SignData.
@@ -222,7 +222,7 @@ func (s *Service) handleNotifyMirrorKnight(log logger, cs *clientSession, payloa
 
 // pushMirrorKnightReject tells a summoner their attempt failed. Caller holds s.mu.
 func (s *Service) pushMirrorKnightReject(log logger, target *clientSession, ownerID, signID uint32, reason ds2pb.SummonErrorId) {
-	body, err := proto.Marshal(&ds2pb.PushRequestRejectMirrorKnightSign{
+	s.sendPush(log, target, &ds2pb.PushRequestRejectMirrorKnightSign{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestRejectMirrorKnightSign.Enum(),
 		SignInfo: &ds2pb.SignInfo{
 			PlayerId: proto.Uint32(ownerID),
@@ -230,13 +230,7 @@ func (s *Service) pushMirrorKnightReject(log logger, target *clientSession, owne
 		},
 		Error:       reason.Enum(),
 		PlayerPsnId: proto.String(target.accountID),
-	})
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectMirrorKnightSign", "err", err)
-		return
-	}
-	target.conn.SendPush(body)
-	log.Info("pushed mirror knight rejection",
+	}, "pushed mirror knight rejection",
 		"target_player_id", target.playerID, "sign_id", signID, "error", reason)
 }
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
+	"github.com/sstreight/dso/internal/server/authtoken"
 	"github.com/sstreight/dso/internal/server/store"
 )
 
@@ -25,12 +26,12 @@ func testService(t *testing.T) (*Service, logger, *clientSession) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	// Real config and a real logger rather than zero values: handlers read
 	// config, and nil dependencies would panic in tests while working in
-	// production, which is the wrong way round.
-	svc := &Service{
-		cfg: config.Default(), log: log,
-		store:    st,
-		sessions: make(map[string]*clientSession),
-	}
+	// production, which is the wrong way round. Built through New like
+	// production, so the opcode registry comes with it — a hand-assembled
+	// Service would have empty routes and every dispatch-level assertion
+	// below it would be testing a service that cannot route. The token
+	// registry is unused here but New requires one.
+	svc := New(config.Default(), log, authtoken.NewRegistry(), st)
 	cs := &clientSession{accountID: "comradesean", playerID: 1, characterID: 1}
 	return svc, log, cs
 }

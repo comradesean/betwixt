@@ -244,21 +244,16 @@ func (s *Service) pushResource(log logger, cs *clientSession, path string, data 
 		return
 	}
 
-	body, err := proto.Marshal(&ds2pb.RegulationFileUpdatePushMessage{
+	// payload_bytes here is the size of the whole push (diff wrapper included),
+	// uniform with every other push log; the old line logged len(data), the raw
+	// file size. With entries and sweep below, the wire size is what matters.
+	s.sendPush(log, cs, &ds2pb.RegulationFileUpdatePushMessage{
 		PushMessageId: ds2pb.PushMessageId(opPushRegulationFileUpdate).Enum(),
 		UpdateMsg:     &ds2pb.RegulationFileUpdateMessage{DiffDataList: entries},
-	})
-	if err != nil {
-		log.Warn("regulation push: marshal failed", "err", err)
-		return
-	}
-
-	cs.conn.SendPush(body)
-	log.Info("regulation push sent",
+	}, "regulation push sent",
 		"player_id", cs.playerID,
 		"push_id", fmt.Sprintf("%#04x", opPushRegulationFileUpdate),
 		"path", path,
-		"payload_bytes", len(data),
 		"entries", len(entries),
 		"sweep", s.cfg.RegulationPushVersionSweep)
 }

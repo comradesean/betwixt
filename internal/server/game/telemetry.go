@@ -13,23 +13,24 @@ import (
 //
 // All of these are "M" opcodes: the client sends them through its
 // no-response-callback path (EBOOT 0x1587DE8) and never retransmits, so none get
-// a reply. They must still be registered in handledOpcodes, or they land in the
-// "no handler" log alongside opcodes we genuinely have not built — and that log
-// is the main signal for finding the next thing to implement.
+// a reply. They must still be registered in the opcode registry with silent
+// set, or they land in the "no handler" log alongside opcodes we genuinely have
+// not built — and that log is the main signal for finding the next thing to
+// implement.
 //
 // The bell broadcast subsystem is not here despite sharing an opcode family: its
 // handler, region filter and synthetic-toll test rig live in bell.go, which is
 // also where bellregion_test.go has always pointed. Only 0x03EE's constant stays
 // below, because the block documents the whole M-opcode family together.
 const (
-	opRequestNotifyJoinGuestPlayer   uint32 = 0x03E8
-	opRequestNotifyLeaveGuestPlayer  uint32 = 0x03E9
-	opRequestNotifyJoinSession       uint32 = 0x03EA
-	opRequestNotifyLeaveSession      uint32 = 0x03EB
-	opRequestNotifyRingBell          uint32 = 0x03EE
-	opRequestNotifyKillEnemy         uint32 = 0x03F6
-	opRequestNotifyBuyItem           uint32 = 0x03F7
-	opRequestNotifyDisconnectSession uint32 = 0x03F9
+	opRequestNotifyJoinGuestPlayer   Opcode = 0x03E8
+	opRequestNotifyLeaveGuestPlayer  Opcode = 0x03E9
+	opRequestNotifyJoinSession       Opcode = 0x03EA
+	opRequestNotifyLeaveSession      Opcode = 0x03EB
+	opRequestNotifyRingBell          Opcode = 0x03EE
+	opRequestNotifyKillEnemy         Opcode = 0x03F6
+	opRequestNotifyBuyItem           Opcode = 0x03F7
+	opRequestNotifyDisconnectSession Opcode = 0x03F9
 )
 
 // Cumulative world statistics, sharing the counters table with the death counter.

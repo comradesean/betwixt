@@ -11,11 +11,14 @@ import (
 
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
+	"github.com/sstreight/dso/internal/server/authtoken"
 	"github.com/sstreight/dso/internal/server/store"
 )
 
 // bootService builds a service with a real store. Login now allocates a
-// persisted player id, so a storeless Service cannot get through it.
+// persisted player id, so a storeless Service cannot get through it. Built
+// through New so the opcode registry comes with it; the token registry is
+// unused here but New requires one.
 func bootService(t *testing.T) (*Service, logger) {
 	t.Helper()
 	st, err := store.Open(context.Background(), ":memory:")
@@ -24,10 +27,7 @@ func bootService(t *testing.T) (*Service, logger) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return &Service{
-		cfg: config.Default(), log: log,
-		store: st,
-	}, log
+	return New(config.Default(), log, authtoken.NewRegistry(), st), log
 }
 
 // capturedWaitForUserLogin is the real payload a Dark Souls 2 PS3 client

@@ -15,8 +15,8 @@ import (
 // it has an outstanding request. Confirmed live 2026-08-05 by a client retrying
 // an identical 1367-byte RequestCreateGhostData twice.
 const (
-	opRequestCreateGhostData  uint32 = 0x03B1
-	opRequestGetGhostDataList uint32 = 0x03B2
+	opRequestCreateGhostData  Opcode = 0x03B1
+	opRequestGetGhostDataList Opcode = 0x03B2
 )
 
 // firstGhostID keeps ghost ids clear of low numbers, for the same reason message

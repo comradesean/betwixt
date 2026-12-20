@@ -16,12 +16,12 @@ import (
 // Note there is deliberately no RequestGetRightMatchingArea (0x03FA) here: that
 // opcode has no code at all in the PS3 client. It is a PC/SOTFS addition.
 const (
-	opRequestCreateSign  uint32 = 0x0394
-	opRequestUpdateSign  uint32 = 0x0395
-	opRequestRemoveSign  uint32 = 0x0396
-	opRequestGetSignList uint32 = 0x0397
-	opRequestSummonSign  uint32 = 0x0398
-	opRequestRejectSign  uint32 = 0x039A
+	opRequestCreateSign  Opcode = 0x0394
+	opRequestUpdateSign  Opcode = 0x0395
+	opRequestRemoveSign  Opcode = 0x0396
+	opRequestGetSignList Opcode = 0x0397
+	opRequestSummonSign  Opcode = 0x0398
+	opRequestRejectSign  Opcode = 0x039A
 )
 
 // firstSignID keeps sign ids clear of the low numbers, for the same reason
@@ -269,7 +269,7 @@ func (s *Service) handleGetSignList(log logger, cs *clientSession, payload []byt
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetSignList: %w", err)
 	}
-	cs.areaID = req.GetOnlineAreaId()
+	cs.rememberArea(req.GetOnlineAreaId())
 
 	// The client tells us which signs it already holds, per cell. Those come back
 	// as bare SignInfo; anything new comes back as full SignData. Sending the full
@@ -399,7 +399,7 @@ func (s *Service) pushSummonRejected(log logger, summoner *clientSession, signID
 }
 
 func (s *Service) pushRejectTo(log logger, target *clientSession, ownerID, signID uint32, reason ds2pb.SummonErrorId) {
-	push := &ds2pb.PushRequestRejectSign{
+	s.sendPush(log, target, &ds2pb.PushRequestRejectSign{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestRejectSign.Enum(),
 		SignInfo: &ds2pb.SignInfo{
 			PlayerId: proto.Uint32(ownerID),
@@ -407,14 +407,7 @@ func (s *Service) pushRejectTo(log logger, target *clientSession, ownerID, signI
 		},
 		Error:       reason.Enum(),
 		PlayerPsnId: proto.String(target.accountID),
-	}
-	body, err := proto.Marshal(push)
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectSign", "err", err)
-		return
-	}
-	target.conn.SendPush(body)
-	log.Info("pushed sign rejection",
+	}, "pushed sign rejection",
 		"target_player_id", target.playerID, "sign_id", signID, "error", reason)
 }
 

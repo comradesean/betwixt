@@ -10,9 +10,9 @@ import (
 
 // Invasion (break-in) opcodes.
 const (
-	opRequestGetBreakInTargetList uint32 = 0x03D2
-	opRequestBreakInTarget        uint32 = 0x03D3
-	opRequestRejectBreakInTarget  uint32 = 0x03D4
+	opRequestGetBreakInTargetList Opcode = 0x03D2
+	opRequestBreakInTarget        Opcode = 0x03D3
+	opRequestRejectBreakInTarget  Opcode = 0x03D4
 )
 
 // minSinForBlueOrb is how much sin a host must carry to be a valid Cracked Blue
@@ -62,7 +62,7 @@ func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payl
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetBreakInTargetList: %w", err)
 	}
-	cs.areaID = req.GetOnlineAreaId()
+	cs.rememberArea(req.GetOnlineAreaId())
 
 	var targets []*ds2pb.BreakInTargetData
 	max := int(req.GetMaxTargets())
@@ -75,7 +75,7 @@ func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payl
 	// whether the client ever asks about a cell someone is actually in.
 	var availableCells []uint32
 	for _, other := range s.sessions {
-		if other.playerID == 0 || other.playerID == cs.playerID {
+		if !other.identified() || other.playerID == cs.playerID {
 			continue
 		}
 		if filtering {
@@ -197,7 +197,7 @@ func (s *Service) handleBreakInTarget(log logger, cs *clientSession, payload []b
 	}
 
 	if s.cfg.DebugForceBreakInReject {
-		cs.breakInType = req.GetType()
+		cs.rememberBreakInType(req.GetType())
 		log.Info("DEBUG: forcing break-in rejection instead of invading",
 			"invader_player_id", cs.playerID, "target_player_id", req.GetPlayerId(),
 			"push_id", fmt.Sprintf("%#04x", s.rejectPushID(req.GetType())))
@@ -213,9 +213,7 @@ func (s *Service) handleBreakInTarget(log logger, cs *clientSession, payload []b
 		return proto.Marshal(&ds2pb.RequestBreakInTargetResponse{})
 	}
 
-	// Remember the invasion type: RequestRejectBreakInTarget does not carry it,
-	// but the rejection push must use the same mode's alias.
-	cs.breakInType = req.GetType()
+	cs.rememberBreakInType(req.GetType())
 
 	// Tell the host where the session actually happens: THEIR cell, not the one
 	// the invader's client happened to ask about.
@@ -325,19 +323,13 @@ func (s *Service) rejectPushID(mode ds2pb.BreakInType) int32 {
 // pushBreakInRejected tells an invader their attempt failed. Caller holds s.mu.
 func (s *Service) pushBreakInRejected(log logger, invader *clientSession, hostID uint32) {
 	pushID := s.rejectPushID(invader.breakInType)
-	body, err := proto.Marshal(&ds2pb.PushRequestRejectBreakInTarget{
+	s.sendPush(log, invader, &ds2pb.PushRequestRejectBreakInTarget{
 		PushMessageId: ds2pb.PushMessageId(pushID).Enum(),
 		PlayerId:      proto.Int64(int64(hostID)),
 		Unknown_3:     proto.Int64(0),
 		PsnId:         proto.String(invader.accountID),
 		Unknown_5:     proto.Int64(0),
-	})
-	if err != nil {
-		log.Warn("failed to build PushRequestRejectBreakInTarget", "err", err)
-		return
-	}
-	invader.conn.SendPush(body)
-	log.Info("pushed break-in rejection",
+	}, "pushed break-in rejection",
 		"invader_player_id", invader.playerID, "host_player_id", hostID,
-		"push_id", fmt.Sprintf("%#04x", pushID), "payload_bytes", len(body))
+		"push_id", fmt.Sprintf("%#04x", pushID))
 }

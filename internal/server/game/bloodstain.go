@@ -16,9 +16,9 @@ import (
 // — the only such message the PC reference also agrees on. The other two are
 // request/response and the client retries them until answered.
 const (
-	opRequestCreateBloodstain  uint32 = 0x0391
-	opRequestGetBloodstainList uint32 = 0x0392
-	opRequestGetDeadingGhost   uint32 = 0x0393
+	opRequestCreateBloodstain  Opcode = 0x0391
+	opRequestGetBloodstainList Opcode = 0x0392
+	opRequestGetDeadingGhost   Opcode = 0x0393
 )
 
 // firstBloodstainID keeps bloodstain ids clear of the low numbers, for the same

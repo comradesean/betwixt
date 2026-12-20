@@ -51,6 +51,12 @@ type Service struct {
 	// service actually needs from auth.
 	tokens TokenRegistry
 
+	// routes is the opcode registry: which opcodes are routed and what each
+	// does (table in boot.go). Built once in New, read-only after — drain
+	// reads it under s.mu on every message, and concurrent reads of a
+	// fully-built map are safe while mutation would not be.
+	routes map[Opcode]route
+
 	mu       sync.Mutex
 	sessions map[string]*clientSession // keyed by remote address
 
@@ -100,15 +106,11 @@ type clientSession struct {
 	// a player we know nothing about is exactly who we should not be offering.
 	profile matchProfile
 
-	// areaID is where the player currently is, learned from whichever polling
-	// request last carried an online_area_id. The status blob presumably holds it
-	// too, but that is unparsed — and these requests arrive constantly, so this is
-	// both cheaper and always current.
+	// areaID is where the player currently is; see rememberArea.
 	areaID uint32
 
 	// breakInType is the invasion type of this player's most recent break-in
-	// attempt. RequestRejectBreakInTarget does not carry it, but the rejection
-	// push alias is mode-specific, so it has to be remembered from the attempt.
+	// attempt; see rememberBreakInType.
 	breakInType ds2pb.BreakInType
 
 	// done is closed when the session is dropped.
@@ -131,10 +133,81 @@ func (cs *clientSession) close() {
 	})
 }
 
+// The methods below own clientSession's lifecycle transitions: each is the one
+// place its field changes, so no caller can half-update the session or reach
+// past an invariant. None of them takes s.mu — every caller already holds it
+// (the drain loop and pumpOnce both do), and Go's mutexes are not reentrant.
+//
+// Caller holds s.mu; these must not re-acquire it.
+
+// setIdentity records who this session is: the account that logged in and the
+// player id everything downstream is keyed by.
+//
+// The id is persisted and stable: the same account always gets the same player
+// id. Player ids appear in blood messages, signs and the leaderboard, and other
+// clients cache them — a per-run id would make all of that point at the wrong
+// person after a restart.
+//
+// Caller holds s.mu; this must not re-acquire it.
+func (cs *clientSession) setIdentity(accountID string, playerID uint32) {
+	cs.accountID = accountID
+	cs.playerID = playerID
+}
+
+// setCharacterID records the character slot the client will play as. The slot
+// itself is allocated by handleUpdateLoginPlayerCharacter, which owns the
+// allocation rules; this only records the result.
+//
+// Caller holds s.mu; this must not re-acquire it.
+func (cs *clientSession) setCharacterID(characterID uint32) {
+	cs.characterID = characterID
+}
+
+// rememberArea records where the player currently is, learned from whichever
+// polling request last carried an online_area_id. The status blob presumably
+// holds it too, but that is unparsed — and these requests arrive constantly,
+// so this is both cheaper and always current.
+//
+// Caller holds s.mu; this must not re-acquire it.
+func (cs *clientSession) rememberArea(areaID uint32) {
+	cs.areaID = areaID
+}
+
+// rememberBreakInType records the invasion type of this player's most recent
+// break-in attempt. RequestRejectBreakInTarget does not carry it, but the
+// rejection push alias is mode-specific, so it has to be remembered from the
+// attempt.
+//
+// Caller holds s.mu; this must not re-acquire it.
+func (cs *clientSession) rememberBreakInType(breakInType ds2pb.BreakInType) {
+	cs.breakInType = breakInType
+}
+
+// updateStatus records the latest AllStatus blob: kept verbatim, because we
+// decode only a fraction of it, and decoded into the profile that matchmaking
+// filters on. Callers that need to report what changed must snapshot the
+// profile before calling — applyStatus mutates its maps in place.
+//
+// Caller holds s.mu; this must not re-acquire it.
+func (cs *clientSession) updateStatus(status []byte) {
+	cs.status = append(cs.status[:0], status...)
+	cs.profile.applyStatus(status)
+}
+
+// identified reports whether the session has completed login and holds a
+// player id. Everything downstream — signs, matchmaking, the leaderboard — is
+// keyed by that id, so a session that is not identified yet is invisible to
+// all of it and must be skipped by any loop over sessions.
+//
+// Caller holds s.mu; this must not re-acquire it.
+func (cs *clientSession) identified() bool {
+	return cs.playerID != 0
+}
+
 // New creates a game service. tokens resolves auth tokens to session keys and
 // st persists blood messages; both must be non-nil.
 func New(cfg config.Config, log *slog.Logger, tokens TokenRegistry, st PersistedState) *Service {
-	return &Service{
+	s := &Service{
 		cfg:          cfg,
 		log:          log,
 		tokens:       tokens,
@@ -146,6 +219,10 @@ func New(cfg config.Config, log *slog.Logger, tokens TokenRegistry, st Persisted
 		mirrorKnight: newSignStoreFrom(firstMirrorKnightSignID),
 		quickMatch:   newQuickMatchStore(),
 	}
+	// Method values bind s; handlers run only after New returns, by which
+	// point every field above is set.
+	s.routes = newRoutes(s)
+	return s
 }
 
 // Name implements core.Service.
@@ -284,16 +361,20 @@ func (s *Service) drain(log logger, cs *clientSession) {
 		if !ok {
 			return
 		}
-		log.Info("game message", "type", fmt.Sprintf("%#04x", msg.Type),
+		// The wire boundary: rudp's uint32 message type becomes the typed Opcode
+		// here, once. Everything downstream — handleMessage, the registry —
+		// speaks Opcode, so a stray bare uint32 can no longer pose as one.
+		op := Opcode(msg.Type)
+		log.Info("game message", "type", op.String(),
 			"index", msg.Index, "payload_bytes", len(msg.Payload))
 		if s.cfg.DebugRaw && len(msg.Payload) > 0 {
 			log.Info("hexdump\n" + hex.Dump(msg.Payload))
 		}
 
-		reply, handled, err := s.handleMessage(log, cs, msg.Type, msg.Payload)
+		reply, handled, err := s.handleMessage(log, cs, op, msg.Payload)
 		if err != nil {
 			log.Warn("game: message handler failed",
-				"type", fmt.Sprintf("%#04x", msg.Type), "err", err)
+				"type", op.String(), "err", err)
 			continue
 		}
 		if handled && reply == nil {
@@ -305,11 +386,11 @@ func (s *Service) drain(log logger, cs *clientSession) {
 			// an unanswered message better than a malformed reply, and the
 			// hexdump above is what the remaining handlers get built from.
 			log.Info("game: no handler, not replying",
-				"type", fmt.Sprintf("%#04x", msg.Type))
+				"type", op.String())
 			continue
 		}
 		cs.conn.SendReply(msg, reply)
-		log.Info("game reply sent", "type", fmt.Sprintf("%#04x", msg.Type),
+		log.Info("game reply sent", "type", op.String(),
 			"payload_bytes", len(reply))
 	}
 }
@@ -396,7 +477,7 @@ func (s *Service) dropSession(key string, cs *clientSession) {
 	}
 	cs.close()
 	delete(s.sessions, key)
-	if cs.playerID != 0 {
+	if cs.identified() {
 		s.dropSignsForPlayer(s.log, cs.playerID)
 		s.dropMirrorKnightSignsForPlayer(s.log, cs.playerID)
 		s.dropQuickMatchForPlayer(s.log, cs.playerID)

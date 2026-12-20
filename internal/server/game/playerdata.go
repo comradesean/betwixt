@@ -12,9 +12,9 @@ import (
 
 // CONFIRMED ON PS3 by live capture from a real BLUS41045 client, 2026-08-05.
 const (
-	opRequestUpdateLoginPlayerCharacter uint32 = 0x03B6
-	opRequestUpdatePlayerStatus         uint32 = 0x03B8
-	opRequestUpdatePlayerCharacter      uint32 = 0x03A8
+	opRequestUpdateLoginPlayerCharacter Opcode = 0x03B6
+	opRequestUpdatePlayerStatus         Opcode = 0x03B8
+	opRequestUpdatePlayerCharacter      Opcode = 0x03A8
 )
 
 // handleUpdateLoginPlayerCharacter assigns the character slot the client will
@@ -48,7 +48,7 @@ func (s *Service) handleUpdateLoginPlayerCharacter(log logger, cs *clientSession
 		log.Info("client asserted character id",
 			"player_id", cs.playerID, "character_id", characterID)
 	}
-	cs.characterID = characterID
+	cs.setCharacterID(characterID)
 
 	resp := &ds2pb.RequestUpdateLoginPlayerCharacterResponse{
 		CharacterId: proto.Uint32(characterID),
@@ -86,8 +86,6 @@ func (s *Service) handleUpdatePlayerStatus(log logger, cs *clientSession, payloa
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestUpdatePlayerStatus: %w", err)
 	}
-	cs.status = append(cs.status[:0], req.GetStatus()...)
-
 	// Refresh the matching profile. Log at Info only when the visitor pool
 	// changes: the blob arrives constantly, but entering or leaving a pool is
 	// the event that decides whether auto-summons can find this player at all,
@@ -96,13 +94,13 @@ func (s *Service) handleUpdatePlayerStatus(log logger, cs *clientSession, payloa
 	prevArea := cs.profile.onlineActivityArea
 
 	// Snapshot the diagnostic fields so the change can be reported as a delta.
-	// Copied rather than aliased, since applyStatus mutates the map in place.
+	// Copied rather than aliased, since updateStatus mutates the map in place.
 	prevFields := make(map[string]uint32, len(cs.profile.statusFields))
 	for k, v := range cs.profile.statusFields {
 		prevFields[k] = v
 	}
 
-	cs.profile.applyStatus(req.GetStatus())
+	cs.updateStatus(req.GetStatus())
 
 	// Report which status fields moved. This is the tool for finding gates we do
 	// not yet model: stand somewhere the client refuses an invasion, step out,
@@ -177,7 +175,7 @@ func (s *Service) handleUpdatePlayerCharacter(log logger, cs *clientSession, pay
 }
 
 // opRequestGetLoginPlayerCharacter is request/response and was going unanswered.
-const opRequestGetLoginPlayerCharacter uint32 = 0x03B3
+const opRequestGetLoginPlayerCharacter Opcode = 0x03B3
 
 // handleGetLoginPlayerCharacter returns a player's current character blob.
 func (s *Service) handleGetLoginPlayerCharacter(log logger, cs *clientSession, payload []byte) ([]byte, error) {
@@ -209,8 +207,8 @@ func (s *Service) handleGetLoginPlayerCharacter(log logger, cs *clientSession, p
 
 // Character reads. Both are request/response and were going unanswered.
 const (
-	opRequestGetPlayerCharacter     uint32 = 0x03A9
-	opRequestGetPlayerCharacterList uint32 = 0x03B5
+	opRequestGetPlayerCharacter     Opcode = 0x03A9
+	opRequestGetPlayerCharacterList Opcode = 0x03B5
 )
 
 // handleGetPlayerCharacter returns one character's saved blob.

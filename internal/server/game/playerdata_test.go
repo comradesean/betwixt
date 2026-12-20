@@ -11,6 +11,7 @@ import (
 
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/proto/ds2pb"
+	"github.com/sstreight/dso/internal/server/authtoken"
 	"github.com/sstreight/dso/internal/server/store"
 )
 
@@ -22,15 +23,14 @@ func TestCharacterDataSurvivesRestart(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	blob := []byte{0xDE, 0xAD, 0xBE, 0xEF}
 
+	// Built through New like production, so the opcode registry comes with
+	// it; the token registry is unused here but New requires one.
 	open := func() (*Service, func()) {
 		st, err := store.Open(context.Background(), path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return &Service{
-			cfg: config.Default(), log: log,
-			store: st,
-		}, func() { _ = st.Close() }
+		return New(config.Default(), log, authtoken.NewRegistry(), st), func() { _ = st.Close() }
 	}
 
 	// First run: log in, claim a slot, upload a character.

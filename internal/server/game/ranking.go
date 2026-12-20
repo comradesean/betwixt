@@ -25,10 +25,10 @@ import (
 // All four are request/response and must be answered. The board is persisted:
 // a leaderboard that resets whenever the server restarts is not a leaderboard.
 const (
-	opRequestRegisterPowerStoneData         uint32 = 0x03F3
-	opRequestGetPowerStoneRanking           uint32 = 0x03F4
-	opRequestGetPowerStoneMyRanking         uint32 = 0x03F5
-	opRequestGetPowerStoneRankingRecordCoun uint32 = 0x03F8
+	opRequestRegisterPowerStoneData         Opcode = 0x03F3
+	opRequestGetPowerStoneRanking           Opcode = 0x03F4
+	opRequestGetPowerStoneMyRanking         Opcode = 0x03F5
+	opRequestGetPowerStoneRankingRecordCoun Opcode = 0x03F8
 )
 
 // maxScoreIncrement bounds a single submission.

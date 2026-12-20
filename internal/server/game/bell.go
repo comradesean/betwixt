@@ -429,7 +429,7 @@ func (s *Service) broadcastBellToll(log logger, from *clientSession, mapID uint3
 	// false negative would silence a bell someone should have heard.
 	var sent, skipped int
 	for _, other := range s.sessions {
-		if other.playerID == 0 || other.playerID == from.playerID {
+		if !other.identified() || other.playerID == from.playerID {
 			continue
 		}
 		// REGIONAL FILTER. Not an optimisation — without it the WRONG BELL RINGS.
@@ -522,7 +522,7 @@ func (s *Service) maybeSendTestBellToll(log logger) {
 	// destroy it.
 	var sent int
 	for _, other := range s.sessions {
-		if other.playerID == 0 {
+		if !other.identified() {
 			continue
 		}
 		other.conn.SendPush(body)

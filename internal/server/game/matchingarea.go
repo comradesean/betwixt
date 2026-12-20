@@ -29,7 +29,7 @@ import (
 // that feeds them. It had been going unanswered, which for a request/response
 // opcode is never harmless: the client retries silently and will not open other
 // online UI while one is outstanding.
-const opRequestGetRightMatchingArea uint32 = 0x03FA
+const opRequestGetRightMatchingArea Opcode = 0x03FA
 
 // matchingAreaReportLimit is how many areas the response carries.
 //
@@ -63,7 +63,7 @@ func (s *Service) handleGetRightMatchingArea(log logger, cs *clientSession, payl
 	// become visible with players spread across several areas.
 	counts := make(map[uint32]uint32)
 	for _, other := range s.sessions {
-		if other.playerID == 0 || other.areaID == 0 {
+		if !other.identified() || other.areaID == 0 {
 			continue
 		}
 		counts[other.areaID]++
