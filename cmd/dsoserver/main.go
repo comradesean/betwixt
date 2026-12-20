@@ -49,7 +49,8 @@ func run() error {
 		"game", cfg.Game, "platform", cfg.Platform,
 		"advertise", cfg.AdvertiseAddress,
 		"login_port", cfg.LoginPort, "auth_port", cfg.AuthPort, "game_port", cfg.GamePort,
-		"auth_mode", cfg.AuthModeValue, "pubkey_fp", fp)
+		"auth_mode", cfg.AuthModeValue, "pubkey_fp", fp,
+		"log_level", cfg.LogLevel, "log_dispatch", cfg.LogDispatch, "debug_raw", cfg.DebugRaw)
 	if cfg.AuthModeValue == config.AuthNoop {
 		logger.Warn("auth mode is noop: any ticket is accepted; do not expose this on an untrusted network")
 	}

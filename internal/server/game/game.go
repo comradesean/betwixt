@@ -294,7 +294,7 @@ func (s *Service) handleDatagram(pc net.PacketConn, from net.Addr, datagram []by
 		"token", hex.EncodeToString(cs.token[:]))
 	if s.cfg.DebugRaw {
 		log.Info("game raw recv", "bytes", len(pt), "connection_prefix", prefix)
-		log.Info("hexdump\n" + hex.Dump(pt))
+		log.Debug("hexdump", "bytes", len(pt), "hex", hex.Dump(pt))
 	}
 
 	s.mu.Lock()
@@ -370,10 +370,12 @@ func (s *Service) drain(log logger, cs *clientSession) {
 		// here, once. Everything downstream — handleMessage, the registry —
 		// speaks Opcode, so a stray bare uint32 can no longer pose as one.
 		op := Opcode(msg.Type)
-		log.Info("game message", "type", op.String(),
-			"index", msg.Index, "payload_bytes", len(msg.Payload))
+		if s.cfg.LogDispatch {
+			log.Info("game message", "type", op.String(),
+				"index", msg.Index, "payload_bytes", len(msg.Payload))
+		}
 		if s.cfg.DebugRaw && len(msg.Payload) > 0 {
-			log.Info("hexdump\n" + hex.Dump(msg.Payload))
+			log.Debug("hexdump", "bytes", len(msg.Payload), "hex", hex.Dump(msg.Payload))
 		}
 
 		reply, handled, err := s.handleMessage(log, cs, op, msg.Payload)
@@ -395,8 +397,10 @@ func (s *Service) drain(log logger, cs *clientSession) {
 			continue
 		}
 		cs.conn.SendReply(msg, reply)
-		log.Info("game reply sent", "type", op.String(),
-			"payload_bytes", len(reply))
+		if s.cfg.LogDispatch {
+			log.Info("game reply sent", "type", op.String(),
+				"payload_bytes", len(reply))
+		}
 	}
 }
 

@@ -66,8 +66,18 @@ type Config struct {
 	LogLevel  string
 	LogFormat string // "text" or "json"
 
-	// DebugRaw hexdumps all raw bytes on the login/auth connections, for
-	// reverse-engineering an unknown client's wire format.
+	// LogDispatch enables the game service's per-message wire-boundary lines:
+	// "game message" and "game reply sent", one pair per request/reply. These
+	// are the noisiest lines the server emits; off by default, so info level
+	// shows lifecycle only. Has no effect at warn or error, which already
+	// suppress Info.
+	LogDispatch bool
+
+	// DebugRaw turns on raw I/O capture for protocol RE: the login/auth
+	// services wrap every connection and the game service records every byte
+	// it reads or writes. One-line summaries (byte counts, prefixes) log at
+	// Info; the hexdumps themselves are Debug records, so seeing payload bytes
+	// also requires DSO_LOGGING_LEVEL=debug.
 	DebugRaw bool
 
 	// DebugForceBreakInReject makes every invasion attempt fail immediately with a
@@ -303,6 +313,7 @@ func Load() (Config, error) {
 	c.AppVersionMax = envUint("DSO_AUTH_APP_VERSION_MAX", c.AppVersionMax)
 	c.LogLevel = envStr("DSO_LOGGING_LEVEL", c.LogLevel)
 	c.LogFormat = envStr("DSO_LOGGING_FORMAT", c.LogFormat)
+	c.LogDispatch = envBool("DSO_LOGGING_DISPATCH", c.LogDispatch)
 	c.DebugRaw = envBool("DSO_DEBUG_RAW", c.DebugRaw)
 	c.DebugForceBreakInReject = envBool("DSO_DEBUG_FORCE_BREAKIN_REJECT", c.DebugForceBreakInReject)
 	c.BreakInRejectPushID = envUint("DSO_BREAKIN_REJECT_PUSH_ID", c.BreakInRejectPushID)

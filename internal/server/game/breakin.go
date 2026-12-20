@@ -164,7 +164,7 @@ func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payl
 			PlayerId: proto.Uint32(debugPhantomTargetID),
 			PsnId:    proto.String("dso-reject-test"),
 		})
-		log.Info("DEBUG: injected a synthetic break-in target so the client will "+
+		log.Debug("injected a synthetic break-in target so the client will "+
 			"send RequestBreakInTarget", "player_id", cs.playerID)
 	}
 
@@ -198,7 +198,7 @@ func (s *Service) handleBreakInTarget(log logger, cs *clientSession, payload []b
 
 	if s.cfg.DebugForceBreakInReject {
 		cs.rememberBreakInType(req.GetType())
-		log.Info("DEBUG: forcing break-in rejection instead of invading",
+		log.Debug("forcing break-in rejection instead of invading",
 			"invader_player_id", cs.playerID, "target_player_id", req.GetPlayerId(),
 			"push_id", fmt.Sprintf("%#04x", s.rejectPushID(req.GetType())))
 		s.pushBreakInRejected(log, cs, req.GetPlayerId())

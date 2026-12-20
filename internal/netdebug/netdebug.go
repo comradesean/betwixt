@@ -46,13 +46,10 @@ func (c *Conn) dump(b []byte) {
 	// Cap the dump so a large payload doesn't flood the log.
 	const max = 512
 	d := b
-	truncated := false
-	if len(d) > max {
-		d = d[:max]
-		truncated = true
-	}
-	c.log.Info("hexdump\n" + hex.Dump(d))
+	truncated := len(d) > max
 	if truncated {
-		c.log.Info("hexdump truncated", "shown", max, "total", len(b))
+		d = d[:max]
 	}
+	c.log.Debug("hexdump", "bytes", len(b), "shown", len(d),
+		"truncated", truncated, "hex", hex.Dump(d))
 }
