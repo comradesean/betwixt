@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -513,5 +514,69 @@ func TestBootstrapWithScheduleFile(t *testing.T) {
 	}
 	if _, err := os.Stat(envFile); err != nil {
 		t.Errorf("env file not created: %v", err)
+	}
+}
+
+// ptObeliskText pins the Portuguese anomaly text as recovered byte-exact
+// (UTF-16BE) from calibration 0107, as recorded in the plan's §3 sample:
+// one line break and a trailing period, both of which the research quote
+// missed. The fixture test compares against this constant rather than
+// reading calibrations/regulation_0107.bin, so it passes on a fresh clone
+// with no operator-extracted data.
+const ptObeliskText = "Os gigantes cruzaram os mares,\ntalvez para voltar para casa."
+
+// TestShippedOfficialHistory loads the config/schedules/official-history.json
+// fixture (relative to this package's directory) and pins its shape: it
+// parses, carries the official history's 12 chest periods and 4 obelisk
+// states, the periods are sorted and non-overlapping, the PT state carries
+// the 0107 recovery verbatim, and every text fits the 489-rune builder cap.
+func TestShippedOfficialHistory(t *testing.T) {
+	s, err := LoadSchedule("../../config/schedules/official-history.json")
+	if err != nil {
+		t.Fatalf("shipped schedule failed to load: %v", err)
+	}
+
+	if got := len(s.Chest.Periods); got != 12 {
+		t.Fatalf("chest periods = %d, want 12", got)
+	}
+	if got := len(s.Obelisk.States); got != 4 {
+		t.Fatalf("obelisk states = %d, want 4", got)
+	}
+
+	// Validate is the shared rule set (end > start, sorted, non-overlap,
+	// item != 0, text 1..489 runes); LoadSchedule already ran it, and the
+	// explicit calls below keep the pin independent of that wiring.
+	if err := s.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	for i, p := range s.Chest.Periods {
+		if !p.End.After(p.Start) {
+			t.Errorf("period %d: end %s not after start %s", i, p.End.Format(time.RFC3339), p.Start.Format(time.RFC3339))
+		}
+		if p.Item == 0 {
+			t.Errorf("period %d: item is 0", i)
+		}
+		if i > 0 {
+			prev := s.Chest.Periods[i-1]
+			if p.Start.Before(prev.Start) {
+				t.Errorf("periods %d and %d not sorted by start", i-1, i)
+			}
+			if prev.End.After(p.Start) {
+				t.Errorf("periods %d and %d overlap", i-1, i)
+			}
+		}
+	}
+
+	var foundPT bool
+	for i, st := range s.Obelisk.States {
+		if n := utf8.RuneCountInString(st.Text); n < 1 || n > maxObeliskTextRunes {
+			t.Errorf("state %d: text is %d runes, want 1..%d", i, n, maxObeliskTextRunes)
+		}
+		if st.Text == ptObeliskText {
+			foundPT = true
+		}
+	}
+	if !foundPT {
+		t.Errorf("no obelisk state carries the PT 0107 text %q", ptObeliskText)
 	}
 }
