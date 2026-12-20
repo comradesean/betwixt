@@ -229,7 +229,8 @@ The weekly prizes carried quantities, and an `ITEM_LOT_PARAM2` row has a per-slo
 `+0x04` (`docs/regulation-format.md` section 8.1). The shipped event lots sit at quantity 1
 (pinned against the real file by `TestEventChestFieldOffsets`), so the official pushes almost
 certainly wrote that byte along with the item id. The schedule now carries an optional `quantity`
-field per chest period (default 1, validated 1–255) and the builder writes it to row `+0x04`.
+field per item (default 1, validated 1–255) and the builder writes it to the slot's `+0x04+j`
+byte.
 
 **Not yet live-verified.** The byte's meaning is inferred from the format analysis and the soul-lot
 cross-check (soul lots carry 10/20/30), not from a captured official push — the calibrations we
@@ -237,6 +238,41 @@ hold are resting states and the event pushes never travelled through them. Verif
 point a test schedule at a `quantity: 3` period, push, claim the chest in game, and count the
 items. A count of 3 confirms the reading; a count of 1 means the quantity lives somewhere else and
 the write must be reverted.
+
+### Multiple items per period (added 2026-12-20)
+
+The format supports up to ten items per lot row, and the official history carried more than one
+item in some weeks: Poison Stone + Bleed Stone (Jul 1–8 2014), Elizabeth Mushroom + Wilted Dusk
+Herb (Jul 8–15 2014, each ×3 per the wikidot table), and the four-weapon finale (Feb 5–12 2015).
+A player video shows all four finale reskins looted from the same chest, so the finale was
+simultaneous — that much is settled.
+
+The schema now carries `items` (1–10 entries, each `{item, quantity?}`) per period, and the
+builder writes each item into its own slot: id at `+0x2C+4j`, quantity at `+0x04+j`, enable flag
+`1` at `+0x22+j`, weight `1.0` at `+0x54+4j`. Slots beyond the item count keep the stock sentinel
+(id 10, zero quantity/enable/weight). The header bytes are untouched: the chest's own stock row is
+class `03 01`, the same class as the four 0114 upgrade lots that gained a second enabled slot
+(11030, 11190, 11200, 11220 — each with two slots at weight 1.0).
+
+**The grant-all semantics are inferred, not live-verified.** Class `03` is read as "grant every
+enabled slot" (weights unused in that mode) because weights exist precisely for the class `00`
+rows, and FromSoftware adding a second equal-weight slot as a reward upgrade would otherwise
+dilute the first reward by 50%. Same epistemic tier as the quantity byte. Verification recipe
+(extends the quantity one — one session settles both): point a test schedule at a two-item
+period, push, claim the chest, and count. Two items confirms grant-all; one item means the
+enable/weight fields mean something else and the multi-slot write must be reverted to
+single-item periods.
+
+**Open question — simultaneous vs sequential for the July weeks.** No source records per-day
+dates for the Poison/Bleed and Elizabeth/Herb weeks: the wikidot table and the official page
+captures list one week-range per item pair, and the research notes explicitly flag "no evidence
+yet of the chest changing more often than weekly." The fixture seeds both items for each July
+week (the video-proven finale included), so if those weeks were actually sequential pushes on
+different days, the fixture's dates are wrong and the periods should be split. The wiki's own
+mechanics note ("the Soul Vessel is still available when other special items are added") points
+toward multi-item chests being normal, which supports seeding. If a 2014 player report or a
+Wayback capture of the treasurebox page from those weeks ever surfaces, it settles the question;
+until then the ambiguity is recorded here and in the fixture's notes.
 
 ## No message can grant an item
 

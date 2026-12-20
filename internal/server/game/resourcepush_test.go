@@ -98,7 +98,8 @@ func activeNowSchedule(text string, item uint64) *config.Schedule {
 	}
 	if item != 0 {
 		s.Chest.Periods = []config.ChestPeriod{{
-			Start: now.Add(-time.Hour), End: now.Add(time.Hour), Item: item,
+			Start: now.Add(-time.Hour), End: now.Add(time.Hour),
+			Items: []config.ChestItem{{Item: item}},
 		}}
 	}
 	return s

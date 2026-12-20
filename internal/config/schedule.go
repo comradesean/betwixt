@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -50,15 +51,25 @@ type ObeliskSection struct {
 	States []ObeliskState `json:"states"`
 }
 
-// ChestPeriod is one active window for the event chest: a single item (and an
-// optional quantity, default 1) per period. The lot row carries ten item
-// slots, but the multi-slot semantics are unconfirmed, so one item per period
-// is what the schedule expresses.
-type ChestPeriod struct {
-	Start    time.Time
-	End      time.Time
+// maxChestSlots is the number of item slots an ITEM_LOT_PARAM2 row carries
+// (docs/regulation-format.md section 8.1).
+const maxChestSlots = 10
+
+// ChestItem is one item carried by a chest period, with an optional quantity
+// (default 1) written to the lot row's per-slot quantity byte.
+type ChestItem struct {
 	Item     uint64
 	Quantity uint8
+}
+
+// ChestPeriod is one active window for the event chest: the items it carries,
+// one to ten (the lot row's slot count). Whether a client grants every enabled
+// slot or rolls one by weight is inferred, not live-verified - see the
+// verification recipe in tasks/majula-event-chest.md.
+type ChestPeriod struct {
+	Start time.Time
+	End   time.Time
+	Items []ChestItem
 }
 
 // ObeliskState is one active window for the obelisk's text.
@@ -73,10 +84,12 @@ type ObeliskState struct {
 // top-level decode extends into every entry.
 func (p *ChestPeriod) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		Start    string `json:"start"`
-		End      string `json:"end"`
-		Item     uint64 `json:"item"`
-		Quantity *uint8 `json:"quantity"`
+		Start string `json:"start"`
+		End   string `json:"end"`
+		Items []struct {
+			Item     uint64 `json:"item"`
+			Quantity *uint8 `json:"quantity"`
+		} `json:"items"`
 	}
 	if err := strictDecode(data, &raw); err != nil {
 		return fmt.Errorf("chest period: %w", err)
@@ -89,12 +102,16 @@ func (p *ChestPeriod) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return fmt.Errorf("chest period end %q: %w", raw.End, err)
 	}
-	// Absent quantity means the shipped event-lot quantity: 1.
-	q := uint8(1)
-	if raw.Quantity != nil {
-		q = *raw.Quantity
+	p.Items = make([]ChestItem, len(raw.Items))
+	for i, it := range raw.Items {
+		// Absent quantity means the shipped event-lot quantity: 1.
+		q := uint8(1)
+		if it.Quantity != nil {
+			q = *it.Quantity
+		}
+		p.Items[i] = ChestItem{Item: it.Item, Quantity: q}
 	}
-	p.Start, p.End, p.Item, p.Quantity = start, end, raw.Item, q
+	p.Start, p.End = start, end
 	return nil
 }
 
@@ -165,8 +182,8 @@ func LoadSchedule(path string) (*Schedule, error) {
 
 // Validate enforces the schedule's structural rules: every window has
 // end > start, each section is sorted by start and non-overlapping (gaps are
-// fine), chest items are non-zero with quantities 1..255, and obelisk texts
-// are 1..489 UTF-16 units.
+// fine), each chest period carries 1..10 items with non-zero ids that fit a
+// u32 and quantities in 1..255, and obelisk texts are 1..489 UTF-16 units.
 // Threshold arithmetic is deliberately NOT checked here: the ladder base is
 // env (DSO_MAJULA_EVENT_LOCKOUT_COUNTER) and Config.Validate covers it
 // together with the period count.
@@ -175,11 +192,21 @@ func (s *Schedule) Validate() error {
 		if !p.End.After(p.Start) {
 			return fmt.Errorf("config: schedule chest period %d: end must be after start", i)
 		}
-		if p.Item == 0 {
-			return fmt.Errorf("config: schedule chest period %d: item must not be 0", i)
+		if len(p.Items) == 0 || len(p.Items) > maxChestSlots {
+			return fmt.Errorf("config: schedule chest period %d: must carry 1..%d items", i, maxChestSlots)
 		}
-		if p.Quantity == 0 {
-			return fmt.Errorf("config: schedule chest period %d: quantity must not be 0", i)
+		for j, it := range p.Items {
+			if it.Item == 0 {
+				return fmt.Errorf("config: schedule chest period %d item %d: item must not be 0", i, j)
+			}
+			// The lot row's id field is a u32; reject oversized ids here rather
+			// than let the builder truncate them silently.
+			if it.Item > math.MaxUint32 {
+				return fmt.Errorf("config: schedule chest period %d item %d: item %d does not fit a u32", i, j, it.Item)
+			}
+			if it.Quantity == 0 {
+				return fmt.Errorf("config: schedule chest period %d item %d: quantity must not be 0", i, j)
+			}
 		}
 		if i > 0 {
 			prev := s.Chest.Periods[i-1]

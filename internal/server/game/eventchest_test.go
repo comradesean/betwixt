@@ -1,7 +1,9 @@
 package game
 
 import (
+	"bytes"
 	"encoding/binary"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -243,7 +245,8 @@ func TestRotationAnchorPaddingTolerated(t *testing.T) {
 	}
 
 	sc := &config.Schedule{Chest: config.ChestSection{
-		Periods: []config.ChestPeriod{{Start: anchor, End: anchor.Add(24 * hour), Item: 1}},
+		Periods: []config.ChestPeriod{{Start: anchor, End: anchor.Add(24 * hour),
+			Items: []config.ChestItem{{Item: 1}}}},
 	}}
 	next, hasNext, err := nextScheduleBoundary(sc, config.ScheduleModeRotation, padded, now)
 	if err != nil {
@@ -303,15 +306,22 @@ func writeSyntheticParam(t *testing.T, dir, name string, rowID uint32, rowLen in
 
 func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 	dir := t.TempDir()
-	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, eventChestItemOffset+4)
+	// The lot row must be big enough for the widest write setChestSlots makes:
+	// the weight field of the last used slot (0x54 + 4*(n-1) + 4). Ten slots
+	// need 0x54+40 = 0x7C bytes; use the full stock row length so the synthetic
+	// file matches what the real param carries.
+	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x7C)
 	onlinePath := writeSyntheticParam(t, dir, "online.param", 0, eventChestThresholdOffset+2)
 
 	hour := time.Hour
 	now := time.Now()
 	periods := []config.ChestPeriod{
-		{Start: now.Add(-48 * hour), End: now.Add(-24 * hour), Item: 111, Quantity: 1}, // past
-		{Start: now.Add(-hour), End: now.Add(hour), Item: 222, Quantity: 3},            // active in dates mode
-		{Start: now.Add(24 * hour), End: now.Add(48 * hour), Item: 333, Quantity: 5},   // future
+		{Start: now.Add(-48 * hour), End: now.Add(-24 * hour),
+			Items: []config.ChestItem{{Item: 111, Quantity: 1}}}, // past
+		{Start: now.Add(-hour), End: now.Add(hour),
+			Items: []config.ChestItem{{Item: 222, Quantity: 3}}}, // active in dates mode
+		{Start: now.Add(24 * hour), End: now.Add(48 * hour),
+			Items: []config.ChestItem{{Item: 333, Quantity: 5}}}, // future
 	}
 
 	tests := []struct {
@@ -379,9 +389,116 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 	}
 }
 
+// TestSetChestSlotsWritesEveryFieldOfEveryUsedSlot pins the builder's full
+// slot layout: the push-level test above asserts only slot 0's id and
+// quantity, so a stride or offset regression in the per-slot loop would pass
+// CI unnoticed. This drives setChestSlots directly on a row seeded with the
+// stock layout (slot 0 = Torch, slots 1-9 sentinel) and checks id, quantity,
+// enable flag and weight for every USED slot, that unused slots keep their
+// stock values, and that the header bytes are untouched.
+func TestSetChestSlotsWritesEveryFieldOfEveryUsedSlot(t *testing.T) {
+	dir := t.TempDir()
+	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x7C)
+	data, err := os.ReadFile(lotPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := 0x4C // writeSyntheticParam packs one row right after the index
+	// Seed the stock layout: slot 0 = 60420000 qty 1 enable 1 weight 1.0,
+	// slots 1-9 sentinel id 10 with zero quantity/enable/weight.
+	for j := range chestSlotCount {
+		binary.BigEndian.PutUint32(data[row+eventChestItemOffset+j*chestSlotStride:], 10)
+	}
+	data[row+eventChestQuantityOffset] = 1
+	data[row+eventChestEnableOffset] = 1
+	binary.BigEndian.PutUint32(data[row+eventChestItemOffset:], 60420000)
+	binary.BigEndian.PutUint32(data[row+eventChestWeightOffset:], math.Float32bits(1.0))
+	headerBefore := append([]byte(nil), data[row:row+4]...)
+
+	items := []config.ChestItem{
+		{Item: 61100000, Quantity: 2},
+		{Item: 61110000, Quantity: 3},
+	}
+	if err := setChestSlots(data, eventChestLotRow, items); err != nil {
+		t.Fatalf("setChestSlots: %v", err)
+	}
+
+	wantWeight := math.Float32bits(1.0)
+	for j, it := range items {
+		if got := binary.BigEndian.Uint32(data[row+eventChestItemOffset+j*chestSlotStride:]); got != uint32(it.Item) {
+			t.Errorf("slot %d: item id = %d, want %d", j, got, it.Item)
+		}
+		if got := data[row+eventChestQuantityOffset+j]; got != it.Quantity {
+			t.Errorf("slot %d: quantity = %d, want %d", j, got, it.Quantity)
+		}
+		if got := data[row+eventChestEnableOffset+j]; got != 1 {
+			t.Errorf("slot %d: enable = %d, want 1", j, got)
+		}
+		if got := binary.BigEndian.Uint32(data[row+eventChestWeightOffset+j*chestSlotStride:]); got != wantWeight {
+			t.Errorf("slot %d: weight bits = %#08x, want %#08x", j, got, wantWeight)
+		}
+	}
+	// Unused slots keep the stock sentinel; the header is never touched.
+	for j := len(items); j < chestSlotCount; j++ {
+		if got := binary.BigEndian.Uint32(data[row+eventChestItemOffset+j*chestSlotStride:]); got != 10 {
+			t.Errorf("slot %d: unused id = %d, want sentinel 10", j, got)
+		}
+		if got := data[row+eventChestQuantityOffset+j]; got != 0 {
+			t.Errorf("slot %d: unused quantity = %d, want 0", j, got)
+		}
+		if got := data[row+eventChestEnableOffset+j]; got != 0 {
+			t.Errorf("slot %d: unused enable = %d, want 0", j, got)
+		}
+		if got := binary.BigEndian.Uint32(data[row+eventChestWeightOffset+j*chestSlotStride:]); got != 0 {
+			t.Errorf("slot %d: unused weight bits = %#08x, want 0", j, got)
+		}
+	}
+	if !bytes.Equal(headerBefore, data[row:row+4]) {
+		t.Error("setChestSlots touched the header bytes")
+	}
+}
+
+// TestSetChestSlotsRejectsTruncatedRow pins the bounds check to the HIGHEST
+// byte written - the weight of the last used slot. A row truncated between
+// the item-id fields and the weight field used to slip past a check based on
+// the id offset and then panic in the weight write; the check now guards the
+// weight offset, so truncation is a clean error the caller logs and survives.
+func TestSetChestSlotsRejectsTruncatedRow(t *testing.T) {
+	dir := t.TempDir()
+	// 0x34 bytes of row data: room for the id/quantity/enable writes of one
+	// slot, but the weight field at +0x54 runs past the end.
+	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x34)
+	data, err := os.ReadFile(lotPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []config.ChestItem{{Item: 222, Quantity: 1}}
+	if err := setChestSlots(data, eventChestLotRow, items); err == nil {
+		t.Error("truncated row accepted a one-item period; want a bounds error")
+	}
+
+	// Ten items must fit the stock row exactly (0x54+40 = 0x7C), and eleven
+	// are refused by the count guard before any write.
+	full := writeSyntheticParam(t, dir, "full.param", eventChestLotRow, 0x7C)
+	fullData, err := os.ReadFile(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ten := make([]config.ChestItem, chestSlotCount)
+	for j := range ten {
+		ten[j] = config.ChestItem{Item: uint64(100 + j), Quantity: 1}
+	}
+	if err := setChestSlots(fullData, eventChestLotRow, ten); err != nil {
+		t.Errorf("ten items on a full row: %v", err)
+	}
+	if err := setChestSlots(fullData, eventChestLotRow, append(ten, config.ChestItem{Item: 999})); err == nil {
+		t.Error("eleven items accepted; want the slot-count error")
+	}
+}
+
 func TestEventChestPushesSkipsWhenNothingActive(t *testing.T) {
 	dir := t.TempDir()
-	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, eventChestItemOffset+4)
+	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x7C)
 	onlinePath := writeSyntheticParam(t, dir, "online.param", 0, eventChestThresholdOffset+2)
 
 	svc, log, _ := testService(t)
@@ -399,7 +516,8 @@ func TestEventChestPushesSkipsWhenNothingActive(t *testing.T) {
 	hour := time.Hour
 	past := time.Now()
 	svc.cfg.Schedule = &config.Schedule{Chest: config.ChestSection{Periods: []config.ChestPeriod{
-		{Start: past.Add(-48 * hour), End: past.Add(-24 * hour), Item: 111},
+		{Start: past.Add(-48 * hour), End: past.Add(-24 * hour),
+			Items: []config.ChestItem{{Item: 111}}},
 	}}}
 	if got := svc.eventChestPushes(log); got != nil {
 		t.Fatalf("inactive schedule pushed %d entries, want none", len(got))
@@ -411,14 +529,15 @@ func TestEventChestPushesSkipsWhenNothingActive(t *testing.T) {
 // this stop is their only guard — and it must halt, never wrap.
 func TestEventChestPushesHaltsAboveU16(t *testing.T) {
 	dir := t.TempDir()
-	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, eventChestItemOffset+4)
+	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x7C)
 	onlinePath := writeSyntheticParam(t, dir, "online.param", 0, eventChestThresholdOffset+2)
 
 	svc, log, _ := testService(t)
 	hour := time.Hour
 	now := time.Now()
 	svc.cfg.Schedule = &config.Schedule{Chest: config.ChestSection{Periods: []config.ChestPeriod{
-		{Start: now.Add(-hour), End: now.Add(hour), Item: 222},
+		{Start: now.Add(-hour), End: now.Add(hour),
+			Items: []config.ChestItem{{Item: 222}}},
 	}}}
 	svc.cfg.ScheduleMode = config.ScheduleModeDates
 	svc.cfg.MajulaEventLockoutCounter = 0x10000 // past u16; validation would refuse this

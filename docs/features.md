@@ -1001,10 +1001,15 @@ Item" slot with effect parameters identical to the real weapon — a pure cosmet
 Blacksteel week ran ~2 days past its announced end and the file seeds the observed end. A Nov-25
 2014 Great Club announcement was reverted before it ever ran, so the file needs no entry for it.
 Prize quantities (×2–×5) live in the lot row's per-slot quantity byte (`+0x04`;
-`docs/regulation-format.md` section 8.1) and the file's `quantity` field — the full list,
+`docs/regulation-format.md` section 8.1) and each item's `quantity` field — the full list,
 including Smooth & Silky Stone ×5, is in `tasks/majula-event-chest.md`; the byte's meaning is
 inferred from the format analysis and the soul-lot cross-check, not from a captured official
-push, so the verification recipe there is still open. Obelisk provenance lives in
+push, so the verification recipe there is still open. Some official weeks carried more than one
+item: the file's `items` array (1–10 entries per period) writes each into its own lot-row slot,
+and the finale seeds all four reskins (a player video shows them looted from the same chest).
+Whether the two July weeks were simultaneous or sequential pushes is unresolved — no source
+records per-day dates — and the multi-slot grant is inferred, not live-verified; both caveats
+and the verification recipe live in `tasks/majula-event-chest.md`. Obelisk provenance lives in
 `docs/worn-writing.md`.
 
 **Opcodes**

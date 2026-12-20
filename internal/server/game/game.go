@@ -603,7 +603,7 @@ func (s *Service) logEventScheduleStatus() {
 	if chestOK {
 		args = append(args,
 			"chest", fmt.Sprintf("on%d", chestOrdinal),
-			"chest_item", sc.Chest.Periods[chestOrdinal].Item,
+			"chest_items", chestItemsLog(sc.Chest.Periods[chestOrdinal].Items),
 			"chest_threshold", chestThreshold(s.cfg.MajulaEventLockoutCounter,
 				chestOrdinal, chestCycle, len(sc.Chest.Periods)))
 		if mode == config.ScheduleModeRotation {

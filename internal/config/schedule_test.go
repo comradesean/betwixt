@@ -23,8 +23,8 @@ const (
 // Schedule fixtures: the majula-events-schedule shape, half-open [start, end)
 // windows with explicit offsets.
 const (
-	periodA = `{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000}`
-	periodB = `{"start":"2014-06-11T14:00:00+09:00","end":"2014-06-18T14:00:00+09:00","item":61000000}`
+	periodA = `{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000}]}`
+	periodB = `{"start":"2014-06-11T14:00:00+09:00","end":"2014-06-18T14:00:00+09:00","items":[{"item":61000000}]}`
 	stateA  = `{"start":"2014-07-22T00:00:00+09:00","end":"2014-08-26T00:00:00+09:00","text":"Seek the land of an ancient king,\nin the Black Gulch, deep below"}`
 	stateB  = `{"start":"2014-08-26T00:00:00+09:00","end":"2014-09-30T00:00:00+09:00","text":"Seek the land of an ancient king,\npast the Iron Keep, upon a sea of flame"}`
 )
@@ -127,12 +127,15 @@ func TestParseScheduleTable(t *testing.T) {
 	}{
 		{"minimal", scheduleBody(periodA, ""), ""},
 		{"empty object", `{}`, ""},
-		{"gaps allowed", scheduleBody(periodA+`,{"start":"2014-08-26T14:00:00+09:00","end":"2014-09-08T00:00:00+09:00","item":5620000}`, ""), ""},
+		{"gaps allowed", scheduleBody(periodA+`,{"start":"2014-08-26T14:00:00+09:00","end":"2014-09-08T00:00:00+09:00","items":[{"item":5620000}]}`, ""), ""},
 		{"adjacent windows", scheduleBody(periodA+","+periodB, ""), ""},
-		{"zulu offsets", scheduleBody(`{"start":"2014-06-05T05:00:00Z","end":"2014-06-11T05:00:00Z","item":60511000}`, ""), ""},
+		{"zulu offsets", scheduleBody(`{"start":"2014-06-05T05:00:00Z","end":"2014-06-11T05:00:00Z","items":[{"item":60511000}]}`, ""), ""},
+		{"multi-item period",
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000,"quantity":3},{"item":61000000}]}`, ""),
+			""},
 		{"underscore keys at every level",
 			`{"_comment":"top","_provenance":"x","chest":{"_comment":"chest","periods":[` +
-				`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"_note":"n"}` +
+				`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000}],"_note":"n"}` +
 				`]},"obelisk":{"_note":"obs","states":[` +
 				`{"start":"2014-07-22T00:00:00+09:00","end":"2014-08-26T00:00:00+09:00","text":"hi","_note":"n"}` +
 				`]}}`, ""},
@@ -143,39 +146,54 @@ func TestParseScheduleTable(t *testing.T) {
 
 		{"unsorted periods", scheduleBody(periodB+","+periodA, ""), "not sorted"},
 		{"overlapping periods",
-			scheduleBody(periodA+`,{"start":"2014-06-10T00:00:00+09:00","end":"2014-06-12T00:00:00+09:00","item":61000000}`, ""),
+			scheduleBody(periodA+`,{"start":"2014-06-10T00:00:00+09:00","end":"2014-06-12T00:00:00+09:00","items":[{"item":61000000}]}`, ""),
 			"overlap"},
 		{"period end equals start",
-			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-05T14:00:00+09:00","item":60511000}`, ""),
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-05T14:00:00+09:00","items":[{"item":60511000}]}`, ""),
 			"end must be after start"},
 		{"period end before start",
-			scheduleBody(`{"start":"2014-06-11T14:00:00+09:00","end":"2014-06-05T14:00:00+09:00","item":60511000}`, ""),
+			scheduleBody(`{"start":"2014-06-11T14:00:00+09:00","end":"2014-06-05T14:00:00+09:00","items":[{"item":60511000}]}`, ""),
 			"end must be after start"},
 		{"period item zero",
-			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":0}`, ""),
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":0}]}`, ""),
 			"item must not be 0"},
-		{"period item missing",
+		{"period item over u32",
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":4294967296}]}`, ""),
+			"does not fit a u32"},
+		{"period items missing",
 			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00"}`, ""),
-			"item must not be 0"},
+			"must carry 1..10 items"},
+		{"period items empty",
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[]}`, ""),
+			"must carry 1..10 items"},
+		{"period items over slot count",
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[`+
+				`{"item":60511000},{"item":60511001},{"item":60511002},{"item":60511003},{"item":60511004},`+
+				`{"item":60511005},{"item":60511006},{"item":60511007},{"item":60511008},{"item":60511009},`+
+				`{"item":60511010}]}`, ""),
+			"must carry 1..10 items"},
 		{"period quantity zero",
-			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"quantity":0}`, ""),
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000,"quantity":0}]}`, ""),
 			"quantity must not be 0"},
 		{"period quantity 255",
-			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"quantity":255}`, ""),
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000,"quantity":255}]}`, ""),
 			""},
 		{"period quantity 256",
-			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"quantity":256}`, ""),
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000,"quantity":256}]}`, ""),
 			"uint8"},
 		{"period start missing",
-			scheduleBody(`{"end":"2014-06-11T14:00:00+09:00","item":60511000}`, ""),
+			scheduleBody(`{"end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000}]}`, ""),
 			"chest period start"},
 		{"period bad date",
-			scheduleBody(`{"start":"2014-06-32T25:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000}`, ""),
+			scheduleBody(`{"start":"2014-06-32T25:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000}]}`, ""),
 			"chest period start"},
 		{"unknown top-level key",
 			`{"chest":{"periods":[]},"obelisk":{"states":[]},"threshold_base":1000}`, "unknown field"},
 		{"unknown key in period",
-			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"language":"en"}`, ""),
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000}],"language":"en"}`, ""),
+			"unknown field"},
+		{"unknown key in item",
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000,"language":"en"}]}`, ""),
 			"unknown field"},
 		{"unknown key in state",
 			scheduleBody("", `{"start":"2014-07-22T00:00:00+09:00","end":"2014-08-26T00:00:00+09:00","text":"hi","language":"en"}`),
@@ -230,8 +248,8 @@ func TestParseScheduleTimes(t *testing.T) {
 	if want := time.Date(2014, 6, 11, 14, 0, 0, 0, jst); !p.End.Equal(want) {
 		t.Errorf("period end = %v, want %v", p.End, want)
 	}
-	if p.Item != 60511000 {
-		t.Errorf("period item = %d, want 60511000", p.Item)
+	if len(p.Items) != 1 || p.Items[0].Item != 60511000 {
+		t.Errorf("period items = %+v, want one item 60511000", p.Items)
 	}
 	st := s.Obelisk.States[0]
 	if want := time.Date(2014, 7, 22, 0, 0, 0, 0, jst); !st.Start.Equal(want) {
@@ -242,25 +260,36 @@ func TestParseScheduleTimes(t *testing.T) {
 	}
 }
 
-// TestChestPeriodQuantity pins the quantity field: absent means the shipped
-// event-lot quantity (1), an explicit value decodes, and the lot row's byte
-// cannot hold 0 (Validate rejects it; 256 cannot decode into a uint8).
+// TestChestPeriodQuantity pins the per-item quantity field: absent means the
+// shipped event-lot quantity (1), an explicit value decodes, and the lot row's
+// byte cannot hold 0 (Validate rejects it; 256 cannot decode into a uint8).
 func TestChestPeriodQuantity(t *testing.T) {
 	s, err := ParseSchedule([]byte(scheduleBody(periodA, "")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Chest.Periods[0].Quantity; got != 1 {
+	if got := s.Chest.Periods[0].Items[0].Quantity; got != 1 {
 		t.Errorf("absent quantity = %d, want default 1", got)
 	}
 
 	s, err = ParseSchedule([]byte(scheduleBody(
-		`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"quantity":3}`, "")))
+		`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000,"quantity":3}]}`, "")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Chest.Periods[0].Quantity; got != 3 {
+	if got := s.Chest.Periods[0].Items[0].Quantity; got != 3 {
 		t.Errorf("explicit quantity = %d, want 3", got)
+	}
+
+	// Per-item quantities are independent: the first keeps its explicit value,
+	// the second falls back to the default.
+	s, err = ParseSchedule([]byte(scheduleBody(
+		`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","items":[{"item":60511000,"quantity":3},{"item":61000000}]}`, "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Chest.Periods[0].Items; len(got) != 2 || got[0].Quantity != 3 || got[1].Quantity != 1 {
+		t.Errorf("items = %+v, want quantities 3 and 1", got)
 	}
 }
 
@@ -610,8 +639,9 @@ func TestShippedMajulaEventsSchedule(t *testing.T) {
 	}
 
 	// Validate is the shared rule set (end > start, sorted, non-overlap,
-	// item != 0, quantity != 0, text 1..489 UTF-16 units); LoadSchedule already
-	// ran it, and the explicit calls below keep the pin independent of that wiring.
+	// 1..10 items per period, item != 0, quantity != 0, text 1..489 UTF-16
+	// units); LoadSchedule already ran it, and the explicit calls below keep
+	// the pin independent of that wiring.
 	if err := s.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -619,11 +649,16 @@ func TestShippedMajulaEventsSchedule(t *testing.T) {
 		if !p.End.After(p.Start) {
 			t.Errorf("period %d: end %s not after start %s", i, p.End.Format(time.RFC3339), p.Start.Format(time.RFC3339))
 		}
-		if p.Item == 0 {
-			t.Errorf("period %d: item is 0", i)
+		if len(p.Items) == 0 || len(p.Items) > maxChestSlots {
+			t.Errorf("period %d: carries %d items, want 1..%d", i, len(p.Items), maxChestSlots)
 		}
-		if p.Quantity == 0 {
-			t.Errorf("period %d: quantity is 0", i)
+		for j, it := range p.Items {
+			if it.Item == 0 {
+				t.Errorf("period %d item %d: item is 0", i, j)
+			}
+			if it.Quantity == 0 {
+				t.Errorf("period %d item %d: quantity is 0", i, j)
+			}
 		}
 		if i > 0 {
 			prev := s.Chest.Periods[i-1]
@@ -636,17 +671,44 @@ func TestShippedMajulaEventsSchedule(t *testing.T) {
 		}
 	}
 
-	// The five official quantity weeks pin their prize counts (listed in
-	// docs/features.md section 17 and tasks/majula-event-chest.md); every other
-	// period rests at the default 1.
-	wantQty := map[int]uint8{1: 3, 2: 2, 3: 5, 4: 4, 7: 5}
-	for i, p := range s.Chest.Periods {
-		want := uint8(1)
-		if w, ok := wantQty[i]; ok {
-			want = w
+	// The fixture's full content, pinned: item ids name-match
+	// docs/item-ids-0114.md, quantities come from docs/features.md section 17
+	// and tasks/majula-event-chest.md (the official weeks; every other item
+	// rests at the default 1). The multi-item periods - the two July weeks
+	// (wikidot table) and the four-reskin finale (video-proven simultaneous) -
+	// pin every slot, so a dropped reskin or stripped July pair fails here.
+	wantChest := map[int][]ChestItem{
+		0:  {{Item: 60105000, Quantity: 1}},                                      // Divine Blessing
+		1:  {{Item: 60511000, Quantity: 3}},                                      // Petrified Something
+		2:  {{Item: 61000000, Quantity: 2}},                                      // Twinkling Titanite
+		3:  {{Item: 62060000, Quantity: 5}},                                      // Cracked Red Eye Orb
+		4:  {{Item: 60527000, Quantity: 4}},                                      // Bonfire Ascetic
+		5:  {{Item: 61100000}, {Item: 61110000}},                                 // Poison Stone, Bleed Stone
+		6:  {{Item: 60035000, Quantity: 3}, {Item: 60060000, Quantity: 3}},       // Elizabeth, Wilted Dusk Herb
+		7:  {{Item: 50880000, Quantity: 5}},                                      // Smooth & Silky Stone
+		8:  {{Item: 5610000}},                                                    // Murakumo reskin
+		9:  {{Item: 5620000}},                                                    // Blacksteel Katana reskin
+		10: {{Item: 5600000}},                                                    // Longsword reskin
+		11: {{Item: 5650000}, {Item: 5610000}, {Item: 5620000}, {Item: 5600000}}, // finale reskins
+	}
+	for i, want := range wantChest {
+		p := s.Chest.Periods[i]
+		if len(p.Items) != len(want) {
+			t.Errorf("period %d: carries %d items, want %d", i, len(p.Items), len(want))
+			continue
 		}
-		if p.Quantity != want {
-			t.Errorf("period %d: quantity = %d, want %d", i, p.Quantity, want)
+		for j, w := range want {
+			got := p.Items[j]
+			if got.Item != w.Item {
+				t.Errorf("period %d item %d: item = %d, want %d", i, j, got.Item, w.Item)
+			}
+			wantQty := w.Quantity
+			if wantQty == 0 {
+				wantQty = 1
+			}
+			if got.Quantity != wantQty {
+				t.Errorf("period %d item %d: quantity = %d, want %d", i, j, got.Quantity, wantQty)
+			}
 		}
 	}
 

@@ -146,8 +146,8 @@ func TestScheduleKeyChangesOnBoundary(t *testing.T) {
 		MajulaEventLockoutCounter: 1000,
 		Schedule: &config.Schedule{
 			Chest: config.ChestSection{Periods: []config.ChestPeriod{
-				{Start: base, End: base.Add(24 * hour), Item: 1},
-				{Start: base.Add(24 * hour), End: base.Add(48 * hour), Item: 2},
+				{Start: base, End: base.Add(24 * hour), Items: []config.ChestItem{{Item: 1}}},
+				{Start: base.Add(24 * hour), End: base.Add(48 * hour), Items: []config.ChestItem{{Item: 2}}},
 			}},
 			Obelisk: config.ObeliskSection{States: []config.ObeliskState{
 				{Start: base, End: base.Add(24 * hour), Text: "one"},
@@ -196,8 +196,8 @@ func TestScheduleKeyRotationRollover(t *testing.T) {
 		MajulaEventLockoutCounter: 1000,
 		Schedule: &config.Schedule{
 			Chest: config.ChestSection{Periods: []config.ChestPeriod{
-				{Start: base, End: base.Add(6 * time.Hour), Item: 1},
-				{Start: base.Add(18 * time.Hour), End: base.Add(24 * time.Hour), Item: 2},
+				{Start: base, End: base.Add(6 * time.Hour), Items: []config.ChestItem{{Item: 1}}},
+				{Start: base.Add(18 * time.Hour), End: base.Add(24 * time.Hour), Items: []config.ChestItem{{Item: 2}}},
 			}},
 		},
 	}
@@ -265,7 +265,7 @@ func TestScheduleKeyEmptyStates(t *testing.T) {
 		ScheduleReplayStart: "not-a-time",
 		Schedule: &config.Schedule{
 			Chest: config.ChestSection{Periods: []config.ChestPeriod{
-				{Start: base, End: base.Add(time.Hour), Item: 1},
+				{Start: base, End: base.Add(time.Hour), Items: []config.ChestItem{{Item: 1}}},
 			}},
 		},
 	}
