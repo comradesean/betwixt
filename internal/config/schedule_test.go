@@ -16,6 +16,8 @@ const (
 	scheduleModeKey = "DSO_EVENT_SCHEDULE_MODE"
 	replayStartKey  = "DSO_EVENT_SCHEDULE_REPLAY_START"
 	counterKey      = "DSO_MAJULA_EVENT_LOCKOUT_COUNTER"
+	lotParamKey     = "DSO_EVENT_CHEST_LOT_PARAM_FILE"
+	onlineEventKey  = "DSO_EVENT_CHEST_ONLINE_EVENT_FILE"
 )
 
 // Schedule fixtures: the official-history shape, half-open [start, end)
@@ -50,13 +52,30 @@ func isolateEnv(t *testing.T, key string) {
 	})
 }
 
-// isolateScheduleEnv isolates every schedule-related key.
+// isolateScheduleEnv isolates every schedule-related key, including the chest
+// param-file knobs TestExampleFileParses leaves in the process environment.
 func isolateScheduleEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
 		envFileKey, scheduleFileKey, scheduleModeKey, replayStartKey, counterKey,
+		lotParamKey, onlineEventKey,
 	} {
 		isolateEnv(t, key)
+	}
+}
+
+// setChestParamFiles points the two chest param-file knobs at existing empty
+// files under dir. Validate requires them to exist whenever the schedule
+// names chest periods; the check is existence-only, so the contents are
+// irrelevant here.
+func setChestParamFiles(t *testing.T, dir string) {
+	t.Helper()
+	for _, key := range []string{lotParamKey, onlineEventKey} {
+		p := filepath.Join(dir, key)
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(key, p)
 	}
 }
 
@@ -311,6 +330,7 @@ func TestDatesModeHeadroom(t *testing.T) {
 	}
 	isolateScheduleEnv(t)
 	t.Setenv(scheduleFileKey, sched)
+	setChestParamFiles(t, dir)
 
 	t.Run("counter plus periods over u16 refused", func(t *testing.T) {
 		t.Setenv(counterKey, "65535") // 65535 + 2 > 65535
@@ -356,11 +376,13 @@ func TestScheduleFileLoading(t *testing.T) {
 	})
 	t.Run("valid file loaded", func(t *testing.T) {
 		isolateScheduleEnv(t)
-		p := filepath.Join(t.TempDir(), "good.json")
+		dir := t.TempDir()
+		p := filepath.Join(dir, "good.json")
 		if err := os.WriteFile(p, []byte(scheduleBody(periodA+","+periodB, stateA)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		t.Setenv(scheduleFileKey, p)
+		setChestParamFiles(t, dir)
 		c, err := Load()
 		if err != nil {
 			t.Fatal(err)
@@ -501,6 +523,7 @@ func TestBootstrapWithScheduleFile(t *testing.T) {
 	t.Setenv(envFileKey, envFile)
 	t.Setenv(scheduleFileKey, sched)
 	t.Setenv(scheduleModeKey, "rotation")
+	setChestParamFiles(t, dir)
 
 	c, err := Load()
 	if err != nil {

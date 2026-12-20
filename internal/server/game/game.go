@@ -296,6 +296,7 @@ func New(cfg config.Config, log *slog.Logger, tokens TokenRegistry, st Persisted
 	} else {
 		s.scheduleKey = key
 	}
+	s.logEventScheduleStatus()
 	// Method values bind s; handlers run only after New returns, by which
 	// point every field above is set.
 	s.routes = newRoutes(s)
@@ -556,6 +557,163 @@ func (s *Service) pumpOnce() {
 // service clock. See scheduleKeyFor in schedule.go.
 func (s *Service) currentScheduleKey() (string, error) {
 	return scheduleKeyFor(s.cfg, s.now())
+}
+
+// logEventScheduleStatus reports what the event schedule intends at service
+// start: what was loaded, which entries are active right now (or the gap that
+// means the stock world), the next boundary, and — in rotation mode — the
+// anchor and each section's cycle. It is the schedule-level counterpart of
+// the per-push line sendResourcePushes logs and of the boundary-crossing line
+// maybeRepushOnScheduleChange logs: the operator can read what the server
+// intended without watching a single login. Field vocabulary matches
+// scheduleKeyFor's ("on<ordinal>" per active section, "gap" when configured
+// but nothing is active). The no-schedule case is normal — the feature is off
+// by default — so it gets one short line, not a wall of fields.
+func (s *Service) logEventScheduleStatus() {
+	sc := s.cfg.Schedule
+	if sc == nil {
+		s.log.Info("event schedule: not configured; chest and obelisk at stock")
+		return
+	}
+	now := s.now()
+	mode, replay := s.cfg.ScheduleMode, s.cfg.ScheduleReplayStart
+	args := []any{
+		"file", s.cfg.ScheduleFile,
+		"mode", mode,
+		"chest_periods", len(sc.Chest.Periods),
+		"obelisk_states", len(sc.Obelisk.States),
+	}
+	if mode == config.ScheduleModeRotation {
+		args = append(args, "anchor", replay)
+	}
+	chestOrdinal, chestCycle, chestOK, err := activeScheduleIndex(chestWindows(sc), mode, replay, now)
+	if err != nil {
+		// Config.Validate rules an unparseable anchor or unknown mode out at
+		// load, so this can only mean a hand-assembled Config; say so rather
+		// than report a world the server cannot actually resolve.
+		s.log.Warn("event schedule: cannot resolve active entries", "err", err)
+		return
+	}
+	// The obelisk lookup differs only in its windows — same mode, same anchor
+	// — so it cannot fail once the chest lookup above succeeded.
+	obsOrdinal, obsCycle, obsOK, _ := activeScheduleIndex(obeliskWindows(sc), mode, replay, now)
+
+	if chestOK {
+		args = append(args,
+			"chest", fmt.Sprintf("on%d", chestOrdinal),
+			"chest_item", sc.Chest.Periods[chestOrdinal].Item,
+			"chest_threshold", chestThreshold(s.cfg.MajulaEventLockoutCounter,
+				chestOrdinal, chestCycle, len(sc.Chest.Periods)))
+		if mode == config.ScheduleModeRotation {
+			args = append(args, "chest_cycle", chestCycle)
+		}
+	} else {
+		args = append(args, "chest", "gap")
+	}
+	if obsOK {
+		args = append(args, "obelisk", fmt.Sprintf("on%d", obsOrdinal))
+		if mode == config.ScheduleModeRotation {
+			args = append(args, "obelisk_cycle", obsCycle)
+		}
+	} else {
+		args = append(args, "obelisk", "gap")
+	}
+
+	next, hasNext, err := nextScheduleBoundary(sc, mode, replay, now)
+	if err != nil {
+		s.log.Warn("event schedule: cannot compute the next boundary", "err", err)
+	} else if hasNext {
+		args = append(args, "next_boundary", next.Format(time.RFC3339))
+	} else {
+		args = append(args, "next_boundary", "none")
+	}
+	s.log.Info("event schedule loaded", args...)
+}
+
+// nextScheduleBoundary returns the earliest window edge — a period's or
+// state's start or end — strictly after now, across both sections: the next
+// moment the event world's push state can change. In rotation mode the edges
+// are mapped onto the wall clock through the replay (anchor + whole cycles +
+// the edge's offset from the timeline's start); in dates mode they are the
+// literal windows.
+//
+// ok is false when no edge lies after now: in dates mode that means the
+// schedule has run out and the world stays stock until the file changes;
+// rotation always finds one per non-empty section (a cycle's own end always
+// lies ahead of the position inside it), so it is false only when both
+// sections are empty. An unparseable anchor or unknown mode is an error,
+// matching activeScheduleIndex: Config.Validate rules those out at load, so
+// they can only mean a hand-assembled Config, and callers must log it, not
+// paper over it.
+func nextScheduleBoundary(sc *config.Schedule, mode config.ScheduleMode, replayStart string, now time.Time) (time.Time, bool, error) {
+	var best time.Time
+	found := false
+	take := func(t time.Time) {
+		if !found || t.Before(best) {
+			best, found = t, true
+		}
+	}
+	sections := [][]scheduleWindow{chestWindows(sc), obeliskWindows(sc)}
+
+	switch mode {
+	case config.ScheduleModeDates:
+		for _, ws := range sections {
+			for _, w := range ws {
+				if w.start.After(now) {
+					take(w.start)
+				}
+				if w.end.After(now) {
+					take(w.end)
+				}
+			}
+		}
+
+	case config.ScheduleModeRotation:
+		anchor, err := time.Parse(time.RFC3339, replayStart)
+		if err != nil {
+			return time.Time{}, false, fmt.Errorf("rotation anchor %q: %w", replayStart, err)
+		}
+		for _, ws := range sections {
+			if len(ws) == 0 {
+				continue
+			}
+			first := ws[0].start
+			cycleLength := ws[len(ws)-1].end.Sub(first)
+			if cycleLength <= 0 {
+				// Validation (end > start, sorted, non-overlapping) rules this
+				// out; never divide by it anyway.
+				continue
+			}
+			elapsed := now.Sub(anchor)
+			if elapsed < 0 {
+				// The anchor is validated to be at or before now at load; a now
+				// before it means the clock moved backwards and the replay has
+				// not begun. Its first edge — the timeline's start — is the
+				// anchor itself.
+				take(anchor)
+				continue
+			}
+			cycle := int64(elapsed / cycleLength)
+			pos := elapsed - time.Duration(cycle)*cycleLength
+			base := anchor.Add(time.Duration(cycle) * cycleLength)
+			// Windows are sorted and non-overlapping, so edge offsets from the
+			// timeline's start ascend; the first offset past the position
+			// inside the cycle is this section's next edge.
+			for _, w := range ws {
+				if off := w.start.Sub(first); off > pos {
+					take(base.Add(off))
+					continue
+				}
+				if off := w.end.Sub(first); off > pos {
+					take(base.Add(off))
+				}
+			}
+		}
+
+	default:
+		return time.Time{}, false, fmt.Errorf("unknown schedule mode %q", mode)
+	}
+	return best, found, nil
 }
 
 // maybeRepushOnScheduleChange is the boundary re-push: called from pumpLoop

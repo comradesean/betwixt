@@ -468,6 +468,26 @@ func (c Config) Validate() error {
 				"exceeds the u16 threshold headroom (%d)", c.MajulaEventLockoutCounter, n, 0xFFFF)
 		}
 	}
+	// A schedule naming chest periods needs the two stock param files the
+	// chest payloads are built from: without them the feature is silently dead
+	// at every login (eventchest.go warns per login and pushes nothing), which
+	// is operator intent broken, not a soft condition. The check is
+	// existence-only -- parsing the contents stays a per-login warn, where a
+	// bad row is recoverable context. With no schedule (the default) it is
+	// skipped entirely: the stock world must still boot.
+	if c.Schedule != nil && len(c.Schedule.Chest.Periods) > 0 {
+		for _, pf := range []struct{ key, path string }{
+			{"DSO_EVENT_CHEST_LOT_PARAM_FILE", c.EventChestLotParamFile},
+			{"DSO_EVENT_CHEST_ONLINE_EVENT_FILE", c.EventChestOnlineEventFile},
+		} {
+			if pf.path == "" {
+				return fmt.Errorf("config: %s must be set when the schedule names chest periods", pf.key)
+			}
+			if _, err := os.Stat(pf.path); err != nil {
+				return fmt.Errorf("config: %s file %q: %w", pf.key, pf.path, err)
+			}
+		}
+	}
 	return nil
 }
 
