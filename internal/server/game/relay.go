@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -42,7 +43,7 @@ const maxRelayRecipients = 6
 //
 // The body is forwarded verbatim. The server does not parse or validate it, which
 // is exactly why the recipient cap above exists.
-func (s *Service) handleSendMessageToPlayers(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleSendMessageToPlayers(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestSendMessageToPlayers
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestSendMessageToPlayers: %w", err)
@@ -51,7 +52,7 @@ func (s *Service) handleSendMessageToPlayers(log logger, cs *clientSession, payl
 	ids := req.GetPlayerIds()
 	if len(ids) > maxRelayRecipients {
 		log.Warn("relay recipient list truncated",
-			"player_id", cs.playerID, "requested", len(ids), "cap", maxRelayRecipients)
+			"requested", len(ids), "cap", maxRelayRecipients)
 		ids = ids[:maxRelayRecipients]
 	}
 

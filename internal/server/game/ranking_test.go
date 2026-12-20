@@ -1,6 +1,7 @@
 package game
 
 import (
+	"log/slog"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -8,7 +9,7 @@ import (
 	"github.com/sstreight/dso/internal/proto/ds2pb"
 )
 
-func submitScore(t *testing.T, svc *Service, log logger, cs *clientSession, characterID uint32, inc uint32) {
+func submitScore(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession, characterID uint32, inc uint32) {
 	t.Helper()
 	raw, err := proto.Marshal(&ds2pb.RequestRegisterPowerStoneData{
 		CharacterId: proto.Uint32(characterID),
@@ -23,7 +24,7 @@ func submitScore(t *testing.T, svc *Service, log logger, cs *clientSession, char
 	}
 }
 
-func rankingPage(t *testing.T, svc *Service, log logger, cs *clientSession, offset, count uint32) []*ds2pb.PowerStoneRankingData {
+func rankingPage(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession, offset, count uint32) []*ds2pb.PowerStoneRankingData {
 	t.Helper()
 	raw, err := proto.Marshal(&ds2pb.RequestGetPowerStoneRanking{
 		Offset: proto.Uint32(offset),

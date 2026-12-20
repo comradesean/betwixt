@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -62,7 +63,7 @@ func managementTextTimestamp() *ds2datapb.DateTime {
 // All five fields are genuinely required: IsInitialized at 0x162A6F8 masks the
 // has-bits with 0x1F and demands all five, and recursively validates the
 // timestamp. An omitted field means the client drops the push in silence.
-func (s *Service) sendManagementText(log logger, cs *clientSession) {
+func (s *Service) sendManagementText(log *slog.Logger, cs *clientSession) {
 	text := s.cfg.ManagementText
 	if text == "" {
 		return
@@ -76,7 +77,6 @@ func (s *Service) sendManagementText(log logger, cs *clientSession) {
 		Unknown_4: proto.Uint32(uint32(s.cfg.ManagementTextLanguage)),
 		Unknown_5: proto.Uint32(0),
 	}, "management text pushed",
-		"player_id", cs.playerID,
 		"push_id", fmt.Sprintf("%#04x", opPushManagementText),
 		"language", s.cfg.ManagementTextLanguage)
 }

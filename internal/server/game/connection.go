@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -31,12 +32,12 @@ const (
 // Despite the name this is client->server: the client pings us. Leaving it
 // unanswered is a candidate cause of the unexplained periodic disconnects, since
 // a client that believes the server is gone has no reason to keep the session.
-func (s *Service) handleServerPing(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleServerPing(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.ServerPing
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse ServerPing: %w", err)
 	}
-	log.Debug("server ping", "player_id", cs.playerID)
+	log.Debug("server ping")
 	// ServerPing is its own response type: the client sends the same empty
 	// message back and forth.
 	return proto.Marshal(&ds2pb.ServerPing{})
@@ -48,35 +49,35 @@ func (s *Service) handleServerPing(log logger, cs *clientSession, payload []byte
 // rather than measuring throughput of a body. If a future capture shows it
 // expecting bulk data, that will appear as a repeated request rather than as an
 // error.
-func (s *Service) handleMeasureUploadBandwidth(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleMeasureUploadBandwidth(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestMeasureUploadBandwidth
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestMeasureUploadBandwidth: %w", err)
 	}
 	log.Info("upload bandwidth measurement requested",
-		"player_id", cs.playerID, "request_bytes", len(payload))
+		"request_bytes", len(payload))
 	return proto.Marshal(&ds2pb.RequestMeasureUploadBandwidthResponse{})
 }
 
 // handleMeasureDownloadBandwidth answers the client's download measurement. See
 // handleMeasureUploadBandwidth for the empty-body caveat.
-func (s *Service) handleMeasureDownloadBandwidth(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleMeasureDownloadBandwidth(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestMeasureDownloadBandwidth
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestMeasureDownloadBandwidth: %w", err)
 	}
 	log.Info("download bandwidth measurement requested",
-		"player_id", cs.playerID, "request_bytes", len(payload))
+		"request_bytes", len(payload))
 	return proto.Marshal(&ds2pb.RequestMeasureDownloadBandwidthResponse{})
 }
 
 // handleBenchmarkThroughput answers the client's throughput benchmark.
-func (s *Service) handleBenchmarkThroughput(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleBenchmarkThroughput(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestBenchmarkThroughput
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestBenchmarkThroughput: %w", err)
 	}
 	log.Info("throughput benchmark requested",
-		"player_id", cs.playerID, "request_bytes", len(payload))
+		"request_bytes", len(payload))
 	return proto.Marshal(&ds2pb.RequestBenchmarkThroughputResponse{})
 }

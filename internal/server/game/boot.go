@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -39,7 +40,7 @@ const (
 // dispatch middleman over the registry, which forced a second s.routes read here
 // just to consult silent and made the unregistered branch depend on the zero
 // value of a missed map read. One lookup, no zero-value reasoning.
-func (s *Service) handleMessage(log logger, cs *clientSession, msgType Opcode, payload []byte) ([]byte, bool, error) {
+func (s *Service) handleMessage(log *slog.Logger, cs *clientSession, msgType Opcode, payload []byte) ([]byte, bool, error) {
 	r, ok := s.routes[msgType]
 	if !ok {
 		return nil, false, nil
@@ -65,7 +66,7 @@ func (s *Service) handleMessage(log logger, cs *clientSession, msgType Opcode, p
 type route struct {
 	// handle answers the opcode: payload in, reply-or-error out, the same
 	// shape every dispatch case had.
-	handle func(log logger, cs *clientSession, payload []byte) ([]byte, error)
+	handle func(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error)
 
 	// silent marks opcodes we deliberately answer with no reply, so they are
 	// not mistaken for unimplemented ones. (Formerly the handledOpcodes map.)
@@ -178,13 +179,13 @@ func newRoutes(s *Service) map[Opcode]route {
 //
 // This is also the channel the reference uses to deliver bans and warnings, by
 // returning an announcement and then disconnecting. Nothing needs that yet.
-func (s *Service) handleGetAnnounceMessageList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetAnnounceMessageList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetAnnounceMessageList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetAnnounceMessageList: %w", err)
 	}
 	log.Info("announce message list requested",
-		"player_id", cs.playerID, "max_entries", req.GetMaxEntries())
+		"max_entries", req.GetMaxEntries())
 
 	resp := &ds2pb.RequestGetAnnounceMessageListResponse{
 		Changes: &ds2pb.AnnounceMessageDataList{},
@@ -195,7 +196,7 @@ func (s *Service) handleGetAnnounceMessageList(log logger, cs *clientSession, pa
 
 // handleWaitForUserLogin answers the first message of the game session and
 // assigns the player id everything downstream is keyed by.
-func (s *Service) handleWaitForUserLogin(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleWaitForUserLogin(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestWaitForUserLogin
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestWaitForUserLogin: %w", err)
@@ -217,8 +218,11 @@ func (s *Service) handleWaitForUserLogin(log logger, cs *clientSession, payload 
 	}
 	cs.setIdentity(accountID, playerID)
 
+	// The session has an identity now: bind it so the login line below and the
+	// pushes it triggers carry player_id and account_id from the logger.
+	log = cs.boundLog()
+
 	log.Info("player logged in to game service",
-		"account_id", accountID, "player_id", cs.playerID,
 		"unknown_1", req.GetUnknown_1(), "unknown_2", req.GetUnknown_2(),
 		"unknown_3", req.GetUnknown_3(), "unknown_4", req.GetUnknown_4())
 

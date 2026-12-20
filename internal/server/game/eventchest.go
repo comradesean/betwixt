@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/binary"
 	"fmt"
+	"log/slog"
 	"os"
 	"time"
 )
@@ -57,7 +58,7 @@ const (
 //
 // The lot goes first so that if only one lands, the chest stays shut rather than
 // opening on the wrong prize.
-func (s *Service) eventChestPushes(log logger) []resourcePush {
+func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 	cfg := s.cfg
 	if len(cfg.EventChestRotation) == 0 {
 		return nil

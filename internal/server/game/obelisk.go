@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/binary"
 	"fmt"
+	"log/slog"
 	"strings"
 	"unicode/utf16"
 )
@@ -112,7 +113,7 @@ func buildObeliskFMG(text string) ([]byte, error) {
 
 // obeliskPush returns the push replacing the obelisk text, or nothing if no text
 // is configured.
-func (s *Service) obeliskPush(log logger) []resourcePush {
+func (s *Service) obeliskPush(log *slog.Logger) []resourcePush {
 	text := s.cfg.ObeliskText
 	if text == "" {
 		return nil

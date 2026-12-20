@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
@@ -28,7 +29,7 @@ const (
 // Consulting the store matters: the client only volunteers the slots it knows
 // about, so allocating from that alone would hand out an id already recorded for
 // this player on another console and silently merge two characters.
-func (s *Service) handleUpdateLoginPlayerCharacter(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleUpdateLoginPlayerCharacter(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestUpdateLoginPlayerCharacter
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestUpdateLoginPlayerCharacter: %w", err)
@@ -41,14 +42,16 @@ func (s *Service) handleUpdateLoginPlayerCharacter(log logger, cs *clientSession
 			return nil, err
 		}
 		characterID = lowestFreeCharacterID(append(known, req.GetLocalCharacterIds()...))
-		log.Info("allocated character id",
-			"player_id", cs.playerID, "character_id", characterID,
+		// The dispatch logger was bound before this handler could assign the
+		// slot, so it cannot carry character_id; record the slot first and log
+		// through the session logger, which then binds it exactly once.
+		cs.setCharacterID(characterID)
+		cs.boundLog().Info("allocated character id",
 			"local_character_ids", req.GetLocalCharacterIds())
 	} else {
-		log.Info("client asserted character id",
-			"player_id", cs.playerID, "character_id", characterID)
+		cs.setCharacterID(characterID)
+		cs.boundLog().Info("client asserted character id")
 	}
-	cs.setCharacterID(characterID)
 
 	resp := &ds2pb.RequestUpdateLoginPlayerCharacterResponse{
 		CharacterId: proto.Uint32(characterID),
@@ -81,7 +84,7 @@ func lowestFreeCharacterID(taken []uint32) uint32 {
 // callback (docs/protocol-map-ps3.md), and a live client reached in-game with it
 // unanswered — so the client genuinely does not wait on one. The PC reference
 // sends an empty response, which is one of the places it differs from PS3.
-func (s *Service) handleUpdatePlayerStatus(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleUpdatePlayerStatus(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestUpdatePlayerStatus
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestUpdatePlayerStatus: %w", err)
@@ -111,7 +114,7 @@ func (s *Service) handleUpdatePlayerStatus(log logger, cs *clientSession, payloa
 	// in the log too.
 	if changed := changedFields(prevFields, cs.profile.statusFields); len(changed) > 0 {
 		log.Info("status fields changed",
-			"player_id", cs.playerID, "changed", strings.Join(changed, " "))
+			"changed", strings.Join(changed, " "))
 	}
 
 	// Log every activity-area change, not just pool changes. Walking into a zone
@@ -124,7 +127,7 @@ func (s *Service) handleUpdatePlayerStatus(log logger, cs *clientSession, payloa
 	// and is expected to arrive this way.
 	if area := cs.profile.onlineActivityArea; area != prevArea {
 		log.Info("activity area changed",
-			"player_id", cs.playerID, "from", prevArea, "to", area,
+			"from", prevArea, "to", area,
 			"known_rat_cell", ratCells[area],
 			"known_bell_keeper_cell", isBellKeeperCell(area),
 			"covenant", cs.profile.effectiveCovenant())
@@ -132,7 +135,7 @@ func (s *Service) handleUpdatePlayerStatus(log logger, cs *clientSession, payloa
 
 	if pool := visitorPoolFor(cs.profile); pool != prevPool {
 		log.Info("visitor pool changed",
-			"player_id", cs.playerID, "from", prevPool, "to", pool,
+			"from", prevPool, "to", pool,
 			// effectiveCovenant, not the field: covenant is a *uint32 so that
 			// "no covenant" can be told from "not told yet", and logging the
 			// field itself prints a pointer address.
@@ -150,7 +153,6 @@ func (s *Service) handleUpdatePlayerStatus(log logger, cs *clientSession, payloa
 		}
 	}
 	log.Debug("player status updated",
-		"player_id", cs.playerID, "character_id", cs.characterID,
 		"status_bytes", len(cs.status), "parsed", cs.profile.received)
 	return nil, nil
 }
@@ -159,7 +161,7 @@ func (s *Service) handleUpdatePlayerStatus(log logger, cs *clientSession, payloa
 //
 // Stored verbatim and never interpreted, as the reference does. Returns no reply
 // for the same reason as handleUpdatePlayerStatus.
-func (s *Service) handleUpdatePlayerCharacter(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleUpdatePlayerCharacter(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestUpdatePlayerCharacter
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestUpdatePlayerCharacter: %w", err)
@@ -169,7 +171,6 @@ func (s *Service) handleUpdatePlayerCharacter(log logger, cs *clientSession, pay
 		return nil, err
 	}
 	log.Debug("player character updated",
-		"player_id", cs.playerID, "character_id", req.GetCharacterId(),
 		"data_bytes", len(req.GetCharacterData()))
 	return nil, nil
 }
@@ -178,7 +179,7 @@ func (s *Service) handleUpdatePlayerCharacter(log logger, cs *clientSession, pay
 const opRequestGetLoginPlayerCharacter Opcode = 0x03B3
 
 // handleGetLoginPlayerCharacter returns a player's current character blob.
-func (s *Service) handleGetLoginPlayerCharacter(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetLoginPlayerCharacter(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetLoginPlayerCharacter
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetLoginPlayerCharacter: %w", err)
@@ -196,8 +197,8 @@ func (s *Service) handleGetLoginPlayerCharacter(log logger, cs *clientSession, p
 	}
 
 	log.Debug("login player character requested",
-		"player_id", cs.playerID, "for_player_id", targetID,
-		"character_id", characterID, "data_bytes", len(data))
+		"for_player_id", targetID,
+		"data_bytes", len(data))
 	return proto.Marshal(&ds2pb.RequestGetLoginPlayerCharacterResponse{
 		PlayerId:      proto.Int64(req.GetPlayerId()),
 		CharacterId:   proto.Uint32(characterID),
@@ -217,7 +218,7 @@ const (
 // still gets a complete reply with an empty blob rather than silence — an
 // unanswered request/response stalls whatever UI is waiting on it, and the client
 // will not open other online UI while one is outstanding.
-func (s *Service) handleGetPlayerCharacter(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetPlayerCharacter(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetPlayerCharacter
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetPlayerCharacter: %w", err)
@@ -278,13 +279,13 @@ func (s *Service) handleGetPlayerCharacter(log logger, cs *clientSession, payloa
 // even misspelled `charatcer_id` in the schema — but with nothing to return, none
 // of that changes what we send. Logged in full so a capture can settle what the
 // client actually means by it.
-func (s *Service) handleGetPlayerCharacterList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetPlayerCharacterList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetPlayerCharacterList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetPlayerCharacterList: %w", err)
 	}
 	log.Info("player character list requested",
 		"by_player_id", cs.playerID, "for_player_id", req.GetPlayerId(),
-		"character_id", req.GetCharatcerId(), "data_bytes", len(req.GetCharacterData()))
+		"data_bytes", len(req.GetCharacterData()))
 	return proto.Marshal(&ds2pb.RequestGetPlayerCharacterListResponse{})
 }

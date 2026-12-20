@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -143,20 +144,20 @@ import (
 // uint32, bytes) are of unknown meaning, so that test starts as a guess.
 //
 // This opcode remains definitively NOT the event-chest trigger.
-func (s *Service) handleNotifyRingBell(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyRingBell(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyRingBell
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		// Not fatal. This is a notify with no reply, and the raw bytes below are
 		// worth more than the session is worth dropping over.
 		log.Warn("BELL RUNG but did not parse",
-			"player_id", cs.playerID, "payload_hex", fmt.Sprintf("%x", payload))
+			"payload_hex", fmt.Sprintf("%x", payload))
 		return nil, nil
 	}
 
 	// Raw hex stays: only one frame has ever been seen, so a second that differs
 	// is the most interesting thing that could happen here.
 	log.Info("BELL RUNG",
-		"player_id", cs.playerID, "map_id", req.GetField_1(),
+		"map_id", req.GetField_1(),
 		"blob_bytes", len(req.GetField_2()),
 		"payload_hex", fmt.Sprintf("%x", payload))
 
@@ -359,7 +360,7 @@ func bellRegionFor(ringMap uint32) []uint32 {
 // gets excluded here. The invader who actually rang it hears the toll like
 // anyone else standing in the area. Their own client already played the bell
 // locally, and a relay would give them a second one.
-func (s *Service) broadcastBellToll(log logger, from *clientSession, mapID uint32) {
+func (s *Service) broadcastBellToll(log *slog.Logger, from *clientSession, mapID uint32) {
 	if !bellBroadcastEnabled() {
 		return
 	}
@@ -478,7 +479,7 @@ func (s *Service) broadcastBellToll(log logger, from *clientSession, mapID uint3
 //
 // Off unless explicitly set. Sends to every player, since there is no reporting host to
 // exclude.
-func (s *Service) maybeSendTestBellToll(log logger) {
+func (s *Service) maybeSendTestBellToll(log *slog.Logger) {
 	every := testBellInterval()
 	if every <= 0 || !bellBroadcastEnabled() {
 		return

@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"sort"
 
 	"google.golang.org/protobuf/proto"
@@ -45,7 +46,7 @@ const matchingAreaReportLimit = 3
 //
 // The requester's own area is included: they are a real player in it, and the
 // hint is about where the population is, not about where to go next.
-func (s *Service) handleGetRightMatchingArea(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetRightMatchingArea(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetRightMatchingArea
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetRightMatchingArea: %w", err)
@@ -99,7 +100,7 @@ func (s *Service) handleGetRightMatchingArea(log logger, cs *clientSession, payl
 	}
 
 	log.Info("matching area populations requested",
-		"player_id", cs.playerID, "areas_reported", len(areas),
+		"areas_reported", len(areas),
 		"calibration", req.GetMatchingParameter().GetCalibrationVersion(),
 		"soul_level", req.GetMatchingParameter().GetSoulLevel())
 

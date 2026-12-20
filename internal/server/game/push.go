@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -46,7 +47,7 @@ import (
 // marshal.
 //
 // Does not take s.mu; callers' locking rules are unchanged.
-func (s *Service) sendPush(log logger, target *clientSession, m proto.Message, what string, args ...any) {
+func (s *Service) sendPush(log *slog.Logger, target *clientSession, m proto.Message, what string, args ...any) {
 	body, err := proto.Marshal(m)
 	if err != nil {
 		log.Warn("push marshal failed",
@@ -73,7 +74,7 @@ func (s *Service) sendPush(log logger, target *clientSession, m proto.Message, w
 // Does not take s.mu; callers' locking rules are unchanged — it calls
 // sessionForPlayerLocked, which requires the lock the callers of the removal
 // pushes already hold.
-func (s *Service) broadcastPush(log logger, body []byte, ownerID uint32, awareOf map[uint32]bool, what string, args ...any) {
+func (s *Service) broadcastPush(log *slog.Logger, body []byte, ownerID uint32, awareOf map[uint32]bool, what string, args ...any) {
 	sent := 0
 	for playerID := range awareOf {
 		if playerID == ownerID {

@@ -122,7 +122,7 @@ func (s *Service) handle(ctx context.Context, conn net.Conn) {
 // logStageFailure reports a handshake stage that did not complete. An ordinary
 // disconnect is routine and stays at Debug; anything else is a genuine failure
 // and is logged at Warn so it is visible without turning on debug logging.
-func logStageFailure(log logger, msg string, err error) {
+func logStageFailure(log *slog.Logger, msg string, err error) {
 	if neterr.IsBenignDisconnect(err) {
 		log.Debug(msg, "err", err)
 		return
@@ -143,7 +143,7 @@ func (s *Service) recv(conn net.Conn, stream *message.Stream, want message.Type)
 	return msg, nil
 }
 
-func (s *Service) doHandshake(conn net.Conn, stream *message.Stream, log logger) error {
+func (s *Service) doHandshake(conn net.Conn, stream *message.Stream, log *slog.Logger) error {
 	msg, err := s.recv(conn, stream, message.RequestHandshake)
 	if err != nil {
 		return err
@@ -176,7 +176,7 @@ func (s *Service) doHandshake(conn net.Conn, stream *message.Stream, log logger)
 	return nil
 }
 
-func (s *Service) doServiceStatus(conn net.Conn, stream *message.Stream, log logger) (string, error) {
+func (s *Service) doServiceStatus(conn net.Conn, stream *message.Stream, log *slog.Logger) (string, error) {
 	msg, err := s.recv(conn, stream, message.GetServiceStatus)
 	if err != nil {
 		return "", err
@@ -212,7 +212,7 @@ func (s *Service) doServiceStatus(conn net.Conn, stream *message.Stream, log log
 	return req.GetPsnId(), nil
 }
 
-func (s *Service) doKeyMaterial(conn net.Conn, stream *message.Stream, log logger) ([]byte, error) {
+func (s *Service) doKeyMaterial(conn net.Conn, stream *message.Stream, log *slog.Logger) ([]byte, error) {
 	msg, err := s.recv(conn, stream, message.KeyMaterial)
 	if err != nil {
 		return nil, err
@@ -232,7 +232,7 @@ func (s *Service) doKeyMaterial(conn net.Conn, stream *message.Stream, log logge
 	return gameKey, nil
 }
 
-func (s *Service) doPSNTicket(ctx context.Context, conn net.Conn, stream *message.Stream, log logger, psnID string, gameKey []byte) error {
+func (s *Service) doPSNTicket(ctx context.Context, conn net.Conn, stream *message.Stream, log *slog.Logger, psnID string, gameKey []byte) error {
 	msg, err := s.recv(conn, stream, message.PSNTicket)
 	if err != nil {
 		return err
@@ -292,13 +292,6 @@ type TokenRegistrar interface {
 }
 
 var _ TokenRegistrar = (*authtoken.Registry)(nil)
-
-// logger is the subset of slog.Logger used here.
-type logger interface {
-	Info(msg string, args ...any)
-	Warn(msg string, args ...any)
-	Debug(msg string, args ...any)
-}
 
 func peerAddr(conn net.Conn) (netip.Addr, bool) {
 	tcp, ok := conn.RemoteAddr().(*net.TCPAddr)

@@ -19,7 +19,7 @@ import (
 // somewhere to go. Signs are memory-only and the store goes unused, but New
 // requires a non-nil PersistedState, so an in-memory store rides along — and
 // building through New is what gives the service its opcode registry.
-func signTestService(t *testing.T) (*Service, logger, *clientSession, *clientSession) {
+func signTestService(t *testing.T) (*Service, *slog.Logger, *clientSession, *clientSession) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	st, err := store.Open(context.Background(), ":memory:")
@@ -42,6 +42,7 @@ func signTestService(t *testing.T) (*Service, logger, *clientSession, *clientSes
 func newTestSession(accountID string, playerID uint32) *clientSession {
 	sess := rudp.NewServerSession(func(_ []byte, _ bool) error { return nil })
 	return &clientSession{
+		log:       slog.New(slog.DiscardHandler),
 		accountID: accountID,
 		playerID:  playerID,
 		sess:      sess,
@@ -69,7 +70,7 @@ func testMatchingParameter() *ds2pb.MatchingParameter {
 	}
 }
 
-func createSign(t *testing.T, svc *Service, log logger, cs *clientSession, area, cell uint32) uint32 {
+func createSign(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession, area, cell uint32) uint32 {
 	t.Helper()
 	raw, err := proto.Marshal(&ds2pb.RequestCreateSign{
 		OnlineAreaId:      proto.Uint32(area),
@@ -92,7 +93,7 @@ func createSign(t *testing.T, svc *Service, log logger, cs *clientSession, area,
 	return resp.GetSignId()
 }
 
-func listSigns(t *testing.T, svc *Service, log logger, cs *clientSession, area, cell uint32, known []uint32) *ds2pb.RequestGetSignListResponse {
+func listSigns(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession, area, cell uint32, known []uint32) *ds2pb.RequestGetSignListResponse {
 	t.Helper()
 	cellInfo := &ds2pb.SignCellInfo{CellId: proto.Uint32(cell)}
 	for _, id := range known {

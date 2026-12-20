@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -94,7 +95,7 @@ func visitorModeInRange(mode ds2pb.VisitorType) bool {
 // it), but with a populated world and soul-memory filtering it would have
 // returned DIFFERENT candidates each poll, so the loop would never be visible.
 // Two players plus no filter is the pathological case.
-func (s *Service) handleGetVisitorList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetVisitorList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetVisitorList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetVisitorList: %w", err)
@@ -141,7 +142,7 @@ func (s *Service) handleGetVisitorList(log logger, cs *clientSession, payload []
 	if filtering && req.GetType() == ds2pb.VisitorType_VisitorType_BellKeepers &&
 		!isBellKeeperCell(cs.profile.onlineActivityArea) {
 		log.Warn("bell keeper request from an unmapped cell — add it to bellKeeperCells",
-			"player_id", cs.playerID, "activity_area", cs.profile.onlineActivityArea,
+			"activity_area", cs.profile.onlineActivityArea,
 			"cell_id", req.GetCellId())
 	}
 
@@ -177,7 +178,7 @@ func (s *Service) handleGetVisitorList(log logger, cs *clientSession, payload []
 	// reasons attached. "Returned 0 and skipped 1 for pool" is the difference
 	// between a working filter and a broken area constant.
 	log.Info("visitor target list",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cell_id", req.GetCellId(), "type", req.GetType(),
 		"max", req.GetMaxTargets(), "returned", len(targets),
 		"filtering", filtering, "host_soul_memory", hostSM,
@@ -205,7 +206,7 @@ func (s *Service) handleGetVisitorList(log logger, cs *clientSession, payload []
 // It holds for Bell Keepers too, where the covenant member is the one summoned
 // away: the trespasser is the requester and the bell keeper is fetched to them.
 // So "visit" is always "bring this player to me", never "send me to them".
-func (s *Service) handleVisit(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleVisit(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestVisit
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestVisit: %w", err)
@@ -215,7 +216,7 @@ func (s *Service) handleVisit(log logger, cs *clientSession, payload []byte) ([]
 	if !visitorModeInRange(req.GetType()) {
 		log.Warn("visit with a covenant outside the push-alias block; "+
 			"falling back to mode 0 — capture this",
-			"player_id", cs.playerID, "type", req.GetType())
+			"type", req.GetType())
 	}
 
 	guest, live := s.sessionForPlayerLocked(guestID)
@@ -267,7 +268,7 @@ func (s *Service) handleVisit(log logger, cs *clientSession, payload []byte) ([]
 //
 // So a reject is normal traffic, not an error, and must stay cheap: the client
 // will re-ask every ~20.5s for as long as the crest is equipped.
-func (s *Service) handleRejectVisit(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRejectVisit(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRejectVisit
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRejectVisit: %w", err)
@@ -285,7 +286,7 @@ func (s *Service) handleRejectVisit(log logger, cs *clientSession, payload []byt
 
 // pushVisitRejected tells the HOST that the guest they asked for is not coming.
 // It is what renders the client's "summoning failed" text. Caller holds s.mu.
-func (s *Service) pushVisitRejected(log logger, host *clientSession, guestID uint32, vType ds2pb.VisitorType) {
+func (s *Service) pushVisitRejected(log *slog.Logger, host *clientSession, guestID uint32, vType ds2pb.VisitorType) {
 	s.sendPush(log, host, &ds2pb.PushRequestRejectVisit{
 		PushMessageId: ds2pb.PushMessageId(visitorPushIDFor(vType, visitorRoleReject)).Enum(),
 		PlayerId:      proto.Int64(int64(guestID)),

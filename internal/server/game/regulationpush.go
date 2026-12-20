@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -91,7 +92,7 @@ var (
 // loaded into, so anything that already copied a string out of it keeps showing
 // the old text. A visible-text probe can therefore read "no change" on complete
 // success, which is how the obelisk misled us. The version counter cannot.
-func (s *Service) regulationFilePushes(log logger) []resourcePush {
+func (s *Service) regulationFilePushes(log *slog.Logger) []resourcePush {
 	cfg := s.cfg
 	if cfg.RegulationPushFile == "" {
 		return nil
@@ -166,7 +167,7 @@ type resourcePush struct {
 // up, still correctly spaced. Adding a feature is one line here.
 type resourcePushSource struct {
 	name string
-	fn   func(logger) []resourcePush
+	fn   func(*slog.Logger) []resourcePush
 }
 
 func (s *Service) resourcePushSources() []resourcePushSource {
@@ -194,7 +195,7 @@ func (s *Service) resourcePushSources() []resourcePushSource {
 // Runs in its own goroutine so login is not held up. Ordering is preserved,
 // which matters for the chest: its lot param goes first so that if the run is
 // cut short the chest stays shut rather than opening on the wrong prize.
-func (s *Service) sendResourcePushes(log logger, cs *clientSession, pushes []resourcePush) {
+func (s *Service) sendResourcePushes(log *slog.Logger, cs *clientSession, pushes []resourcePush) {
 	if len(pushes) == 0 {
 		return
 	}
@@ -238,7 +239,7 @@ func (s *Service) sendResourcePushes(log logger, cs *clientSession, pushes []res
 }
 
 // pushResource sends one resource file to one client.
-func (s *Service) pushResource(log logger, cs *clientSession, path string, data []byte) {
+func (s *Service) pushResource(log *slog.Logger, cs *clientSession, path string, data []byte) {
 	entries := s.regulationPushEntries(log, path, data)
 	if len(entries) == 0 {
 		return
@@ -251,7 +252,6 @@ func (s *Service) pushResource(log logger, cs *clientSession, path string, data 
 		PushMessageId: ds2pb.PushMessageId(opPushRegulationFileUpdate).Enum(),
 		UpdateMsg:     &ds2pb.RegulationFileUpdateMessage{DiffDataList: entries},
 	}, "regulation push sent",
-		"player_id", cs.playerID,
 		"push_id", fmt.Sprintf("%#04x", opPushRegulationFileUpdate),
 		"path", path,
 		"entries", len(entries),
@@ -274,7 +274,7 @@ func (s *Service) pushResource(log logger, cs *clientSession, path string, data 
 // single stored value. So sweeping costs one login instead of forty, and where
 // the payload is an FMG each entry can carry its own text naming the candidate
 // it was built for — which makes the game itself report the answer.
-func (s *Service) regulationPushEntries(log logger, path string, data []byte) []*ds2pb.RegulationFileDiffData {
+func (s *Service) regulationPushEntries(log *slog.Logger, path string, data []byte) []*ds2pb.RegulationFileDiffData {
 	cfg := s.cfg
 
 	candidates := parseVersionSweep(cfg.RegulationPushVersionSweep)
@@ -412,13 +412,13 @@ func labelFMG(data []byte, label string) ([]byte, bool) {
 // not known to re-run on its own — it may only fire when the object is
 // registered at map load, so pushing while the player already stands in Majula
 // risks changing data nothing re-reads.
-func (s *Service) sendLoginResourcePushes(log logger, cs *clientSession) {
+func (s *Service) sendLoginResourcePushes(log *slog.Logger, cs *clientSession) {
 	s.sendResourcePushes(log, cs, s.loginResourcePushes(log))
 }
 
 // loginResourcePushes asks every source what it wants sent. Split out from the
 // sending so the derived schedule can be asserted on without a live client.
-func (s *Service) loginResourcePushes(log logger) []resourcePush {
+func (s *Service) loginResourcePushes(log *slog.Logger) []resourcePush {
 	var pushes []resourcePush
 	for _, src := range s.resourcePushSources() {
 		for _, p := range src.fn(log) {

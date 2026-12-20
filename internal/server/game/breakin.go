@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -57,7 +58,7 @@ const minSinForBlueOrb = 10
 // The orb's other restriction — that only Blue Sentinels may use it — is NOT
 // enforced. Nothing has been seen violating it, and covenant membership is the
 // invader's own client's business.
-func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetBreakInTargetList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetBreakInTargetList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetBreakInTargetList: %w", err)
@@ -164,12 +165,12 @@ func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payl
 			PlayerId: proto.Uint32(debugPhantomTargetID),
 			PsnId:    proto.String("dso-reject-test"),
 		})
-		log.Debug("injected a synthetic break-in target so the client will "+
-			"send RequestBreakInTarget", "player_id", cs.playerID)
+		log.Debug("injected a synthetic break-in target so the client will " +
+			"send RequestBreakInTarget")
 	}
 
 	log.Info("break-in target list",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cell_id", req.GetCellId(), "type", req.GetType(),
 		"max", req.GetMaxTargets(), "returned", len(targets),
 		"filtering", filtering, "invader_soul_memory", invaderSM,
@@ -190,7 +191,7 @@ func (s *Service) handleGetBreakInTargetList(log logger, cs *clientSession, payl
 
 // handleBreakInTarget is an invader picking a host. The server notifies the host
 // and steps out; the two clients negotiate the session themselves.
-func (s *Service) handleBreakInTarget(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleBreakInTarget(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestBreakInTarget
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestBreakInTarget: %w", err)
@@ -262,7 +263,7 @@ func (s *Service) handleBreakInTarget(log logger, cs *clientSession, payload []b
 }
 
 // handleRejectBreakInTarget is a host declining an invasion, relayed back.
-func (s *Service) handleRejectBreakInTarget(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRejectBreakInTarget(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRejectBreakInTarget
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRejectBreakInTarget: %w", err)
@@ -321,7 +322,7 @@ func (s *Service) rejectPushID(mode ds2pb.BreakInType) int32 {
 }
 
 // pushBreakInRejected tells an invader their attempt failed. Caller holds s.mu.
-func (s *Service) pushBreakInRejected(log logger, invader *clientSession, hostID uint32) {
+func (s *Service) pushBreakInRejected(log *slog.Logger, invader *clientSession, hostID uint32) {
 	pushID := s.rejectPushID(invader.breakInType)
 	s.sendPush(log, invader, &ds2pb.PushRequestRejectBreakInTarget{
 		PushMessageId: ds2pb.PushMessageId(pushID).Enum(),

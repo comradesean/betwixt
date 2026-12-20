@@ -263,6 +263,7 @@ func walkDispatch(t *testing.T, op Opcode) dispatchOutcome {
 		return nil
 	})
 	cs := &clientSession{
+		log:  log,
 		done: make(chan struct{}),
 		sess: sess,
 		conn: rudp.NewMessageConn(sess),

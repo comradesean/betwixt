@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"google.golang.org/protobuf/proto"
@@ -232,7 +233,7 @@ func (m *quickMatch) toProto() *ds2pb.QuickMatchData {
 	}
 }
 
-func (s *Service) handleRegisterQuickMatch(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRegisterQuickMatch(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRegisterQuickMatch
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRegisterQuickMatch: %w", err)
@@ -248,7 +249,7 @@ func (s *Service) handleRegisterQuickMatch(log logger, cs *clientSession, payloa
 	})
 
 	log.Info("quick match registered",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cell_id", req.GetCellId(), "mode", req.GetMode())
 
 	if s.cfg.QuickMatchAutoPair {
@@ -266,7 +267,7 @@ func (s *Service) handleRegisterQuickMatch(log logger, cs *clientSession, payloa
 // natural flow where a searcher joins an advertiser.
 //
 // Caller holds s.mu.
-func (s *Service) autoPair(log logger, joiner *clientSession, areaID, cellID int64, mode ds2pb.QuickMatchGameMode) {
+func (s *Service) autoPair(log *slog.Logger, joiner *clientSession, areaID, cellID int64, mode ds2pb.QuickMatchGameMode) {
 	waiting := s.quickMatch.search(areaID, cellID, mode, joiner.playerID, 1)
 	if len(waiting) == 0 {
 		return
@@ -288,14 +289,14 @@ func (s *Service) autoPair(log logger, joiner *clientSession, areaID, cellID int
 		"mode", mode, "push_id", fmt.Sprintf("%#04x", quickMatchPushIDFor(mode, quickMatchRoleJoin)))
 }
 
-func (s *Service) handleUnregisterQuickMatch(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleUnregisterQuickMatch(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestUnregisterQuickMatch
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestUnregisterQuickMatch: %w", err)
 	}
 	if m, ok := s.quickMatch.remove(cs.playerID); ok {
 		log.Info("quick match unregistered",
-			"player_id", cs.playerID, "mode", req.GetMode())
+			"mode", req.GetMode())
 		s.pushQuickMatchRemoved(log, m)
 	}
 	return proto.Marshal(&ds2pb.RequestUnregisterQuickMatchResponse{})
@@ -304,13 +305,13 @@ func (s *Service) handleUnregisterQuickMatch(log logger, cs *clientSession, payl
 // handleUpdateQuickMatch is the registration keepalive. Registrations live until
 // withdrawn or the player disconnects, so nothing needs refreshing — but the
 // opcode is request/response and must still be answered.
-func (s *Service) handleUpdateQuickMatch(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleUpdateQuickMatch(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestUpdateQuickMatch
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestUpdateQuickMatch: %w", err)
 	}
 	log.Debug("quick match keepalive",
-		"player_id", cs.playerID, "mode", req.GetMode())
+		"mode", req.GetMode())
 	return proto.Marshal(&ds2pb.RequestUpdateQuickMatchResponse{})
 }
 
@@ -320,7 +321,7 @@ func (s *Service) handleUpdateQuickMatch(log logger, cs *clientSession, payload 
 // the sign and invasion listings this one is genuinely selective without needing
 // the status blob. Soul-level and covenant filtering from MatchingParameter is
 // still not applied; that is the same matchmaking gap as everywhere else.
-func (s *Service) handleSearchQuickMatch(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleSearchQuickMatch(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestSearchQuickMatch
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestSearchQuickMatch: %w", err)
@@ -363,7 +364,7 @@ func (s *Service) handleSearchQuickMatch(log logger, cs *clientSession, payload 
 		}
 	}
 	log.Info("quick match search",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cell_id", req.GetCellId(), "mode", req.GetMode(),
 		"returned", len(matches), "cross_map", crossMap)
 
@@ -371,7 +372,7 @@ func (s *Service) handleSearchQuickMatch(log logger, cs *clientSession, payload 
 }
 
 // handleJoinQuickMatch tells a host that someone wants into their match.
-func (s *Service) handleJoinQuickMatch(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleJoinQuickMatch(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestJoinQuickMatch
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestJoinQuickMatch: %w", err)
@@ -410,7 +411,7 @@ func (s *Service) handleJoinQuickMatch(log logger, cs *clientSession, payload []
 }
 
 // handleRejectQuickMatch relays a host's refusal back to the joiner.
-func (s *Service) handleRejectQuickMatch(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRejectQuickMatch(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRejectQuickMatch
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRejectQuickMatch: %w", err)
@@ -427,7 +428,7 @@ func (s *Service) handleRejectQuickMatch(log logger, cs *clientSession, payload 
 }
 
 // pushQuickMatchRejected tells a joiner their attempt failed. Caller holds s.mu.
-func (s *Service) pushQuickMatchRejected(log logger, joiner *clientSession, hostID uint32, areaID, cellID int64, mode ds2pb.QuickMatchGameMode) {
+func (s *Service) pushQuickMatchRejected(log *slog.Logger, joiner *clientSession, hostID uint32, areaID, cellID int64, mode ds2pb.QuickMatchGameMode) {
 	s.sendPush(log, joiner, &ds2pb.PushRequestRejectQuickMatch{
 		PushMessageId: ds2pb.PushMessageId(quickMatchPushIDFor(mode, quickMatchRoleReject)).Enum(),
 		PlayerId:      proto.Int64(int64(hostID)),
@@ -442,7 +443,7 @@ func (s *Service) pushQuickMatchRejected(log logger, joiner *clientSession, host
 
 // pushQuickMatchRemoved tells everyone who saw a registration that it is gone.
 // Caller holds s.mu.
-func (s *Service) pushQuickMatchRemoved(log logger, m *quickMatch) {
+func (s *Service) pushQuickMatchRemoved(log *slog.Logger, m *quickMatch) {
 	body, err := proto.Marshal(&ds2pb.PushRequestRemoveQuickMatch{
 		PushMessageId: ds2pb.PushMessageId(quickMatchPushIDFor(m.mode, quickMatchRoleRemove)).Enum(),
 		PlayerId:      proto.Int64(int64(m.playerID)),
@@ -455,17 +456,16 @@ func (s *Service) pushQuickMatchRemoved(log logger, m *quickMatch) {
 		log.Warn("failed to build PushRequestRemoveQuickMatch", "err", err)
 		return
 	}
-	s.broadcastPush(log, body, m.playerID, m.awareOf, "pushed quick match removal",
-		"player_id", m.playerID)
+	s.broadcastPush(log, body, m.playerID, m.awareOf, "pushed quick match removal")
 }
 
 // dropQuickMatchForPlayer withdraws a departing player's registration.
 //
 // Without this the arena keeps advertising someone who has gone, and joining them
 // fails in a way that looks like a server fault. Caller holds s.mu.
-func (s *Service) dropQuickMatchForPlayer(log logger, playerID uint32) {
+func (s *Service) dropQuickMatchForPlayer(log *slog.Logger, playerID uint32) {
 	if m, ok := s.quickMatch.remove(playerID); ok {
-		log.Info("removing quick match for departed player", "player_id", playerID)
+		log.Info("removing quick match for departed player")
 		s.pushQuickMatchRemoved(log, m)
 	}
 }

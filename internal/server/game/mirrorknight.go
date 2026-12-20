@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -56,7 +57,7 @@ func (sg *sign) toMirrorKnightProto() *ds2pb.SignData {
 	}
 }
 
-func (s *Service) handleCreateMirrorKnightSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleCreateMirrorKnightSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestCreateMirrorKnightSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestCreateMirrorKnightSign: %w", err)
@@ -74,7 +75,7 @@ func (s *Service) handleCreateMirrorKnightSign(log logger, cs *clientSession, pa
 	id := s.mirrorKnight.add(sg)
 
 	log.Info("mirror knight sign created",
-		"player_id", cs.playerID, "sign_id", id, "data_bytes", len(sg.player))
+		"sign_id", id, "data_bytes", len(sg.player))
 
 	return proto.Marshal(&ds2pb.RequestCreateMirrorKnightSignResponse{
 		SignId: proto.Int64(int64(id)),
@@ -83,23 +84,23 @@ func (s *Service) handleCreateMirrorKnightSign(log logger, cs *clientSession, pa
 
 // handleUpdateMirrorKnightSign is the host's keepalive, ignored like the ordinary
 // sign one — signs live until removed or the host disconnects.
-func (s *Service) handleUpdateMirrorKnightSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleUpdateMirrorKnightSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestUpdateMirrorKnightSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestUpdateMirrorKnightSign: %w", err)
 	}
 	log.Debug("mirror knight sign keepalive",
-		"player_id", cs.playerID, "sign_id", req.GetSignId())
+		"sign_id", req.GetSignId())
 	return proto.Marshal(&ds2pb.RequestUpdateMirrorKnightSignResponse{})
 }
 
-func (s *Service) handleRemoveMirrorKnightSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRemoveMirrorKnightSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRemoveMirrorKnightSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRemoveMirrorKnightSign: %w", err)
 	}
 	if sg, ok := s.mirrorKnight.remove(uint32(req.GetSignId())); ok {
-		log.Info("mirror knight sign removed", "player_id", cs.playerID, "sign_id", sg.id)
+		log.Info("mirror knight sign removed", "sign_id", sg.id)
 		s.pushMirrorKnightSignRemoved(log, sg)
 	}
 	return proto.Marshal(&ds2pb.RequestRemoveMirrorKnightSignResponse{})
@@ -109,7 +110,7 @@ func (s *Service) handleRemoveMirrorKnightSign(log logger, cs *clientSession, pa
 //
 // Unlike RequestGetSignListResponse there is no SignInfo field to return signs the
 // client already holds, so every match is sent in full each time.
-func (s *Service) handleGetMirrorKnightSignList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetMirrorKnightSignList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetMirrorKnightSignList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetMirrorKnightSignList: %w", err)
@@ -124,7 +125,7 @@ func (s *Service) handleGetMirrorKnightSignList(log logger, cs *clientSession, p
 	}
 
 	log.Info("mirror knight sign list",
-		"player_id", cs.playerID, "max_signs", req.GetMaxSigns(), "returned", len(datas))
+		"max_signs", req.GetMaxSigns(), "returned", len(datas))
 
 	return proto.Marshal(&ds2pb.RequestGetMirrorKnightSignListResponse{SignData: datas})
 }
@@ -132,7 +133,7 @@ func (s *Service) handleGetMirrorKnightSignList(log logger, cs *clientSession, p
 // handleSummonMirrorKnightSign is a summoner claiming an arena sign. As with
 // ordinary signs the server only brokers: it tells the host, and the two clients
 // establish the peer-to-peer session themselves.
-func (s *Service) handleSummonMirrorKnightSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleSummonMirrorKnightSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestSummonMirrorKnightSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestSummonMirrorKnightSign: %w", err)
@@ -142,13 +143,13 @@ func (s *Service) handleSummonMirrorKnightSign(log logger, cs *clientSession, pa
 	sg, claimed := s.mirrorKnight.claim(signID, cs.playerID)
 	if sg == nil {
 		log.Info("mirror knight summon rejected: sign no longer exists",
-			"player_id", cs.playerID, "sign_id", signID)
+			"sign_id", signID)
 		s.pushMirrorKnightReject(log, cs, 0, signID, ds2pb.SummonErrorId_SummonErrorId_SignHasDisappeared)
 		return proto.Marshal(&ds2pb.RequestSummonMirrorKnightSignResponse{})
 	}
 	if !claimed {
 		log.Info("mirror knight summon rejected: sign already claimed",
-			"player_id", cs.playerID, "sign_id", signID, "claimed_by", sg.summonedBy)
+			"sign_id", signID, "claimed_by", sg.summonedBy)
 		s.pushMirrorKnightReject(log, cs, sg.ownerID, signID, ds2pb.SummonErrorId_SummonErrorId_SignAlreadyUsed)
 		return proto.Marshal(&ds2pb.RequestSummonMirrorKnightSignResponse{})
 	}
@@ -157,7 +158,7 @@ func (s *Service) handleSummonMirrorKnightSign(log logger, cs *clientSession, pa
 	if !live {
 		s.mirrorKnight.release(signID)
 		log.Info("mirror knight summon rejected: host is offline",
-			"player_id", cs.playerID, "sign_id", signID, "host_player_id", sg.ownerID)
+			"sign_id", signID, "host_player_id", sg.ownerID)
 		s.pushMirrorKnightReject(log, cs, sg.ownerID, signID, ds2pb.SummonErrorId_SummonErrorId_SignHasDisappeared)
 		return proto.Marshal(&ds2pb.RequestSummonMirrorKnightSignResponse{})
 	}
@@ -182,7 +183,7 @@ func (s *Service) handleSummonMirrorKnightSign(log logger, cs *clientSession, pa
 }
 
 // handleRejectMirrorKnightSign is the host declining, relayed to the summoner.
-func (s *Service) handleRejectMirrorKnightSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRejectMirrorKnightSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRejectMirrorKnightSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRejectMirrorKnightSign: %w", err)
@@ -191,6 +192,7 @@ func (s *Service) handleRejectMirrorKnightSign(log logger, cs *clientSession, pa
 
 	sg, ok := s.mirrorKnight.get(signID)
 	if !ok {
+		log.Debug("host rejected mirror knight summon: sign no longer exists", "sign_id", signID)
 		return proto.Marshal(&ds2pb.RequestRejectMirrorKnightSignResponse{})
 	}
 	summoner := sg.summonedBy
@@ -210,18 +212,18 @@ func (s *Service) handleRejectMirrorKnightSign(log logger, cs *clientSession, pa
 
 // handleNotifyMirrorKnight records the client reporting Mirror Knight activity.
 // Fire-and-forget: no reply, and nothing consumes it yet.
-func (s *Service) handleNotifyMirrorKnight(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyMirrorKnight(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyMirrorKnight
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyMirrorKnight: %w", err)
 	}
 	log.Info("mirror knight notification",
-		"player_id", cs.playerID, "field_1", req.GetField_1())
+		"field_1", req.GetField_1())
 	return nil, nil
 }
 
 // pushMirrorKnightReject tells a summoner their attempt failed. Caller holds s.mu.
-func (s *Service) pushMirrorKnightReject(log logger, target *clientSession, ownerID, signID uint32, reason ds2pb.SummonErrorId) {
+func (s *Service) pushMirrorKnightReject(log *slog.Logger, target *clientSession, ownerID, signID uint32, reason ds2pb.SummonErrorId) {
 	s.sendPush(log, target, &ds2pb.PushRequestRejectMirrorKnightSign{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestRejectMirrorKnightSign.Enum(),
 		SignInfo: &ds2pb.SignInfo{
@@ -236,7 +238,7 @@ func (s *Service) pushMirrorKnightReject(log logger, target *clientSession, owne
 
 // pushMirrorKnightSignRemoved tells everyone who had seen a sign that it is gone.
 // Caller holds s.mu.
-func (s *Service) pushMirrorKnightSignRemoved(log logger, sg *sign) {
+func (s *Service) pushMirrorKnightSignRemoved(log *slog.Logger, sg *sign) {
 	body, err := proto.Marshal(&ds2pb.PushRequestRemoveMirrorKnightSign{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestRemoveMirrorKnightSign.Enum(),
 		PlayerId:      proto.Int64(int64(sg.ownerID)),
@@ -254,10 +256,10 @@ func (s *Service) pushMirrorKnightSignRemoved(log logger, sg *sign) {
 // dropMirrorKnightSignsForPlayer removes a departing player's arena signs. Same
 // reasoning as dropSignsForPlayer: a lingering sign fails to summon in a way that
 // looks like a server bug rather than a host who logged off. Caller holds s.mu.
-func (s *Service) dropMirrorKnightSignsForPlayer(log logger, playerID uint32) {
+func (s *Service) dropMirrorKnightSignsForPlayer(log *slog.Logger, playerID uint32) {
 	for _, sg := range s.mirrorKnight.removeOwnedBy(playerID) {
 		log.Info("removing mirror knight sign for departed host",
-			"sign_id", sg.id, "player_id", playerID)
+			"sign_id", sg.id)
 		s.pushMirrorKnightSignRemoved(log, sg)
 	}
 }

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"log/slog"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -29,7 +30,7 @@ func notifyDeath(t *testing.T) []byte {
 }
 
 // totalDeaths runs the 0x03F0 handler and returns the count the client would see.
-func totalDeaths(t *testing.T, svc *Service, log logger, cs *clientSession) uint32 {
+func totalDeaths(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession) uint32 {
 	t.Helper()
 	raw, err := svc.handleGetTotalDeathCount(log, cs, nil)
 	if err != nil {

@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
 
 	"google.golang.org/protobuf/proto"
@@ -101,7 +102,7 @@ func clampScore(v int64) uint32 {
 // every player has a character 1 — so the caller's player id supplies the rest of
 // the key, which is what the reference does too. Keying on character_id alone
 // would merge every player's first character into one board entry.
-func (s *Service) handleRegisterPowerStoneData(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRegisterPowerStoneData(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRegisterPowerStoneData
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRegisterPowerStoneData: %w", err)
@@ -110,7 +111,7 @@ func (s *Service) handleRegisterPowerStoneData(log logger, cs *clientSession, pa
 	inc := int64(req.GetIncrement())
 	if inc < 0 || inc > maxScoreIncrement {
 		log.Warn("ignoring implausible power stone increment",
-			"player_id", cs.playerID, "character_id", req.GetCharacterId(), "increment", inc)
+			"increment", inc)
 		return proto.Marshal(&ds2pb.RequestRegisterPowerStoneDataResponse{})
 	}
 
@@ -121,7 +122,6 @@ func (s *Service) handleRegisterPowerStoneData(log logger, cs *clientSession, pa
 	}
 
 	log.Info("power stone score registered",
-		"player_id", cs.playerID, "character_id", req.GetCharacterId(),
 		"increment", inc, "total", total, "data_bytes", len(req.GetData()))
 
 	return proto.Marshal(&ds2pb.RequestRegisterPowerStoneDataResponse{})
@@ -130,7 +130,7 @@ func (s *Service) handleRegisterPowerStoneData(log logger, cs *clientSession, pa
 // handleGetPowerStoneRanking answers a page of the leaderboard.
 //
 // The offset is 1-based, matching the reference's handling of the same field.
-func (s *Service) handleGetPowerStoneRanking(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetPowerStoneRanking(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetPowerStoneRanking
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetPowerStoneRanking: %w", err)
@@ -152,7 +152,7 @@ func (s *Service) handleGetPowerStoneRanking(log logger, cs *clientSession, payl
 	}
 
 	log.Info("power stone ranking page",
-		"player_id", cs.playerID, "offset", req.GetOffset(),
+		"offset", req.GetOffset(),
 		"requested", req.GetCount(), "returned", len(datas))
 
 	return proto.Marshal(&ds2pb.RequestGetPowerStoneRankingResponse{Data: datas})
@@ -164,7 +164,7 @@ func (s *Service) handleGetPowerStoneRanking(log logger, cs *clientSession, payl
 // a fully-populated zero row rather than an omitted one — an unset required field
 // produces a message the client's proto2 parser rejects outright, which surfaces
 // as a hang rather than an empty board.
-func (s *Service) handleGetPowerStoneMyRanking(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetPowerStoneMyRanking(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetPowerStoneMyRanking
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetPowerStoneMyRanking: %w", err)
@@ -205,14 +205,13 @@ func (s *Service) handleGetPowerStoneMyRanking(log logger, cs *clientSession, pa
 	}
 
 	log.Info("power stone my ranking",
-		"player_id", cs.playerID, "character_id", req.GetCharacterId(),
 		"found", found, "rank", data.GetRank(), "score", data.GetScore())
 
 	return proto.Marshal(&ds2pb.RequestGetPowerStoneMyRankingResponse{Data: data})
 }
 
 // handleGetPowerStoneRankingRecordCount answers the board size, for paging.
-func (s *Service) handleGetPowerStoneRankingRecordCount(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetPowerStoneRankingRecordCount(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetPowerStoneRankingRecordCount
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetPowerStoneRankingRecordCount: %w", err)
@@ -222,7 +221,7 @@ func (s *Service) handleGetPowerStoneRankingRecordCount(log logger, cs *clientSe
 	if err != nil {
 		return nil, err
 	}
-	log.Info("power stone record count", "player_id", cs.playerID, "count", n)
+	log.Info("power stone record count", "count", n)
 
 	return proto.Marshal(&ds2pb.RequestGetPowerStoneRankingRecordCountResponse{
 		Count: proto.Uint32(n),

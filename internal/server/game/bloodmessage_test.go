@@ -15,7 +15,7 @@ import (
 	"github.com/sstreight/dso/internal/server/store"
 )
 
-func testService(t *testing.T) (*Service, logger, *clientSession) {
+func testService(t *testing.T) (*Service, *slog.Logger, *clientSession) {
 	t.Helper()
 	st, err := store.Open(context.Background(), ":memory:")
 	if err != nil {
@@ -32,7 +32,7 @@ func testService(t *testing.T) (*Service, logger, *clientSession) {
 	// below it would be testing a service that cannot route. The token
 	// registry is unused here but New requires one.
 	svc := New(config.Default(), log, authtoken.NewRegistry(), st)
-	cs := &clientSession{accountID: "comradesean", playerID: 1, characterID: 1}
+	cs := &clientSession{accountID: "comradesean", playerID: 1, characterID: 1, log: slog.New(slog.DiscardHandler)}
 	return svc, log, cs
 }
 

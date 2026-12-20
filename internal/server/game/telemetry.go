@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -41,24 +42,24 @@ const (
 )
 
 // handleNotifyJoinSession records a player joining a co-op or invasion session.
-func (s *Service) handleNotifyJoinSession(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyJoinSession(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyJoinSession
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyJoinSession: %w", err)
 	}
-	log.Info("session joined", "player_id", cs.playerID,
+	log.Info("session joined",
 		"peer_player_id", req.GetField_1(), "session_kind", req.GetField_2(),
 		"field_3", req.GetField_3(), "field_4", req.GetField_4())
 	return nil, nil
 }
 
 // handleNotifyLeaveSession records a player leaving a session.
-func (s *Service) handleNotifyLeaveSession(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyLeaveSession(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyLeaveSession
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyLeaveSession: %w", err)
 	}
-	log.Info("session left", "player_id", cs.playerID,
+	log.Info("session left",
 		"peer_player_id", req.GetField_1(), "session_kind", req.GetField_2(),
 		"field_3", req.GetField_3(), "field_4", req.GetField_4())
 	return nil, nil
@@ -99,7 +100,7 @@ func (s *Service) handleNotifyLeaveSession(log logger, cs *clientSession, payloa
 // RequestVisit and the log recorded host=rat, guest=victim.
 //
 // field_9 remains an opaque blob and is logged by length only.
-func (s *Service) handleNotifyJoinGuestPlayer(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyJoinGuestPlayer(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyJoinGuestPlayer
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyJoinGuestPlayer: %w", err)
@@ -111,7 +112,7 @@ func (s *Service) handleNotifyJoinGuestPlayer(log logger, cs *clientSession, pay
 }
 
 // handleNotifyLeaveGuestPlayer records a guest leaving the sender's world.
-func (s *Service) handleNotifyLeaveGuestPlayer(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyLeaveGuestPlayer(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyLeaveGuestPlayer
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyLeaveGuestPlayer: %w", err)
@@ -125,7 +126,7 @@ func (s *Service) handleNotifyLeaveGuestPlayer(log logger, cs *clientSession, pa
 //
 // The message is a repeated group of (enemy_id, count) pairs, so one message can
 // carry many kills — the client batches them rather than sending one per death.
-func (s *Service) handleNotifyKillEnemy(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyKillEnemy(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyKillEnemy
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyKillEnemy: %w", err)
@@ -137,7 +138,7 @@ func (s *Service) handleNotifyKillEnemy(log logger, cs *clientSession, payload [
 		// Client-supplied and unvalidated, same as the offline death batch.
 		if n <= 0 || n > maxOfflineDeathBatch {
 			log.Warn("ignoring implausible enemy kill count",
-				"player_id", cs.playerID, "enemy_id", e.GetEnemyId(), "count", n)
+				"enemy_id", e.GetEnemyId(), "count", n)
 			continue
 		}
 		total += n
@@ -150,13 +151,13 @@ func (s *Service) handleNotifyKillEnemy(log logger, cs *clientSession, payload [
 	if err != nil {
 		return nil, err
 	}
-	log.Info("enemies killed", "player_id", cs.playerID,
+	log.Info("enemies killed",
 		"kinds", len(req.GetEnemyCount()), "count", total, "world_total", world)
 	return nil, nil
 }
 
 // handleNotifyBuyItem records a merchant purchase.
-func (s *Service) handleNotifyBuyItem(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyBuyItem(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyBuyItem
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyBuyItem: %w", err)
@@ -174,7 +175,7 @@ func (s *Service) handleNotifyBuyItem(log logger, cs *clientSession, payload []b
 		}
 	}
 
-	log.Info("item bought", "player_id", cs.playerID,
+	log.Info("item bought",
 		"merchant_id", req.GetMerchantId(), "item_id", req.GetItemId(),
 		"quantity", req.GetQuantity(), "souls_spent", req.GetSoulsSpent())
 	return nil, nil
@@ -186,12 +187,12 @@ func (s *Service) handleNotifyBuyItem(log logger, cs *clientSession, payload []b
 // immediately rather than waiting out the 60s idle timeout. It is not acted on
 // yet: the message carries a session identifier we do not track, and dropping the
 // wrong session would be worse than reaping it late.
-func (s *Service) handleNotifyDisconnectSession(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyDisconnectSession(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyDisconnectSession
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyDisconnectSession: %w", err)
 	}
 	log.Info("session disconnect announced",
-		"player_id", cs.playerID, "field_1", req.GetField_1())
+		"field_1", req.GetField_1())
 	return nil, nil
 }

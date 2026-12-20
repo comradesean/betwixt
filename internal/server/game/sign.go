@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"google.golang.org/protobuf/proto"
@@ -216,7 +217,7 @@ func (sg *sign) toProto() *ds2pb.SignData {
 	}
 }
 
-func (s *Service) handleCreateSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleCreateSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestCreateSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestCreateSign: %w", err)
@@ -235,7 +236,7 @@ func (s *Service) handleCreateSign(log logger, cs *clientSession, payload []byte
 	id := s.signs.add(sg)
 
 	log.Info("summon sign created",
-		"player_id", cs.playerID, "sign_id", id, "area_id", sg.areaID,
+		"sign_id", id, "area_id", sg.areaID,
 		"cell_id", sg.cellID, "sign_type", sg.signType, "player_struct_bytes", len(sg.player))
 
 	return proto.Marshal(&ds2pb.RequestCreateSignResponse{SignId: proto.Uint32(id)})
@@ -243,28 +244,28 @@ func (s *Service) handleCreateSign(log logger, cs *clientSession, payload []byte
 
 // handleUpdateSign is the host's keepalive. The reference ignores it entirely and
 // so do we — signs live until explicitly removed or the host disconnects.
-func (s *Service) handleUpdateSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleUpdateSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestUpdateSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestUpdateSign: %w", err)
 	}
-	log.Debug("sign keepalive", "player_id", cs.playerID, "sign_id", req.GetSignId())
+	log.Debug("sign keepalive", "sign_id", req.GetSignId())
 	return proto.Marshal(&ds2pb.RequestUpdateSignResponse{})
 }
 
-func (s *Service) handleRemoveSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRemoveSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRemoveSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRemoveSign: %w", err)
 	}
 	if sg, ok := s.signs.remove(req.GetSignId()); ok {
-		log.Info("summon sign removed", "player_id", cs.playerID, "sign_id", sg.id)
+		log.Info("summon sign removed", "sign_id", sg.id)
 		s.pushSignRemoved(log, sg)
 	}
 	return proto.Marshal(&ds2pb.RequestRemoveSignResponse{})
 }
 
-func (s *Service) handleGetSignList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetSignList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetSignList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetSignList: %w", err)
@@ -302,7 +303,7 @@ func (s *Service) handleGetSignList(log logger, cs *clientSession, payload []byt
 	}
 
 	log.Info("sign list",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cells_requested", len(cells), "already_known", len(infos), "new", len(datas))
 
 	return proto.Marshal(&ds2pb.RequestGetSignListResponse{
@@ -314,7 +315,7 @@ func (s *Service) handleGetSignList(log logger, cs *clientSession, payload []byt
 // handleSummonSign is a summoner claiming a sign. The server tells the host, and
 // the two clients establish the peer-to-peer session themselves from there — the
 // server's involvement ends with this push.
-func (s *Service) handleSummonSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleSummonSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestSummonSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestSummonSign: %w", err)
@@ -326,13 +327,13 @@ func (s *Service) handleSummonSign(log logger, cs *clientSession, payload []byte
 		// The sign is gone — the host removed it or disconnected between the
 		// listing and the summon.
 		log.Info("summon rejected: sign no longer exists",
-			"player_id", cs.playerID, "sign_id", signID)
+			"sign_id", signID)
 		s.pushSummonRejected(log, cs, signID, 0, ds2pb.SummonErrorId_SummonErrorId_SignHasDisappeared)
 		return proto.Marshal(&ds2pb.RequestSummonSignResponse{})
 	}
 	if !claimed {
 		log.Info("summon rejected: sign already claimed",
-			"player_id", cs.playerID, "sign_id", signID, "claimed_by", sg.summonedBy)
+			"sign_id", signID, "claimed_by", sg.summonedBy)
 		s.pushSummonRejected(log, cs, signID, sg.ownerID, ds2pb.SummonErrorId_SummonErrorId_SignAlreadyUsed)
 		return proto.Marshal(&ds2pb.RequestSummonSignResponse{})
 	}
@@ -341,7 +342,7 @@ func (s *Service) handleSummonSign(log logger, cs *clientSession, payload []byte
 	if !live {
 		s.signs.release(signID)
 		log.Info("summon rejected: host is offline",
-			"player_id", cs.playerID, "sign_id", signID, "host_player_id", sg.ownerID)
+			"sign_id", signID, "host_player_id", sg.ownerID)
 		s.pushSummonRejected(log, cs, signID, sg.ownerID, ds2pb.SummonErrorId_SummonErrorId_SignHasDisappeared)
 		return proto.Marshal(&ds2pb.RequestSummonSignResponse{})
 	}
@@ -367,7 +368,7 @@ func (s *Service) handleSummonSign(log logger, cs *clientSession, payload []byte
 }
 
 // handleRejectSign is the host declining a summon, relayed to the summoner.
-func (s *Service) handleRejectSign(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRejectSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRejectSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRejectSign: %w", err)
@@ -376,6 +377,9 @@ func (s *Service) handleRejectSign(log logger, cs *clientSession, payload []byte
 
 	sg, ok := s.signs.get(signID)
 	if !ok {
+		// Symmetry with the known-sign path below: a rejection naming a sign
+		// that is already gone was previously invisible in the logs.
+		log.Debug("host rejected summon: sign no longer exists", "sign_id", signID)
 		return proto.Marshal(&ds2pb.RequestRejectSignResponse{})
 	}
 	summoner := sg.summonedBy
@@ -394,11 +398,11 @@ func (s *Service) handleRejectSign(log logger, cs *clientSession, payload []byte
 }
 
 // pushSummonRejected tells a summoner their attempt failed. Caller holds s.mu.
-func (s *Service) pushSummonRejected(log logger, summoner *clientSession, signID, ownerID uint32, reason ds2pb.SummonErrorId) {
+func (s *Service) pushSummonRejected(log *slog.Logger, summoner *clientSession, signID, ownerID uint32, reason ds2pb.SummonErrorId) {
 	s.pushRejectTo(log, summoner, ownerID, signID, reason)
 }
 
-func (s *Service) pushRejectTo(log logger, target *clientSession, ownerID, signID uint32, reason ds2pb.SummonErrorId) {
+func (s *Service) pushRejectTo(log *slog.Logger, target *clientSession, ownerID, signID uint32, reason ds2pb.SummonErrorId) {
 	s.sendPush(log, target, &ds2pb.PushRequestRejectSign{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestRejectSign.Enum(),
 		SignInfo: &ds2pb.SignInfo{
@@ -414,7 +418,7 @@ func (s *Service) pushRejectTo(log logger, target *clientSession, ownerID, signI
 // pushSignRemoved tells everyone who had seen a sign that it is gone, so it
 // disappears from their world immediately rather than at their next poll.
 // Caller holds s.mu.
-func (s *Service) pushSignRemoved(log logger, sg *sign) {
+func (s *Service) pushSignRemoved(log *slog.Logger, sg *sign) {
 	body, err := proto.Marshal(&ds2pb.PushRequestRemoveSign{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestRemoveSign.Enum(),
 		PlayerId:      proto.Int64(int64(sg.ownerID)),
@@ -431,9 +435,9 @@ func (s *Service) pushSignRemoved(log logger, sg *sign) {
 // dropSignsForPlayer removes a disconnecting player's signs and tells anyone who
 // had seen them. Without this a host's sign lingers in other players' worlds and
 // summoning it fails confusingly. Caller holds s.mu.
-func (s *Service) dropSignsForPlayer(log logger, playerID uint32) {
+func (s *Service) dropSignsForPlayer(log *slog.Logger, playerID uint32) {
 	for _, sg := range s.signs.removeOwnedBy(playerID) {
-		log.Info("removing sign for departed host", "sign_id", sg.id, "player_id", playerID)
+		log.Info("removing sign for departed host", "sign_id", sg.id)
 		s.pushSignRemoved(log, sg)
 	}
 }

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"log/slog"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -14,7 +15,7 @@ const (
 	arenaCell int64 = 102350
 )
 
-func registerArena(t *testing.T, svc *Service, log logger, cs *clientSession, mode ds2pb.QuickMatchGameMode) {
+func registerArena(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession, mode ds2pb.QuickMatchGameMode) {
 	t.Helper()
 	raw, err := proto.Marshal(&ds2pb.RequestRegisterQuickMatch{
 		OnlineAreaId:      proto.Int64(arenaArea),
@@ -30,7 +31,7 @@ func registerArena(t *testing.T, svc *Service, log logger, cs *clientSession, mo
 	}
 }
 
-func searchArena(t *testing.T, svc *Service, log logger, cs *clientSession, mode ds2pb.QuickMatchGameMode, cell int64) []*ds2pb.QuickMatchData {
+func searchArena(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession, mode ds2pb.QuickMatchGameMode, cell int64) []*ds2pb.QuickMatchData {
 	t.Helper()
 	raw, err := proto.Marshal(&ds2pb.RequestSearchQuickMatch{
 		OnlineAreaId:      proto.Int64(arenaArea),
@@ -347,7 +348,7 @@ func TestArenaStillSeparatesVenues(t *testing.T) {
 	}
 }
 
-func registerArenaAt(t *testing.T, svc *Service, log logger, cs *clientSession, cell int64, mode ds2pb.QuickMatchGameMode) {
+func registerArenaAt(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession, cell int64, mode ds2pb.QuickMatchGameMode) {
 	t.Helper()
 	raw, err := proto.Marshal(&ds2pb.RequestRegisterQuickMatch{
 		OnlineAreaId:      proto.Int64(arenaArea),

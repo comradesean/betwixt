@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
 
 	"google.golang.org/protobuf/proto"
@@ -41,7 +42,7 @@ const maxOfflineDeathBatch = 10000
 
 // handleNotifyDeath records one player death. No reply: this opcode registers no
 // response callback in the client.
-func (s *Service) handleNotifyDeath(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyDeath(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyDeath
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyDeath: %w", err)
@@ -51,14 +52,14 @@ func (s *Service) handleNotifyDeath(log logger, cs *clientSession, payload []byt
 		return nil, err
 	}
 	log.Info("player died",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cell_id", req.GetCellId(), "world_total", total)
 	return nil, nil
 }
 
 // handleNotifyOfflineDeathCount adds a batch of deaths the client accumulated
 // while offline. No reply.
-func (s *Service) handleNotifyOfflineDeathCount(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyOfflineDeathCount(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyOfflineDeathCount
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyOfflineDeathCount: %w", err)
@@ -67,12 +68,12 @@ func (s *Service) handleNotifyOfflineDeathCount(log logger, cs *clientSession, p
 	count := req.GetCount()
 	if count <= 0 {
 		log.Warn("ignoring non-positive offline death batch",
-			"player_id", cs.playerID, "count", count)
+			"count", count)
 		return nil, nil
 	}
 	if count > maxOfflineDeathBatch {
 		log.Warn("clamping implausible offline death batch",
-			"player_id", cs.playerID, "count", count, "clamped_to", maxOfflineDeathBatch)
+			"count", count, "clamped_to", maxOfflineDeathBatch)
 		count = maxOfflineDeathBatch
 	}
 
@@ -81,7 +82,7 @@ func (s *Service) handleNotifyOfflineDeathCount(log logger, cs *clientSession, p
 		return nil, err
 	}
 	log.Info("offline deaths reported",
-		"player_id", cs.playerID, "count", count, "world_total", total)
+		"count", count, "world_total", total)
 	return nil, nil
 }
 
@@ -91,7 +92,7 @@ func (s *Service) handleNotifyOfflineDeathCount(log logger, cs *clientSession, p
 // reported this same death with RequestNotifyDeath, so counting both would double
 // every PvP death. It is logged because it is the only record we get of who
 // killed whom, which is useful for the invasion work.
-func (s *Service) handleNotifyKillPlayer(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleNotifyKillPlayer(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyKillPlayer
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestNotifyKillPlayer: %w", err)
@@ -112,7 +113,7 @@ func (s *Service) handleNotifyKillPlayer(log logger, cs *clientSession, payload 
 // The request is zero bytes — the client supplies no area, character or scope of
 // any kind — so the only thing it can be asking for is a single world-wide
 // number. This one DOES need a reply.
-func (s *Service) handleGetTotalDeathCount(log logger, cs *clientSession, _ []byte) ([]byte, error) {
+func (s *Service) handleGetTotalDeathCount(log *slog.Logger, cs *clientSession, _ []byte) ([]byte, error) {
 	total, err := s.store.Counter(context.Background(), counterTotalDeaths)
 	if err != nil {
 		return nil, err
@@ -126,7 +127,7 @@ func (s *Service) handleGetTotalDeathCount(log logger, cs *clientSession, _ []by
 		total = math.MaxUint32
 	}
 
-	log.Info("world death count requested", "player_id", cs.playerID, "total", total)
+	log.Info("world death count requested", "total", total)
 
 	// total_death_count is `required`, so it must be set even at zero — an unset
 	// required field produces a message the client's proto2 parser rejects.

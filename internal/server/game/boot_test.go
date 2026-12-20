@@ -19,7 +19,7 @@ import (
 // persisted player id, so a storeless Service cannot get through it. Built
 // through New so the opcode registry comes with it; the token registry is
 // unused here but New requires one.
-func bootService(t *testing.T) (*Service, logger) {
+func bootService(t *testing.T) (*Service, *slog.Logger) {
 	t.Helper()
 	st, err := store.Open(context.Background(), ":memory:")
 	if err != nil {
@@ -51,7 +51,7 @@ func TestHandleWaitForUserLoginFromCapture(t *testing.T) {
 	}
 
 	svc, log := bootService(t)
-	cs := &clientSession{}
+	cs := &clientSession{log: log}
 
 	reply, err := svc.handleWaitForUserLogin(log, cs, payload)
 	if err != nil {
@@ -92,7 +92,7 @@ func TestPlayerIDIsStablePerAccount(t *testing.T) {
 
 	var first uint32
 	for i := 0; i < 5; i++ {
-		cs := &clientSession{}
+		cs := &clientSession{log: log}
 		if _, err := svc.handleWaitForUserLogin(log, cs, payload); err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +127,7 @@ func TestDifferentAccountsGetDifferentIDs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cs := &clientSession{}
+		cs := &clientSession{log: log}
 		if _, err := svc.handleWaitForUserLogin(log, cs, raw); err != nil {
 			t.Fatal(err)
 		}
@@ -149,12 +149,12 @@ func TestHandleWaitForUserLoginRejectsGarbage(t *testing.T) {
 	// Missing the required psn_id field.
 	empty, err := proto.Marshal(&ds2pb.RequestWaitForUserLogin{})
 	if err == nil {
-		if _, err := svc.handleWaitForUserLogin(log, &clientSession{}, empty); err == nil {
+		if _, err := svc.handleWaitForUserLogin(log, &clientSession{log: log}, empty); err == nil {
 			t.Error("handler accepted a message with no account id")
 		}
 	}
 
-	if _, err := svc.handleWaitForUserLogin(log, &clientSession{}, []byte{0xff, 0xff, 0xff}); err == nil {
+	if _, err := svc.handleWaitForUserLogin(log, &clientSession{log: log}, []byte{0xff, 0xff, 0xff}); err == nil {
 		t.Error("handler accepted a malformed protobuf")
 	}
 }

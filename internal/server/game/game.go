@@ -97,6 +97,10 @@ type clientSession struct {
 	lastSeen  time.Time
 	lastState rudp.State
 
+	// log carries this session's connection context — service, peer, token —
+	// derived once at creation. boundLog layers the session's identity on top.
+	log *slog.Logger
+
 	// Identity, populated by RequestWaitForUserLogin.
 	accountID string
 	playerID  uint32
@@ -166,6 +170,22 @@ func (cs *clientSession) setIdentity(accountID string, playerID uint32) {
 // Caller holds s.mu; this must not re-acquire it.
 func (cs *clientSession) setCharacterID(characterID uint32) {
 	cs.characterID = characterID
+}
+
+// boundLog returns the session's connection logger with its identity bound:
+// player_id and account_id, plus character_id once a slot is set. Identity is
+// bound on demand rather than stored because setIdentity and setCharacterID
+// mutate the session after creation; a stored bound logger would go stale.
+//
+// It binds even before login, where the zero player_id and empty account_id
+// are themselves information on teardown lines. The dispatch path instead
+// gates on identified() and keeps the transport logger pre-login.
+func (cs *clientSession) boundLog() *slog.Logger {
+	args := []any{"player_id", cs.playerID, "account_id", cs.accountID}
+	if cs.characterID != 0 {
+		args = append(args, "character_id", cs.characterID)
+	}
+	return cs.log.With(args...)
 }
 
 // rememberArea records where the player currently is, learned from whichever
@@ -285,13 +305,11 @@ func (s *Service) handleDatagram(pc net.PacketConn, from net.Addr, datagram []by
 
 	pt, prefix, err := cs.cipher.Open(datagram)
 	if err != nil {
-		s.log.Warn("game: datagram failed to decrypt",
-			"peer", from.String(), "token", hex.EncodeToString(tok[:]), "err", err)
+		cs.log.Warn("game: datagram failed to decrypt", "err", err)
 		return
 	}
 
-	log := s.log.With("service", "game", "peer", from.String(),
-		"token", hex.EncodeToString(cs.token[:]))
+	log := cs.log
 	if s.cfg.DebugRaw {
 		log.Info("game raw recv", "bytes", len(pt), "connection_prefix", prefix)
 		log.Debug("hexdump", "bytes", len(pt), "hex", hex.Dump(pt))
@@ -329,8 +347,10 @@ func (s *Service) session(pc net.PacketConn, from net.Addr, tok authtoken.Token)
 	}
 
 	cs := &clientSession{
-		token:    tok,
-		cipher:   cipher,
+		token:  tok,
+		cipher: cipher,
+		log: s.log.With("service", "game", "peer", key,
+			"token", hex.EncodeToString(tok[:])),
 		lastSeen: time.Now(),
 		done:     make(chan struct{}),
 	}
@@ -346,13 +366,12 @@ func (s *Service) session(pc net.PacketConn, from net.Addr, tok authtoken.Token)
 	cs.lastState = cs.sess.State()
 	s.sessions[key] = cs
 
-	s.log.Info("game session opened", "service", "game", "peer", key,
-		"token", hex.EncodeToString(tok[:]))
+	cs.log.Info("game session opened")
 	return cs, nil
 }
 
 // drain reads whatever the session has decoded and logs it. Caller holds s.mu.
-func (s *Service) drain(log logger, cs *clientSession) {
+func (s *Service) drain(log *slog.Logger, cs *clientSession) {
 	if st := cs.sess.State(); st != cs.lastState {
 		log.Info("game session state", "from", cs.lastState.String(), "to", st.String())
 		cs.lastState = st
@@ -370,17 +389,24 @@ func (s *Service) drain(log logger, cs *clientSession) {
 		// here, once. Everything downstream — handleMessage, the registry —
 		// speaks Opcode, so a stray bare uint32 can no longer pose as one.
 		op := Opcode(msg.Type)
+		// Identity binding, per message: login completes inside a handler, so
+		// a burst carrying the login message must dispatch its later messages
+		// with the identity too. Pre-login the transport logger is kept.
+		dispatch := log
+		if cs.identified() {
+			dispatch = cs.boundLog()
+		}
 		if s.cfg.LogDispatch {
-			log.Info("game message", "type", op.String(),
+			dispatch.Info("game message", "type", op.String(),
 				"index", msg.Index, "payload_bytes", len(msg.Payload))
 		}
 		if s.cfg.DebugRaw && len(msg.Payload) > 0 {
-			log.Debug("hexdump", "bytes", len(msg.Payload), "hex", hex.Dump(msg.Payload))
+			dispatch.Debug("hexdump", "bytes", len(msg.Payload), "hex", hex.Dump(msg.Payload))
 		}
 
-		reply, handled, err := s.handleMessage(log, cs, op, msg.Payload)
+		reply, handled, err := s.handleMessage(dispatch, cs, op, msg.Payload)
 		if err != nil {
-			log.Warn("game: message handler failed",
+			dispatch.Warn("game: message handler failed",
 				"type", op.String(), "err", err)
 			continue
 		}
@@ -392,13 +418,13 @@ func (s *Service) drain(log logger, cs *clientSession) {
 			// No handler yet. Staying silent is deliberate: the client tolerates
 			// an unanswered message better than a malformed reply, and the
 			// hexdump above is what the remaining handlers get built from.
-			log.Info("game: no handler, not replying",
+			dispatch.Info("game: no handler, not replying",
 				"type", op.String())
 			continue
 		}
 		cs.conn.SendReply(msg, reply)
 		if s.cfg.LogDispatch {
-			log.Info("game reply sent", "type", op.String(),
+			dispatch.Info("game reply sent", "type", op.String(),
 				"payload_bytes", len(reply))
 		}
 	}
@@ -440,17 +466,13 @@ func (s *Service) pumpOnce() {
 		s.tokens.Lookup(cs.token)
 
 		if now.Sub(cs.lastSeen) > sessionIdle {
-			s.log.Info("game session idle, dropping", "service", "game", "peer", key,
-				"token", hex.EncodeToString(cs.token[:]),
-				"player_id", cs.playerID, "account_id", cs.accountID)
+			cs.boundLog().Info("game session idle, dropping")
 			s.dropSession(key, cs)
 			continue
 		}
 		if err := cs.sess.Pump(); err != nil {
 			d := cs.sess.Diag()
-			s.log.Warn("game: session pump failed",
-				"service", "game", "peer", key,
-				"player_id", cs.playerID, "account_id", cs.accountID,
+			cs.boundLog().Warn("game: session pump failed",
 				"err", err,
 				"stuck_seq", d.StuckSeq, "peer_acked", d.Acked,
 				"pending", d.Pending, "racks", d.RACKs,
@@ -463,14 +485,13 @@ func (s *Service) pumpOnce() {
 		// sent — from the client it looks like the server went quiet, and the
 		// first log line today came only when the connection finally died.
 		if d := cs.sess.Diag(); d.Retransmitting && d.Tries > 0 && d.Tries%25 == 0 {
-			s.log.Warn("game: send queue blocked on an unacknowledged packet",
-				"service", "game", "peer", key, "stuck_seq", d.StuckSeq,
+			cs.boundLog().Warn("game: send queue blocked on an unacknowledged packet",
+				"stuck_seq", d.StuckSeq,
 				"peer_acked", d.Acked, "tries", d.Tries, "of", d.MaxTries,
 				"pending", d.Pending, "racks", d.RACKs)
 		}
 		if st := cs.sess.State(); st == rudp.StateClosed {
-			s.log.Info("game session closed", "service", "game", "peer", key,
-				"player_id", cs.playerID, "account_id", cs.accountID)
+			cs.boundLog().Info("game session closed")
 			s.dropSession(key, cs)
 		}
 	}
@@ -493,20 +514,12 @@ func (s *Service) dropSession(key string, cs *clientSession) {
 	cs.close()
 	delete(s.sessions, key)
 	if cs.identified() {
-		// Route cleanup through the disconnecting session's context — the same
-		// service/peer/token derivation handleDatagram uses — so these removal
-		// lines survive a service=game filter instead of falling off it.
-		log := s.log.With("service", "game", "peer", key,
-			"token", hex.EncodeToString(cs.token[:]))
+		// Route cleanup through the disconnecting session's identity-bound
+		// logger so these removal lines carry the same service/peer/token/
+		// identity context as every other game line.
+		log := cs.boundLog()
 		s.dropSignsForPlayer(log, cs.playerID)
 		s.dropMirrorKnightSignsForPlayer(log, cs.playerID)
 		s.dropQuickMatchForPlayer(log, cs.playerID)
 	}
-}
-
-// logger is the subset of *slog.Logger this package uses.
-type logger interface {
-	Info(msg string, args ...any)
-	Warn(msg string, args ...any)
-	Debug(msg string, args ...any)
 }

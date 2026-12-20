@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 
@@ -116,7 +117,7 @@ func (s *bloodstainStore) inCells(areaID uint32, cells map[uint32]int, excludePl
 
 // handleCreateBloodstain records a death marker. Returns no reply: this opcode
 // registers no response callback in the client.
-func (s *Service) handleCreateBloodstain(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleCreateBloodstain(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestCreateBloodstain
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestCreateBloodstain: %w", err)
@@ -145,14 +146,14 @@ func (s *Service) handleCreateBloodstain(log logger, cs *clientSession, payload 
 	// what we hold is valid and the loss is somewhere after that check, and
 	// anything else means we have found it.
 	log.Info("bloodstain recorded",
-		"player_id", cs.playerID, "bloodstain_id", id,
+		"bloodstain_id", id,
 		"area_id", b.areaID, "cell_id", b.cellID,
 		"data_bytes", len(b.data), "ghost_bytes", len(b.ghostData),
 		"data_hex", fmt.Sprintf("%x", b.data))
 	return nil, nil
 }
 
-func (s *Service) handleGetBloodstainList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetBloodstainList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetBloodstainList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetBloodstainList: %w", err)
@@ -184,7 +185,7 @@ func (s *Service) handleGetBloodstainList(log logger, cs *clientSession, payload
 		sent = append(sent, fmt.Sprintf("%d:%x", it.GetBloodstainId(), it.GetData()))
 	}
 	log.Info("bloodstain list",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cells_requested", len(cells), "max", req.GetMaxStains(), "returned", len(items),
 		"sent", strings.Join(sent, " "))
 
@@ -197,7 +198,7 @@ func (s *Service) handleGetBloodstainList(log logger, cs *clientSession, payload
 // An unknown id still gets a reply, with empty data — the reference does the same.
 // Returning nothing would leave the client retrying forever over a stain that has
 // simply expired from memory.
-func (s *Service) handleGetDeadingGhost(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetDeadingGhost(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetDeadingGhost
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetDeadingGhost: %w", err)
@@ -209,7 +210,7 @@ func (s *Service) handleGetDeadingGhost(log logger, cs *clientSession, payload [
 		data = b.ghostData
 	}
 	log.Info("deading ghost requested",
-		"player_id", cs.playerID, "bloodstain_id", id, "found", data != nil,
+		"bloodstain_id", id, "found", data != nil,
 		"data_bytes", len(data))
 
 	resp := &ds2pb.RequestGetDeadingGhostResponse{

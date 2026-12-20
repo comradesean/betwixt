@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"google.golang.org/protobuf/proto"
 
@@ -40,7 +41,7 @@ func max64(a, b int64) int64 {
 	return b
 }
 
-func (s *Service) handleCreateBloodMessage(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleCreateBloodMessage(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestCreateBloodMessage
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestCreateBloodMessage: %w", err)
@@ -60,14 +61,14 @@ func (s *Service) handleCreateBloodMessage(log logger, cs *clientSession, payloa
 	}
 
 	log.Info("blood message created",
-		"player_id", cs.playerID, "message_id", id,
+		"message_id", id,
 		"area_id", m.AreaID, "cell_id", m.CellID, "data_bytes", len(m.Data))
 
 	resp := &ds2pb.RequestCreateBloodMessageResponse{MessageId: proto.Uint32(id)}
 	return proto.Marshal(resp)
 }
 
-func (s *Service) handleGetBloodMessageList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetBloodMessageList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetBloodMessageList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetBloodMessageList: %w", err)
@@ -90,7 +91,7 @@ func (s *Service) handleGetBloodMessageList(log logger, cs *clientSession, paylo
 	}
 
 	log.Info("blood message list",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cells_requested", len(cells), "max", req.GetMaxMessages(), "returned", len(items))
 
 	resp := &ds2pb.RequestGetBloodMessageListResponse{
@@ -104,7 +105,7 @@ func (s *Service) handleGetBloodMessageList(log logger, cs *clientSession, paylo
 // holds locally. We reply with an empty body either way: the client remembers its
 // own messages across sessions but our store does not yet, so an unknown id is
 // expected rather than an error.
-func (s *Service) handleReentryBloodMessage(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleReentryBloodMessage(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestReentryBloodMessage
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestReentryBloodMessage: %w", err)
@@ -114,11 +115,11 @@ func (s *Service) handleReentryBloodMessage(log logger, cs *clientSession, paylo
 		return nil, err
 	}
 	log.Info("blood message reentry",
-		"player_id", cs.playerID, "message_id", req.GetMessageId(), "known", known)
+		"message_id", req.GetMessageId(), "known", known)
 	return proto.Marshal(&ds2pb.RequestReentryBloodMessageResponse{})
 }
 
-func (s *Service) handleRemoveBloodMessage(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleRemoveBloodMessage(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestRemoveBloodMessage
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestRemoveBloodMessage: %w", err)
@@ -126,7 +127,7 @@ func (s *Service) handleRemoveBloodMessage(log logger, cs *clientSession, payloa
 	if err := s.store.RemoveBloodMessage(context.Background(), req.GetMessageId()); err != nil {
 		return nil, err
 	}
-	log.Info("blood message removed", "player_id", cs.playerID, "message_id", req.GetMessageId())
+	log.Info("blood message removed", "message_id", req.GetMessageId())
 	return proto.Marshal(&ds2pb.RequestRemoveBloodMessageResponse{})
 }
 
@@ -136,7 +137,7 @@ func (s *Service) handleRemoveBloodMessage(log logger, cs *clientSession, payloa
 // to count it: a self-rate is more likely a quirk of our single-client test setup
 // than an attack, and dropping the session would be a hostile response to
 // something harmless.
-func (s *Service) handleEvaluateBloodMessage(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleEvaluateBloodMessage(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestEvaluateBloodMessage
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestEvaluateBloodMessage: %w", err)
@@ -148,7 +149,7 @@ func (s *Service) handleEvaluateBloodMessage(log logger, cs *clientSession, payl
 		return nil, err
 	}
 	if found && m.PlayerID == cs.playerID {
-		log.Info("ignoring self-evaluation", "player_id", cs.playerID, "message_id", id)
+		log.Info("ignoring self-evaluation", "message_id", id)
 		return proto.Marshal(&ds2pb.RequestEvaluateBloodMessageResponse{})
 	}
 
@@ -157,7 +158,7 @@ func (s *Service) handleEvaluateBloodMessage(log logger, cs *clientSession, payl
 		return nil, err
 	}
 	log.Info("blood message evaluated",
-		"player_id", cs.playerID, "message_id", id, "known", ok, "rating", rating)
+		"message_id", id, "known", ok, "rating", rating)
 
 	if ok {
 		s.pushEvaluationToAuthor(log, cs, id)
@@ -181,7 +182,7 @@ func (s *Service) handleEvaluateBloodMessage(log logger, cs *clientSession, payl
 // push to try — a wrong guess here is harmless, unlike in the summon path.
 //
 // Caller must hold s.mu (drain does).
-func (s *Service) pushEvaluationToAuthor(log logger, rater *clientSession, messageID uint32) {
+func (s *Service) pushEvaluationToAuthor(log *slog.Logger, rater *clientSession, messageID uint32) {
 	m, ok, err := s.store.GetBloodMessage(context.Background(), messageID)
 	if err != nil || !ok {
 		return
@@ -216,7 +217,7 @@ func (s *Service) sessionForPlayerLocked(playerID uint32) (*clientSession, bool)
 	return nil, false
 }
 
-func (s *Service) handleGetBloodMessageEvaluation(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetBloodMessageEvaluation(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetBloodMessageEvaluation
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetBloodMessageEvaluation: %w", err)
@@ -227,7 +228,7 @@ func (s *Service) handleGetBloodMessageEvaluation(log logger, cs *clientSession,
 		rating = m.Rating
 	}
 	log.Info("blood message evaluation queried",
-		"player_id", cs.playerID, "message_id", id, "rating", rating)
+		"message_id", id, "rating", rating)
 
 	resp := &ds2pb.RequestGetBloodMessageEvaluationResponse{
 		MessageId: proto.Int64(int64(id)),

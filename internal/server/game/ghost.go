@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 
@@ -148,7 +149,7 @@ func (s *ghostStore) inCells(areaID uint32, cells map[uint32]int, excludePlayer 
 	return kept
 }
 
-func (s *Service) handleCreateGhostData(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleCreateGhostData(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestCreateGhostData
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestCreateGhostData: %w", err)
@@ -163,7 +164,7 @@ func (s *Service) handleCreateGhostData(log logger, cs *clientSession, payload [
 	id := s.ghosts.add(g)
 
 	log.Info("ghost recorded",
-		"player_id", cs.playerID, "ghost_id", id,
+		"ghost_id", id,
 		"area_id", g.areaID, "cell_id", g.cellID, "data_bytes", len(g.data))
 
 	// The response is empty, but it must still be SENT — this is a
@@ -171,7 +172,7 @@ func (s *Service) handleCreateGhostData(log logger, cs *clientSession, payload [
 	return proto.Marshal(&ds2pb.RequestCreateGhostDataResponse{})
 }
 
-func (s *Service) handleGetGhostDataList(log logger, cs *clientSession, payload []byte) ([]byte, error) {
+func (s *Service) handleGetGhostDataList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetGhostDataList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetGhostDataList: %w", err)
@@ -195,7 +196,7 @@ func (s *Service) handleGetGhostDataList(log logger, cs *clientSession, payload 
 	}
 
 	log.Info("ghost list",
-		"player_id", cs.playerID, "area_id", req.GetOnlineAreaId(),
+		"area_id", req.GetOnlineAreaId(),
 		"cells_requested", len(cells), "max", req.GetMaxGhosts(), "returned", len(items))
 
 	// `ghosts` is field 2. An earlier comment here asserted it was field 3 and

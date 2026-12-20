@@ -1,6 +1,7 @@
 package game
 
 import (
+	"log/slog"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -8,7 +9,7 @@ import (
 	"github.com/sstreight/dso/internal/proto/ds2pb"
 )
 
-func createMirrorKnightSign(t *testing.T, svc *Service, log logger, cs *clientSession) uint32 {
+func createMirrorKnightSign(t *testing.T, svc *Service, log *slog.Logger, cs *clientSession) uint32 {
 	t.Helper()
 	raw, err := proto.Marshal(&ds2pb.RequestCreateMirrorKnightSign{
 		MatchingParameter: testMatchingParameter(),
