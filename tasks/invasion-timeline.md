@@ -24,7 +24,7 @@ Everything below was re-decoded with an independent protobuf reader using this r
 - `proto-off: 12`, `24`, `28` → protobuf starts at hex offset 0.
 - `proto-off: 8` (including the 5,305 marked *NO CLEAN PARSE*) → strip 4 bytes.
 
-> **FIXED 2026-08-07, after this document was written.** `cmd/analysis/corpus` no longer probes offset 8;
+> **FIXED 2026-08-07, after this document was written.** `dsotool corpus` no longer probes offset 8;
 > the header is self-describing and every message now lands at 12 or 28, with `NO CLEAN PARSE` at
 > zero and groups rendered. The corpus was rebuilt — same 15,573 files, same 43 buckets, identical
 > filenames. **The workaround above is no longer needed**, and any future analysis should read the

@@ -139,13 +139,13 @@ real and you have plaintext.
    keys and **detaches on its own**, leaving the game unattached for the rest of the session.
 3. Go online. Keys print as they appear; expect at least two (auth stream, then game service).
 4. Play. Ring bells, sit somewhere far from a belfry, let it run.
-5. Pull one game datagram's **UDP payload** out of the capture and run `verifykey` against the
+5. Pull one game datagram's **UDP payload** out of the capture and run `dsotool verifykey` against the
    dumped keys. The one that verifies is the game key.
 6. Decode the capture with that key:
 
 ```
 python3 tools/pcap/udpdump.py cap.pcapng --port 50000 --tagged \
-  | go run ./cmd/analysis/decodecap -key <gamekeyhex>
+  | go run ./cmd/dsotool decodecap -key <gamekeyhex>
 ```
 
 ### Confirmed live, first successful run
@@ -221,11 +221,11 @@ signature matches more than once** — the whole approach rests on that uniquene
 is something to know rather than to silently take the first of. It writes exactly one byte (the
 INT3) and restores it on every hit; nothing else in the process is touched.
 
-**`cmd/analysis/verifykey`**
+**`dsotool verifykey`**
 
 ```
-verifykey <keyhex> <datagramhex> [s2c|c2s]
-verifykey -keys keys.txt -datagram <hex> [s2c|c2s]
+dsotool verifykey <keyhex> <datagramhex> [s2c|c2s]
+dsotool verifykey -keys keys.txt -datagram <hex> [s2c|c2s]
 ```
 
 The second form takes keydump's own output file and reports which key works. Prints the plaintext
@@ -240,7 +240,7 @@ would have been debugged live with a correct key in hand:
   SYN datagram. Reading it as "ok" made a correct key report "tag failed" while returning correct
   plaintext.
 
-`cmd/analysis/verifykey/main_test.go` pins both.
+`cmd/dsotool/verifykey_test.go` pins both.
 
 **Capture-side helpers** (scratchpad, not in the repo):
 `scratchpad/pccap/pcapng.py` — dependency-free pcapng + Ethernet/IPv4/TCP/UDP dissector;

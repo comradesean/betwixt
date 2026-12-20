@@ -132,7 +132,7 @@ types:
         doc: |
           12 on every message observed. NOTE: on server->client RESPONSES the protobuf
           does not begin at offset 12 -- an extra 16 bytes sit between msg_index and the
-          protobuf, so the body starts at 28. Those 16 bytes are UNIDENTIFIED; cmd/analysis/corpus
+          protobuf, so the body starts at 28. Those 16 bytes are UNIDENTIFIED; dsotool corpus
           finds the boundary by trial-parsing rather than assuming one. Requests do start
           at 12.
       - id: msg_type

@@ -3,7 +3,7 @@
 
 Written because there is no tshark or scapy on this box, and because the Frpg2
 game service is plain UDP: once you have the payload bytes you can hand them
-straight to `go run ./cmd/analysis/verifykey` or to a decoder.
+straight to `go run ./cmd/dsotool verifykey` or to a decoder.
 
 pcapng is simple enough to read directly — a stream of length-prefixed blocks,
 of which only the Enhanced Packet Block (type 6) carries frames. Endianness is
@@ -168,7 +168,7 @@ def main():
     ap.add_argument("--summary", action="store_true", help="list flows and counts, no payloads")
     ap.add_argument("--raw", action="store_true", help="print payload hex only, one per line")
     ap.add_argument("--tagged", action="store_true",
-                    help="print '<c2s|s2c> <hex>' per line, for cmd/analysis/decodecap")
+                    help="print '<c2s|s2c> <hex>' per line, for dsotool decodecap")
     args = ap.parse_args()
 
     link_type = LINKTYPE_ETHERNET
@@ -221,7 +221,7 @@ def main():
             # trigger into a push. The pcap has microsecond resolution and this
             # mode used to throw it away.
             #
-            # cmd/analysis/corpus accepts the field as optional, so an older tagged dump
+            # dsotool corpus accepts the field as optional, so an older tagged dump
             # still parses.
             ts = ((ts_hi << 32) | ts_lo) / ts_div
             print(f"{direction} {ts:.6f} {payload.hex()}")

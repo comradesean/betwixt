@@ -38,8 +38,7 @@ done
 [ -d "$root" ] || { echo "no such directory: $root" >&2; exit 1; }
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-go build -o "$tmp/corpus" ./cmd/analysis/corpus || exit 1
-go build -o "$tmp/verifykey" ./cmd/analysis/verifykey || exit 1
+go build -o "$tmp/dsotool" ./cmd/dsotool || exit 1
 
 # Every candidate key we can find, deduplicated.
 { find "$root" -iname 'keys.txt' -exec cat {} \; ; cat tmp/keys.txt 2>/dev/null ; } \
@@ -72,7 +71,7 @@ for cap in "${caps[@]}"; do
         dg=$(timeout 120 python3 tools/pcap/udpdump.py "$cap" --port "$p" --dir c2s \
                 --raw --limit 1 --min-len 40 2>/dev/null | head -1)
         [ -z "$dg" ] && continue
-        k=$("$tmp/verifykey" -keys "$tmp/keys" -datagram "$dg" c2s 2>&1 \
+        k=$("$tmp/dsotool" verifykey -keys "$tmp/keys" -datagram "$dg" c2s 2>&1 \
                 | grep 'VERIFIED' | grep -oE '\b[0-9a-f]{32}\b' | head -1)
         if [ -n "$k" ]; then key="$k"; port="$p"; break; fi
     done
@@ -97,7 +96,7 @@ for cap in "${caps[@]}"; do
     label="${prefix}${tag}_s${group}p${part}_${stamp}"
 
     timeout 900 python3 tools/pcap/udpdump.py "$cap" --port "$port" --tagged \
-        | "$tmp/corpus" -out "$out" -session "$label" -key "$key" 2>&1 | head -1
+        | "$tmp/dsotool" corpus -out "$out" -session "$label" -key "$key" 2>&1 | head -1
     ok=$((ok+1))
 done
 
