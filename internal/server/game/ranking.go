@@ -108,10 +108,13 @@ func (s *Service) handleRegisterPowerStoneData(log *slog.Logger, cs *clientSessi
 		return nil, fmt.Errorf("parse RequestRegisterPowerStoneData: %w", err)
 	}
 
+	// The slot the request names goes under target_character_id: the bound
+	// logger supplies the session's own slot as character_id, and the two are
+	// different keys on purpose — the request carries its slot explicitly.
 	inc := int64(req.GetIncrement())
 	if inc < 0 || inc > maxScoreIncrement {
 		log.Warn("ignoring implausible power stone increment",
-			"increment", inc)
+			"target_character_id", req.GetCharacterId(), "increment", inc)
 		return proto.Marshal(&ds2pb.RequestRegisterPowerStoneDataResponse{})
 	}
 
@@ -122,6 +125,7 @@ func (s *Service) handleRegisterPowerStoneData(log *slog.Logger, cs *clientSessi
 	}
 
 	log.Info("power stone score registered",
+		"target_character_id", req.GetCharacterId(),
 		"increment", inc, "total", total, "data_bytes", len(req.GetData()))
 
 	return proto.Marshal(&ds2pb.RequestRegisterPowerStoneDataResponse{})
@@ -205,6 +209,7 @@ func (s *Service) handleGetPowerStoneMyRanking(log *slog.Logger, cs *clientSessi
 	}
 
 	log.Info("power stone my ranking",
+		"target_character_id", req.GetCharacterId(),
 		"found", found, "rank", data.GetRank(), "score", data.GetScore())
 
 	return proto.Marshal(&ds2pb.RequestGetPowerStoneMyRankingResponse{Data: data})

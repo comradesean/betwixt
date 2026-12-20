@@ -219,7 +219,7 @@ func (s *Service) handleWaitForUserLogin(log *slog.Logger, cs *clientSession, pa
 	cs.setIdentity(accountID, playerID)
 
 	// The session has an identity now: bind it so the login line below and the
-	// pushes it triggers carry player_id and account_id from the logger.
+	// pushes it triggers carry player_id and psn_id from the logger.
 	log = cs.boundLog()
 
 	log.Info("player logged in to game service",

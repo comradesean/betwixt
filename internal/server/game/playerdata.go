@@ -170,7 +170,10 @@ func (s *Service) handleUpdatePlayerCharacter(log *slog.Logger, cs *clientSessio
 		cs.playerID, req.GetCharacterId(), req.GetCharacterData()); err != nil {
 		return nil, err
 	}
+	// target_character_id is the slot the request names; the bound logger
+	// supplies the session's own slot as character_id.
 	log.Debug("player character updated",
+		"target_character_id", req.GetCharacterId(),
 		"data_bytes", len(req.GetCharacterData()))
 	return nil, nil
 }
@@ -286,6 +289,7 @@ func (s *Service) handleGetPlayerCharacterList(log *slog.Logger, cs *clientSessi
 	}
 	log.Info("player character list requested",
 		"by_player_id", cs.playerID, "for_player_id", req.GetPlayerId(),
+		"target_character_id", req.GetCharatcerId(),
 		"data_bytes", len(req.GetCharacterData()))
 	return proto.Marshal(&ds2pb.RequestGetPlayerCharacterListResponse{})
 }

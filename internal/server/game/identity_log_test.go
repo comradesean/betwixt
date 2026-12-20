@@ -9,16 +9,19 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/sstreight/dso/internal/config"
 	"github.com/sstreight/dso/internal/crypto/frpgcipher"
 	"github.com/sstreight/dso/internal/frpg/rudp"
+	"github.com/sstreight/dso/internal/proto/ds2pb"
 	"github.com/sstreight/dso/internal/server/authtoken"
 	"github.com/sstreight/dso/internal/server/store"
 )
 
 // These tests pin the identity-bound session logger contract: one record from
 // the handler path and one from the teardown path must each carry player_id,
-// account_id and the connection context exactly once. The capture handler is
+// psn_id and the connection context exactly once. The capture handler is
 // the text handler, which prints every key-value pair it is given — a key
 // bound by the logger and re-added manually shows up twice, so counting
 // occurrences in the captured line is the proof of no duplication.
@@ -74,20 +77,23 @@ func TestHandlerRecordsBindIdentityOnce(t *testing.T) {
 	out := logs.String()
 
 	login := requireSingleRecord(t, out, "player logged in to game service")
-	for _, k := range []string{"service", "peer", "token", "player_id", "account_id"} {
+	for _, k := range []string{"service", "peer", "token", "player_id", "psn_id"} {
 		if n := countLogKey(login, k); n != 1 {
 			t.Errorf("login record: %s appears %d times, want 1: %s", k, n, login)
 		}
 	}
-	if !strings.Contains(login, "account_id=comradesean") {
-		t.Errorf("login record: account_id value wrong: %s", login)
+	if !strings.Contains(login, "psn_id=comradesean") {
+		t.Errorf("login record: psn_id value wrong: %s", login)
+	}
+	if n := countLogKey(login, "account_id"); n != 0 {
+		t.Errorf("login record: account_id appears %d times, want 0 (the key is psn_id): %s", n, login)
 	}
 	if n := countLogKey(login, "character_id"); n != 0 {
 		t.Errorf("login record: character_id appears %d times, want 0: %s", n, login)
 	}
 
 	ping := requireSingleRecord(t, out, "server ping")
-	for _, k := range []string{"service", "peer", "token", "player_id", "account_id"} {
+	for _, k := range []string{"service", "peer", "token", "player_id", "psn_id"} {
 		if n := countLogKey(ping, k); n != 1 {
 			t.Errorf("ping record: %s appears %d times, want 1: %s", k, n, ping)
 		}
@@ -136,17 +142,74 @@ func TestTeardownRecordsBindIdentityOnce(t *testing.T) {
 
 	out := logs.String()
 	idle := requireSingleRecord(t, out, "game session idle, dropping")
-	for _, k := range []string{"service", "peer", "token", "player_id", "account_id"} {
+	for _, k := range []string{"service", "peer", "token", "player_id", "psn_id"} {
 		if n := countLogKey(idle, k); n != 1 {
 			t.Errorf("idle record: %s appears %d times, want 1: %s", k, n, idle)
 		}
 	}
 
 	removal := requireSingleRecord(t, out, "removing sign for departed host")
-	for _, k := range []string{"service", "peer", "token", "player_id", "account_id", "sign_id"} {
+	for _, k := range []string{"service", "peer", "token", "player_id", "psn_id", "sign_id"} {
 		if n := countLogKey(removal, k); n != 1 {
 			t.Errorf("removal record: %s appears %d times, want 1: %s", k, n, removal)
 		}
+	}
+}
+
+// TestBoundCharacterIdAndTargetKeyCoexist pins the pairing the restored
+// request-derived keys depend on: through the session's bound logger — the
+// same way dispatch binds handlers post-login — one record from a restored
+// site must carry the session's own slot as character_id and the slot the
+// request names as target_character_id, each exactly once and with distinct
+// values. The power stone registration line is the representative: the
+// session plays slot 5, the request registers slot 2.
+func TestBoundCharacterIdAndTargetKeyCoexist(t *testing.T) {
+	st, err := store.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	var logs syncBuffer
+	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	svc := New(config.Default(), log, authtoken.NewRegistry(), st)
+
+	pid, err := st.PlayerID(context.Background(), "comradesean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pid == 0 {
+		t.Fatal("store did not allocate a player id")
+	}
+
+	cs := &clientSession{
+		accountID:   "comradesean",
+		playerID:    pid,
+		characterID: 5,
+		log:         log.With("service", "game", "peer", "127.0.0.1:50000", "token", "abcd"),
+	}
+
+	raw, err := proto.Marshal(&ds2pb.RequestRegisterPowerStoneData{
+		CharacterId: proto.Uint32(2),
+		Increment:   proto.Uint32(100),
+		Data:        []byte{0x01, 0x02},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.handleRegisterPowerStoneData(cs.boundLog(), cs, raw); err != nil {
+		t.Fatal(err)
+	}
+
+	out := logs.String()
+	rec := requireSingleRecord(t, out, "power stone score registered")
+	for _, k := range []string{"service", "peer", "token", "player_id", "psn_id", "character_id", "target_character_id"} {
+		if n := countLogKey(rec, k); n != 1 {
+			t.Errorf("registration record: %s appears %d times, want 1: %s", k, n, rec)
+		}
+	}
+	if !strings.Contains(rec, "character_id=5") || !strings.Contains(rec, "target_character_id=2") {
+		t.Errorf("registration record: own slot and named slot must both appear with their values: %s", rec)
 	}
 }
 

@@ -173,15 +173,17 @@ func (cs *clientSession) setCharacterID(characterID uint32) {
 }
 
 // boundLog returns the session's connection logger with its identity bound:
-// player_id and account_id, plus character_id once a slot is set. Identity is
+// player_id and psn_id, plus character_id once a slot is set. Identity is
 // bound on demand rather than stored because setIdentity and setCharacterID
 // mutate the session after creation; a stored bound logger would go stale.
+// The account field keeps its Go name; only the log key says psn_id, the
+// one vocabulary for the PSN account across services.
 //
-// It binds even before login, where the zero player_id and empty account_id
+// It binds even before login, where the zero player_id and empty psn_id
 // are themselves information on teardown lines. The dispatch path instead
 // gates on identified() and keeps the transport logger pre-login.
 func (cs *clientSession) boundLog() *slog.Logger {
-	args := []any{"player_id", cs.playerID, "account_id", cs.accountID}
+	args := []any{"player_id", cs.playerID, "psn_id", cs.accountID}
 	if cs.characterID != 0 {
 		args = append(args, "character_id", cs.characterID)
 	}
