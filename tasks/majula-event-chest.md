@@ -21,8 +21,9 @@ Two open items closed by that run: the applier's resource repository **is** the 
 threshold reader uses (they are reached through different globals and might not have been), and
 **GATE A was already satisfied** — no separate condition to solve.
 
-To change the prize, edit `ItemLotParam2_SvrEvent` row `10045500` and push that file too; the size
-must stay identical, so rows can be rewritten but not added. To re-arm the chest afterwards, push a
+The prize is `ItemLotParam2_SvrEvent` row `10045500`, which the builder writes from the schedule's
+`items` array — changing a prize means editing the period, not a file. The pushed payload must stay
+the size the client loaded, so rows can be rewritten but not added. To re-arm the chest, push a
 higher threshold — the claim writes the threshold into the per-object counter, so each bump reopens
 it exactly once. That is the weekly rotation, and it is now ours to drive.
 
@@ -43,7 +44,10 @@ DSO_EVENT_SCHEDULE_MODE=dates                                  # dates = literal
 DSO_MAJULA_EVENT_LOCKOUT_COUNTER=1000                          # threshold-ladder base (default 1000)
 ```
 
-Per period it computes `index`, then pushes two files:
+Per period it computes `index`, then pushes two PARAM payloads, both
+reconstructed byte-exact in code (`internal/server/game/eventchestparam.go`)
+rather than read from operator-extracted files — no stock copies, no extra
+env vars:
 
 1. `ItemLotParam2_SvrEvent.param` with row `10045500`'s item at `+0x2C` set to
    the active period's `item` from the schedule file
@@ -66,8 +70,7 @@ written from the threshold on each claim, so it equals the last threshold succes
 that save. The base no longer has to be set by hand: each period pushes base+ordinal (dates mode)
 or base+cycle*n+ordinal (rotation), which outruns any threshold a previous period wrote, and the
 base covers what was already claimed before the schedule was switched on. (The old
-`DSO_EVENT_CHEST_THRESHOLD_BASE` of 2 was right during bring-up, where 1 was spent on the first
-live test.)
+base of 2 was right during bring-up, where 1 was spent on the first live test.)
 
 If the chest stops arming, that counter has caught up with the ladder — raise
 `DSO_MAJULA_EVENT_LOCKOUT_COUNTER`.
@@ -227,7 +230,7 @@ one we have never obtained.
 
 The weekly prizes carried quantities, and an `ITEM_LOT_PARAM2` row has a per-slot quantity byte at
 `+0x04` (`docs/regulation-format.md` section 8.1). The shipped event lots sit at quantity 1
-(pinned against the real file by `TestEventChestFieldOffsets`), so the official pushes almost
+(pinned against the real file by `TestSvrEventLotParamMatchesStockFile`), so the official pushes almost
 certainly wrote that byte along with the item id. The schedule now carries an optional `quantity`
 field per item (default 1, validated 1–255) and the builder writes it to the slot's `+0x04+j`
 byte.

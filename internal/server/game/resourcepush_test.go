@@ -12,11 +12,6 @@ import (
 // so the run has to stay correctly spaced as features come and go — and the
 // order has to hold, since the chest's prize must precede its arm.
 func TestLoginResourcePushesFollowConfig(t *testing.T) {
-	const (
-		lotFile    = "../../../data/regpush/stock/ItemLotParam2_SvrEvent.param"
-		onlineFile = "../../../data/regpush/stock/OnlineEventParam.param"
-	)
-
 	tests := []struct {
 		name     string
 		schedule *config.Schedule
@@ -52,21 +47,11 @@ func TestLoginResourcePushesFollowConfig(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// The chest's payloads are built from the operator's extracted game
-			// data, which lives in /data/ and is not in the repo. Without it the
-			// chest contributes no pushes, so a case that expects any would fail
-			// for a reason unrelated to the ordering under test. Skip the same way
-			// the other data-dependent tests in this package do.
-			if tc.schedule != nil && len(tc.schedule.Chest.Periods) > 0 {
-				mustReadOrSkip(t, lotFile)
-				mustReadOrSkip(t, onlineFile)
-			}
-
+			// The chest's payloads are reconstructed in code (eventchestparam.go),
+			// so every case runs everywhere: no extracted game data, no files.
 			svc, log, _ := testService(t)
 			svc.cfg.Schedule = tc.schedule
 			svc.cfg.ScheduleMode = config.ScheduleModeDates
-			svc.cfg.EventChestLotParamFile = lotFile
-			svc.cfg.EventChestOnlineEventFile = onlineFile
 
 			got := svc.loginResourcePushes(log)
 			if len(got) != len(tc.want) {

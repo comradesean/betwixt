@@ -154,17 +154,6 @@ type Config struct {
 	// the default leaves room for a loading hitch.
 	RegulationPushGapSeconds uint64
 
-	// EventChest* drive the Majula event chest, which is solved: a u16 claim
-	// threshold in OnlineEventParam row 0 gates it, and the prize is one row of
-	// ItemLotParam2_SvrEvent. Both are pushed over 0x038B. See
-	// tasks/majula-event-chest.md.
-	//
-	// The two *File entries are the stock params the payloads are built from.
-	// They are edited in place and must stay byte-identical in length to what the
-	// client loaded, or it discards them in silence.
-	EventChestLotParamFile    string
-	EventChestOnlineEventFile string
-
 	// ScheduleFile points at the JSON schedule file that dates the Majula
 	// event chest periods and obelisk states. Empty (the default) leaves
 	// both features off and the world stock; a reference file reproducing
@@ -333,8 +322,6 @@ func Load() (Config, error) {
 	c.RegulationPushVersionNew = envUint("DSO_REGULATION_PUSH_VERSION_NEW", c.RegulationPushVersionNew)
 	c.RegulationPushGapSeconds = envUint("DSO_REGULATION_PUSH_GAP_SECONDS", c.RegulationPushGapSeconds)
 
-	c.EventChestLotParamFile = envStr("DSO_EVENT_CHEST_LOT_PARAM_FILE", c.EventChestLotParamFile)
-	c.EventChestOnlineEventFile = envStr("DSO_EVENT_CHEST_ONLINE_EVENT_FILE", c.EventChestOnlineEventFile)
 	c.ScheduleFile = envStr("DSO_SCHEDULE_FILE", c.ScheduleFile)
 	c.ScheduleMode = ScheduleMode(envStr("DSO_EVENT_SCHEDULE_MODE", string(c.ScheduleMode)))
 	c.ScheduleReplayStart = envStr("DSO_EVENT_SCHEDULE_REPLAY_START", c.ScheduleReplayStart)
@@ -454,26 +441,6 @@ func (c Config) Validate() error {
 		if c.MajulaEventLockoutCounter > 0xFFFF || c.MajulaEventLockoutCounter+n > 0xFFFF {
 			return fmt.Errorf("config: DSO_MAJULA_EVENT_LOCKOUT_COUNTER %d plus %d chest periods "+
 				"exceeds the u16 threshold headroom (%d)", c.MajulaEventLockoutCounter, n, 0xFFFF)
-		}
-	}
-	// A schedule naming chest periods needs the two stock param files the
-	// chest payloads are built from: without them the feature is silently dead
-	// at every login (eventchest.go warns per login and pushes nothing), which
-	// is operator intent broken, not a soft condition. The check is
-	// existence-only -- parsing the contents stays a per-login warn, where a
-	// bad row is recoverable context. With no schedule (the default) it is
-	// skipped entirely: the stock world must still boot.
-	if c.Schedule != nil && len(c.Schedule.Chest.Periods) > 0 {
-		for _, pf := range []struct{ key, path string }{
-			{"DSO_EVENT_CHEST_LOT_PARAM_FILE", c.EventChestLotParamFile},
-			{"DSO_EVENT_CHEST_ONLINE_EVENT_FILE", c.EventChestOnlineEventFile},
-		} {
-			if pf.path == "" {
-				return fmt.Errorf("config: %s must be set when the schedule names chest periods", pf.key)
-			}
-			if _, err := os.Stat(pf.path); err != nil {
-				return fmt.Errorf("config: %s file %q: %w", pf.key, pf.path, err)
-			}
 		}
 	}
 	return nil

@@ -351,7 +351,8 @@ Row index entry:
 ```
 +0x00  u32  id
 +0x04  u32  dataOffset
-+0x08  u32  nameOffset   (0 in every regulation param)
++0x08  u32  nameOffset   (0 in the other regulation params surveyed; the chest's
+                          two files point every row at the trailing 4-byte string block)
 ```
 
 **Row size is not stored.** Derive it and validate:

@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"math"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -17,77 +16,52 @@ const (
 	stockOnlineParam = "../../../data/regpush/stock/OnlineEventParam.param"
 )
 
-// TestEventChestPayloadsKeepTheirSize guards the constraint that fails silently
-// on the console: the client compares a pushed param's size against the loaded
-// resource's and discards any mismatch without a word (0x770DE4).
-//
-// Editing in place cannot change a length, which is the point — but nothing
-// stops a future change from rebuilding a param instead, and the console would
-// not tell us. So the invariant is asserted here where it is loud.
-func TestEventChestPayloadsKeepTheirSize(t *testing.T) {
-	lot := mustReadOrSkip(t, stockLotParam)
-	before := len(lot)
-
-	if err := setParamRowU32(lot, eventChestLotRow, eventChestItemOffset, 5610000); err != nil {
-		t.Fatalf("set item: %v", err)
+// The two payloads are reconstructed in code from the table and layout in
+// eventchestparam.go rather than edited from extracted stock files, and the
+// client silently discards any push whose size differs from the resource it
+// loaded. So the reconstruction has to be byte-exact, not merely structurally
+// right, and these two tests pin it against the operator's extracted stock
+// copies whenever data/regpush/stock/ is present: the lot table rebuilt with
+// the stock chest row (the Torch the 2026-08-06 live claim handed over) and
+// the online-event file at the stock threshold (zero) must equal the files the
+// game shipped, byte for byte. A failure here means svrEventLotTable or one of
+// the builders has drifted from the real files — a mis-transcribed row, a
+// wrong offset, a weight that did not come across — and the push would be
+// discarded on the console without a word.
+func TestSvrEventLotParamMatchesStockFile(t *testing.T) {
+	want := mustReadOrSkip(t, stockLotParam)
+	got, err := buildSvrEventLotParam([]config.ChestItem{{Item: 60420000, Quantity: 1}})
+	if err != nil {
+		t.Fatalf("build stock lot param: %v", err)
 	}
-	if err := setParamRowU8(lot, eventChestLotRow, eventChestQuantityOffset, 3); err != nil {
-		t.Fatalf("set quantity: %v", err)
-	}
-	if len(lot) != before {
-		t.Fatalf("lot param changed length: %d -> %d", before, len(lot))
-	}
-
-	online := mustReadOrSkip(t, stockOnlineParam)
-	before = len(online)
-	if err := setParamRowU16(online, 0, eventChestThresholdOffset, 7); err != nil {
-		t.Fatalf("set threshold: %v", err)
-	}
-	if len(online) != before {
-		t.Fatalf("online event param changed length: %d -> %d", before, len(online))
-	}
+	requireSameBytes(t, got, want, "ItemLotParam2_SvrEvent.param")
 }
 
-// TestEventChestFieldOffsets pins the field offsets against the real files.
-//
-// The item offset is not a guess: the stock row holds 0x0399EFA0 = 60420000, and
-// the chest handed over a Torch on 2026-08-06. If a future edit moves this
-// constant, that live evidence is what it would be contradicting.
-func TestEventChestFieldOffsets(t *testing.T) {
-	lot := mustReadOrSkip(t, stockLotParam)
-	row, err := paramRowOffset(lot, eventChestLotRow)
-	if err != nil {
-		t.Fatalf("row %d not found: %v", eventChestLotRow, err)
-	}
-	if got := binary.BigEndian.Uint32(lot[row+eventChestItemOffset:]); got != 60420000 {
-		t.Errorf("stock item id = %d, want 60420000 (Torch, confirmed by live claim)", got)
-	}
-	// The quantity byte backs the schedule's quantity field: the shipped event
-	// lots sit at 1 (docs/regulation-format.md section 8.1). If a future layout
-	// reading moved this byte, quantity pushes would silently hit the wrong field.
-	if got := lot[row+eventChestQuantityOffset]; got != 1 {
-		t.Errorf("stock quantity byte = %d, want 1 (shipped event lots are single-quantity)", got)
-	}
-
-	online := mustReadOrSkip(t, stockOnlineParam)
-	row, err = paramRowOffset(online, 0)
-	if err != nil {
-		t.Fatalf("OnlineEventParam row 0 not found: %v", err)
-	}
-	if got := binary.BigEndian.Uint16(online[row+eventChestThresholdOffset:]); got != 0 {
-		t.Errorf("stock threshold = %d, want 0 — the reason the chest never armed offline", got)
-	}
+func TestOnlineEventParamMatchesStockFile(t *testing.T) {
+	want := mustReadOrSkip(t, stockOnlineParam)
+	// Every calibration ever published carries a zero threshold: the reason
+	// the chest never armed offline (see eventchest.go).
+	got := buildOnlineEventParam(0)
+	requireSameBytes(t, got, want, "OnlineEventParam.param")
 }
 
-// TestParamRowOffsetRejectsMissingRows — a silent zero here would write the item
-// id over a param header and push a corrupt file.
-func TestParamRowOffsetRejectsMissingRows(t *testing.T) {
-	lot := mustReadOrSkip(t, stockLotParam)
-	if _, err := paramRowOffset(lot, 999999999); err == nil {
-		t.Error("paramRowOffset accepted a row id that does not exist")
+// requireSameBytes reports the first difference with its offset: a
+// byte-for-byte mismatch localizes a transcription bug to the exact field.
+func requireSameBytes(t *testing.T, got, want []byte, what string) {
+	t.Helper()
+	if bytes.Equal(got, want) {
+		return
 	}
-	if err := setParamRowU32(lot, 999999999, eventChestItemOffset, 1); err == nil {
-		t.Error("setParamRowU32 accepted a row id that does not exist")
+	if len(got) != len(want) {
+		t.Errorf("%s: length %d, stock %d", what, len(got), len(want))
+	}
+	n := min(len(got), len(want))
+	for i := range n {
+		if got[i] != want[i] {
+			t.Errorf("%s: first difference at 0x%04X: built %#02x, stock %#02x",
+				what, i, got[i], want[i])
+			return
+		}
 	}
 }
 
@@ -95,10 +69,437 @@ func mustReadOrSkip(t *testing.T, path string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(path)
 	if err != nil {
-		// /data/ is not in the repo; these are extracted from game data.
-		t.Skipf("stock param not built: %v", err)
+		// data/regpush/stock/ holds the operator's extracted stock copies. Like
+		// the rest of /data/ it is not in the repo; the drift tests skip without
+		// it, and the builder tests below cover the layout everywhere else.
+		t.Skipf("stock param not present: %v", err)
 	}
 	return b
+}
+
+// TestEventChestPayloadsKeepTheirSize guards the constraint that fails silently
+// on the console: the client compares a pushed param's size against the loaded
+// resource's and discards any mismatch without a word (0x770DE4).
+//
+// The builders allocate their own buffers, so the size can only change if the
+// layout constants do — but the console would not tell us. So the invariant is
+// asserted here where it is loud: the lot file is exactly the stock 4420 bytes
+// and the online file exactly the stock 96, whatever the period carries and
+// whatever threshold rides in it.
+func TestEventChestPayloadsKeepTheirSize(t *testing.T) {
+	one, err := buildSvrEventLotParam([]config.ChestItem{{Item: 60420000, Quantity: 1}})
+	if err != nil {
+		t.Fatalf("build one-item lot: %v", err)
+	}
+	ten := make([]config.ChestItem, chestSlotCount)
+	for j := range ten {
+		ten[j] = config.ChestItem{Item: uint64(100 + j), Quantity: 1}
+	}
+	full, err := buildSvrEventLotParam(ten)
+	if err != nil {
+		t.Fatalf("build ten-item lot: %v", err)
+	}
+	if len(one) != 4420 || len(full) != 4420 {
+		t.Errorf("lot sizes = %d and %d, want the stock 4420 both ways",
+			len(one), len(full))
+	}
+	if a, b := len(buildOnlineEventParam(0)), len(buildOnlineEventParam(0xFFFF)); a != 96 || b != 96 {
+		t.Errorf("online event sizes = %d and %d, want the stock 96 both ways", a, b)
+	}
+}
+
+// Row-layout literals from docs/regulation-format.md sections 8.1 and 8.5,
+// used by the builder, header and push tests below. Deliberately not the
+// production constants: these tests anchor the constants against the
+// documentation and the stock files, so they must not move when the production
+// code does.
+const (
+	testSlotCount  = 10   // slots per ITEM_LOT_PARAM2 row (section 8.1)
+	testSentinelID = 10   // the unused-slot id is 10, not 0 (section 8.1)
+	testQtyOffset  = 0x04 // quantity byte of slot 0; slot j at +0x04+j
+	testEnableOff  = 0x22 // enable flag of slot 0; slot j at +0x22+j
+	testItemOffset = 0x2C // item id of slot 0 (u32be); slot j at +0x2C+4j
+	testWeightOff  = 0x54 // weight of slot 0 (f32be); slot j at +0x54+4j
+	testSlotStride = 4    // byte distance between consecutive slots' u32 fields
+	testThrOffset  = 0x4E // OnlineEventParam threshold: row 0 at 0x4C plus 2
+)
+
+// The chest row has exactly ten slots. A period carrying zero or more than ten
+// items cannot be written into it, and the builder must say so rather than
+// silently dropping items or running past the row.
+func TestBuildSvrEventLotParamItemCountBounds(t *testing.T) {
+	if _, err := buildSvrEventLotParam(nil); err == nil {
+		t.Error("zero items accepted; want an error")
+	}
+	eleven := make([]config.ChestItem, testSlotCount+1)
+	if _, err := buildSvrEventLotParam(eleven); err == nil {
+		t.Error("eleven items accepted; want an error")
+	}
+	one := []config.ChestItem{{Item: 60420000, Quantity: 1}}
+	if _, err := buildSvrEventLotParam(one); err != nil {
+		t.Errorf("one item rejected: %v", err)
+	}
+	ten := make([]config.ChestItem, testSlotCount)
+	for j := range ten {
+		ten[j] = config.ChestItem{Item: uint64(100 + j), Quantity: 1}
+	}
+	if _, err := buildSvrEventLotParam(ten); err != nil {
+		t.Errorf("ten items rejected: %v", err)
+	}
+}
+
+// TestBuildSvrEventLotParamWritesChestRowSlots pins the builder's full slot
+// layout for the chest row: the push-level tests assert only slot 0's id and
+// quantity, so a stride or offset regression in the per-slot loop would pass
+// CI unnoticed. This drives the builder directly with a two-item period and
+// checks id, quantity, enable flag and weight for every used slot, that the
+// unused slots carry the stock sentinel, and that the stock chest contents
+// (the Torch) are gone from every slot.
+func TestBuildSvrEventLotParamWritesChestRowSlots(t *testing.T) {
+	items := []config.ChestItem{
+		{Item: 61100000, Quantity: 2},
+		{Item: 61110000, Quantity: 3},
+	}
+	buf, err := buildSvrEventLotParam(items)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	row := lotRowOffset(t, buf, eventChestLotRow)
+
+	// The row keeps the stock chest row's header: 03 01, then the documented
+	// zeros. Only the slots are rewritten.
+	if got := buf[row : row+4]; !bytes.Equal(got, []byte{0x03, 0x01, 0x00, 0x00}) {
+		t.Errorf("chest row header = % x, want 03 01 00 00", got)
+	}
+
+	wantWeight := math.Float32bits(1.0)
+	for j, it := range items {
+		if got := binary.BigEndian.Uint32(buf[row+testItemOffset+j*testSlotStride:]); got != uint32(it.Item) {
+			t.Errorf("slot %d: item id = %d, want %d", j, got, it.Item)
+		}
+		if got := buf[row+testQtyOffset+j]; got != it.Quantity {
+			t.Errorf("slot %d: quantity = %d, want %d", j, got, it.Quantity)
+		}
+		if got := buf[row+testEnableOff+j]; got != 1 {
+			t.Errorf("slot %d: enable = %d, want 1", j, got)
+		}
+		if got := binary.BigEndian.Uint32(buf[row+testWeightOff+j*testSlotStride:]); got != wantWeight {
+			t.Errorf("slot %d: weight bits = %#08x, want %#08x", j, got, wantWeight)
+		}
+	}
+	checkSentinelSlots(t, buf, row, len(items))
+}
+
+// TestBuildSvrEventLotParamKeepsStockRows spot-checks rows the chest write must
+// not touch, against the values docs/regulation-format.md section 8.1 documents
+// independently of the table: lot 11280's titanite weights, and the soul lot
+// 90000000's shape section 8.1 flags as unresolved — three item slots but four
+// non-zero weights, the sentinel id in the fourth slot, and enable flags zero
+// despite non-zero quantities. The table records the stock as shipped; these
+// tests pin that the builder writes it back out.
+func TestBuildSvrEventLotParamKeepsStockRows(t *testing.T) {
+	buf, err := buildSvrEventLotParam([]config.ChestItem{{Item: 60420000, Quantity: 1}})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+
+	t.Run("11280 weighted titanite lot", func(t *testing.T) {
+		row := lotRowOffset(t, buf, 11280)
+		if got := buf[row : row+4]; !bytes.Equal(got, []byte{0x00, 0x01, 0x00, 0x00}) {
+			t.Errorf("row header = % x, want 00 01 00 00", got)
+		}
+		want := []struct {
+			id     uint32
+			weight float32
+		}{
+			{60980000, 90}, // Titanite Chunk
+			{60990000, 5},  // Titanite Slab
+			{61000000, 3},  // Twinkling Titanite
+			{61030000, 2},  // Petrified Dragon Bone
+		}
+		for j, w := range want {
+			if got := binary.BigEndian.Uint32(buf[row+testItemOffset+j*testSlotStride:]); got != w.id {
+				t.Errorf("slot %d: item id = %d, want %d", j, got, w.id)
+			}
+			if got := buf[row+testQtyOffset+j]; got != 1 {
+				t.Errorf("slot %d: quantity = %d, want 1", j, got)
+			}
+			if got := buf[row+testEnableOff+j]; got != 1 {
+				t.Errorf("slot %d: enable = %d, want 1", j, got)
+			}
+			wantBits := math.Float32bits(w.weight)
+			if got := binary.BigEndian.Uint32(buf[row+testWeightOff+j*testSlotStride:]); got != wantBits {
+				t.Errorf("slot %d: weight bits = %#08x, want %#08x (%g)", j, got, wantBits, w.weight)
+			}
+		}
+		checkSentinelSlots(t, buf, row, len(want))
+	})
+
+	t.Run("90000000 soul lot", func(t *testing.T) {
+		row := lotRowOffset(t, buf, 90000000)
+		if got := buf[row : row+4]; !bytes.Equal(got, []byte{0x00, 0x03, 0x00, 0x00}) {
+			t.Errorf("row header = % x, want 00 03 00 00", got)
+		}
+		want := []struct {
+			id     uint32
+			qty    uint8
+			weight float32
+		}{
+			{1000000, 10, 100},
+			{1000000, 20, 0.25},
+			{1000000, 30, 0.25},
+			{testSentinelID, 0, 0.25},
+		}
+		for j, w := range want {
+			if got := binary.BigEndian.Uint32(buf[row+testItemOffset+j*testSlotStride:]); got != w.id {
+				t.Errorf("slot %d: item id = %d, want %d", j, got, w.id)
+			}
+			if got := buf[row+testQtyOffset+j]; got != w.qty {
+				t.Errorf("slot %d: quantity = %d, want %d", j, got, w.qty)
+			}
+			// The enable flags are zero despite the non-zero quantities —
+			// recorded as shipped; the 1:1 reading of the format does not
+			// predict it (section 8.1's open caveat).
+			if got := buf[row+testEnableOff+j]; got != 0 {
+				t.Errorf("slot %d: enable = %d, want 0", j, got)
+			}
+			wantBits := math.Float32bits(w.weight)
+			if got := binary.BigEndian.Uint32(buf[row+testWeightOff+j*testSlotStride:]); got != wantBits {
+				t.Errorf("slot %d: weight bits = %#08x, want %#08x", j, got, wantBits)
+			}
+		}
+		checkSentinelSlots(t, buf, row, len(want))
+	})
+
+	t.Run("row 0 empty placeholder", func(t *testing.T) {
+		row := lotRowOffset(t, buf, 0)
+		if got := buf[row : row+4]; !bytes.Equal(got, []byte{0x00, 0x01, 0x00, 0x00}) {
+			t.Errorf("row header = % x, want 00 01 00 00", got)
+		}
+		checkSentinelSlots(t, buf, row, 0)
+	})
+}
+
+// TestBuildSvrEventLotParamHeaderAndIndex pins the PARAM header and row index
+// of the built lot file against docs/regulation-format.md section 8, including
+// the row-size derivation the doc says every param must satisfy. The stock
+// file is 4420 bytes: the 0x40 header, 32 index entries of 12 bytes, 32 rows
+// of 124 bytes, and the four-byte zero string tail every nameOffset points at.
+func TestBuildSvrEventLotParamHeaderAndIndex(t *testing.T) {
+	const (
+		stringsOff = 0x1140
+		firstRow   = 0x1C0
+		rowCount   = 32
+		rowSize    = 124
+		total      = 4420
+	)
+
+	buf, err := buildSvrEventLotParam([]config.ChestItem{{Item: 60420000, Quantity: 1}})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if len(buf) != total {
+		t.Fatalf("built length = %d, want the stock %d", len(buf), total)
+	}
+	if got := binary.BigEndian.Uint32(buf[0x00:]); got != stringsOff {
+		t.Errorf("stringsOffset = %#04x, want %#04x", got, stringsOff)
+	}
+	if got := binary.BigEndian.Uint16(buf[0x04:]); got != 0 {
+		t.Errorf("+0x04 = %d, want the documented zero", got)
+	}
+	if got := binary.BigEndian.Uint16(buf[0x06:]); got != 0 {
+		t.Errorf("flag = %d, want 0", got)
+	}
+	if got := binary.BigEndian.Uint16(buf[0x08:]); got != 2 {
+		t.Errorf("paramdefDataVersion = %d, want 2", got)
+	}
+	if got := int(binary.BigEndian.Uint16(buf[0x0A:])); got != rowCount {
+		t.Fatalf("rowCount = %d, want %d", got, rowCount)
+	}
+	if len(svrEventLotTable) != rowCount {
+		t.Fatalf("svrEventLotTable has %d rows, the stock file has %d",
+			len(svrEventLotTable), rowCount)
+	}
+
+	// The type name is NUL-terminated and space-padded to 0x2C.
+	if got := string(buf[0x0C:0x1B]); got != "ITEM_LOT_PARAM2" {
+		t.Errorf("paramType = %q, want ITEM_LOT_PARAM2", got)
+	}
+	if buf[0x1B] != 0 {
+		t.Errorf("paramType terminator at 0x1B = %#02x, want NUL", buf[0x1B])
+	}
+	for i := 0x1C; i < 0x2C; i++ {
+		if buf[i] != ' ' {
+			t.Fatalf("paramType padding at %#02x = %q, want space", i, buf[i])
+		}
+	}
+	if got := buf[0x2C:0x30]; !bytes.Equal(got, []byte{0xFF, 0x03, 0x01, 0xFF}) {
+		t.Errorf("magic = % x, want ff 03 01 ff", got)
+	}
+	if got := binary.BigEndian.Uint32(buf[0x30:]); got != firstRow {
+		t.Errorf("firstRowDataOffset = %#04x, want %#04x", got, firstRow)
+	}
+	for i := 0x34; i < 0x40; i++ {
+		if buf[i] != 0 {
+			t.Fatalf("reserved byte at %#02x = %#02x, want 0", i, buf[i])
+		}
+	}
+
+	// The derivation section 8 says every param must satisfy.
+	if (stringsOff-firstRow)/rowCount != rowSize {
+		t.Errorf("derived row size = %d, want %d", (stringsOff-firstRow)/rowCount, rowSize)
+	}
+	if firstRow+rowCount*rowSize != stringsOff {
+		t.Error("firstRowDataOffset + rowCount*rowSize != stringsOffset")
+	}
+
+	// Index: one (id, dataOffset, nameOffset) triple per table row.
+	for i, lot := range svrEventLotTable {
+		e := 0x40 + i*12
+		if got := binary.BigEndian.Uint32(buf[e:]); got != lot.id {
+			t.Errorf("index %d: id = %d, want %d", i, got, lot.id)
+		}
+		if got := binary.BigEndian.Uint32(buf[e+4:]); got != uint32(firstRow+i*rowSize) {
+			t.Errorf("index %d: dataOffset = %#04x, want %#04x", i, got, firstRow+i*rowSize)
+		}
+		if got := binary.BigEndian.Uint32(buf[e+8:]); got != stringsOff {
+			t.Errorf("index %d: nameOffset = %#04x, want %#04x", i, got, stringsOff)
+		}
+	}
+
+	// The four-byte zero string tail.
+	for i := stringsOff; i < total; i++ {
+		if buf[i] != 0 {
+			t.Fatalf("string tail byte at %#04x = %#02x, want 0", i, buf[i])
+		}
+	}
+}
+
+// TestBuildOnlineEventParamLayout pins the ONLINE_EVENT_PARAM reconstruction
+// against docs/regulation-format.md sections 8 and 8.5: one row, the threshold
+// as the u16 at row+2 (the arm method at 0x58E360 reads it there), everything
+// else zero — including the twelve reserved bytes at +0x34 and the four-byte
+// string tail. The threshold is deliberately non-zero here so the layout test
+// also proves the write lands at the documented offset; the zero case is the
+// stock file the drift test pins.
+func TestBuildOnlineEventParamLayout(t *testing.T) {
+	const (
+		threshold  = 0x1234
+		stringsOff = 0x5C
+		firstRow   = 0x4C
+		total      = 96
+	)
+
+	buf := buildOnlineEventParam(threshold)
+
+	if len(buf) != total {
+		t.Fatalf("built length = %d, want the stock %d", len(buf), total)
+	}
+	if got := binary.BigEndian.Uint32(buf[0x00:]); got != stringsOff {
+		t.Errorf("stringsOffset = %#04x, want %#04x", got, stringsOff)
+	}
+	if got := binary.BigEndian.Uint16(buf[0x04:]); got != 0 {
+		t.Errorf("+0x04 = %d, want the documented zero", got)
+	}
+	if got := binary.BigEndian.Uint16(buf[0x06:]); got != 0 {
+		t.Errorf("flag = %d, want 0", got)
+	}
+	if got := binary.BigEndian.Uint16(buf[0x08:]); got != 4 {
+		t.Errorf("paramdefDataVersion = %d, want 4", got)
+	}
+	if got := int(binary.BigEndian.Uint16(buf[0x0A:])); got != 1 {
+		t.Errorf("rowCount = %d, want 1", got)
+	}
+	if got := string(buf[0x0C:0x1E]); got != "ONLINE_EVENT_PARAM" {
+		t.Errorf("paramType = %q, want ONLINE_EVENT_PARAM", got)
+	}
+	if buf[0x1E] != 0 {
+		t.Errorf("paramType terminator at 0x1E = %#02x, want NUL", buf[0x1E])
+	}
+	for i := 0x1F; i < 0x2C; i++ {
+		if buf[i] != ' ' {
+			t.Fatalf("paramType padding at %#02x = %q, want space", i, buf[i])
+		}
+	}
+	if got := buf[0x2C:0x30]; !bytes.Equal(got, []byte{0xFF, 0x03, 0x01, 0xFF}) {
+		t.Errorf("magic = % x, want ff 03 01 ff", got)
+	}
+	if got := binary.BigEndian.Uint32(buf[0x30:]); got != firstRow {
+		t.Errorf("firstRowDataOffset = %#04x, want %#04x", got, firstRow)
+	}
+	for i := 0x34; i < 0x40; i++ {
+		if buf[i] != 0 {
+			t.Fatalf("reserved byte at %#02x = %#02x, want 0", i, buf[i])
+		}
+	}
+
+	// Index: the single row, id 0.
+	if got := binary.BigEndian.Uint32(buf[0x40:]); got != 0 {
+		t.Errorf("index id = %d, want 0", got)
+	}
+	if got := binary.BigEndian.Uint32(buf[0x44:]); got != firstRow {
+		t.Errorf("index dataOffset = %#04x, want %#04x", got, firstRow)
+	}
+	if got := binary.BigEndian.Uint32(buf[0x48:]); got != stringsOff {
+		t.Errorf("index nameOffset = %#04x, want %#04x", got, stringsOff)
+	}
+
+	// The row: the threshold and nothing else.
+	if got := binary.BigEndian.Uint16(buf[testThrOffset:]); got != threshold {
+		t.Errorf("threshold at %#04x = %d, want %#04x", testThrOffset, got, threshold)
+	}
+	for i := firstRow; i < firstRow+16; i++ {
+		if i >= testThrOffset && i < testThrOffset+2 {
+			continue
+		}
+		if buf[i] != 0 {
+			t.Errorf("row byte at %#04x = %#02x, want 0 (the stock row is all zero)", i, buf[i])
+		}
+	}
+
+	// The string tail.
+	for i := stringsOff; i < total; i++ {
+		if buf[i] != 0 {
+			t.Fatalf("string tail byte at %#04x = %#02x, want 0", i, buf[i])
+		}
+	}
+}
+
+// checkSentinelSlots verifies every slot from first on carries the stock
+// unused-slot shape: sentinel id, zero quantity, enable and weight.
+func checkSentinelSlots(t *testing.T, buf []byte, row, first int) {
+	t.Helper()
+	for j := first; j < testSlotCount; j++ {
+		if got := binary.BigEndian.Uint32(buf[row+testItemOffset+j*testSlotStride:]); got != testSentinelID {
+			t.Errorf("slot %d: id = %d, want sentinel %d", j, got, testSentinelID)
+		}
+		if got := buf[row+testQtyOffset+j]; got != 0 {
+			t.Errorf("slot %d: quantity = %d, want 0", j, got)
+		}
+		if got := buf[row+testEnableOff+j]; got != 0 {
+			t.Errorf("slot %d: enable = %d, want 0", j, got)
+		}
+		if got := binary.BigEndian.Uint32(buf[row+testWeightOff+j*testSlotStride:]); got != 0 {
+			t.Errorf("slot %d: weight bits = %#08x, want 0", j, got)
+		}
+	}
+}
+
+// lotRowOffset reads a row's data offset back out of a built file's own index,
+// the way a param consumer would: rowCount from the header at +0x0A, then the
+// (id, dataOffset, nameOffset) triples from +0x40. Going through the index
+// keeps the row tests honest about the index as well as the rows.
+func lotRowOffset(t *testing.T, buf []byte, id uint32) int {
+	t.Helper()
+	rowCount := int(binary.BigEndian.Uint16(buf[0x0A:]))
+	for i := range rowCount {
+		e := 0x40 + i*12
+		if binary.BigEndian.Uint32(buf[e:]) == id {
+			return int(binary.BigEndian.Uint32(buf[e+4:]))
+		}
+	}
+	t.Fatalf("row id %d not present in the built index", id)
+	return 0
 }
 
 // The selection math both consumers share (schedule.go). Dates mode matches
@@ -284,35 +685,14 @@ func TestChestThresholdLadderIsMonotonic(t *testing.T) {
 	}
 }
 
-// writeSyntheticParam builds a minimal valid PARAM file: the layout is fully
-// determined by paramRowOffset's contract (rowCount at +0x0A, an index of
-// (id, dataOffset, nameOffset) triples at +0x40), so the selection and
-// threshold wiring can be tested everywhere — not only on a machine with the
-// operator's extracted game data in /data/.
-func writeSyntheticParam(t *testing.T, dir, name string, rowID uint32, rowLen int) string {
-	t.Helper()
-	const indexAt = 0x40
-	dataAt := indexAt + 12
-	buf := make([]byte, dataAt+rowLen)
-	binary.BigEndian.PutUint16(buf[0x0A:], 1)                   // one row
-	binary.BigEndian.PutUint32(buf[indexAt:], rowID)            // row id
-	binary.BigEndian.PutUint32(buf[indexAt+4:], uint32(dataAt)) // data offset
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, buf, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
+// The push path, end to end and without any stock files: eventChestPushes
+// drives the same builders the drift tests pin above, so the payloads are
+// reconstructed in code. What the tests below check is the selection and
+// threshold wiring around the builders — which period's items land in the
+// chest row, which threshold rides the online file, in which order, and that
+// nothing is pushed when nothing is active.
 
 func TestEventChestPushesSelectActivePeriod(t *testing.T) {
-	dir := t.TempDir()
-	// The lot row must be big enough for the widest write setChestSlots makes:
-	// the weight field of the last used slot (0x54 + 4*(n-1) + 4). Ten slots
-	// need 0x54+40 = 0x7C bytes; use the full stock row length so the synthetic
-	// file matches what the real param carries.
-	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x7C)
-	onlinePath := writeSyntheticParam(t, dir, "online.param", 0, eventChestThresholdOffset+2)
-
 	hour := time.Hour
 	now := time.Now()
 	periods := []config.ChestPeriod{
@@ -356,163 +736,70 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 			svc.cfg.Schedule = &config.Schedule{Chest: config.ChestSection{Periods: periods}}
 			svc.cfg.ScheduleMode = tc.mode
 			svc.cfg.ScheduleReplayStart = tc.replayStart
-			svc.cfg.EventChestLotParamFile = lotPath
-			svc.cfg.EventChestOnlineEventFile = onlinePath
+			svc.cfg.MajulaEventLockoutCounter = 1000
 
-			pushes := svc.eventChestPushes(log)
+			// Through the source table, so the entries carry their feature
+			// names. The chest is the only source that contributes: the
+			// default config has no regulation push file and the schedule has
+			// no obelisk states.
+			pushes := svc.loginResourcePushes(log)
 			if len(pushes) != 2 {
 				t.Fatalf("got %d pushes, want 2 (lot, then arm)", len(pushes))
 			}
-			if pushes[0].path != svrEventLotParamName || pushes[1].path != onlineEventParamName {
-				t.Fatalf("push order = %q then %q, want lot before arm",
-					pushes[0].path, pushes[1].path)
+			// The lot goes first so that if only one lands, the chest stays
+			// shut rather than opening on the wrong prize.
+			if key := pushes[0].feature + ":" + pushes[0].path; key != "event_chest:"+svrEventLotParamName {
+				t.Fatalf("push 0 = %q, want the lot first", key)
+			}
+			if key := pushes[1].feature + ":" + pushes[1].path; key != "event_chest:"+onlineEventParamName {
+				t.Fatalf("push 1 = %q, want the arm second", key)
 			}
 
-			row, err := paramRowOffset(pushes[0].data, eventChestLotRow)
-			if err != nil {
-				t.Fatalf("lot row: %v", err)
+			// The lot payload is the reconstructed stock table at the exact
+			// stock size, with the period's items in the chest row.
+			lot := pushes[0].data
+			if len(lot) != 4420 {
+				t.Fatalf("lot payload = %d bytes, want the stock 4420", len(lot))
 			}
-			if item := binary.BigEndian.Uint32(pushes[0].data[row+eventChestItemOffset:]); item != tc.wantItem {
+			row := lotRowOffset(t, lot, eventChestLotRow)
+			if item := binary.BigEndian.Uint32(lot[row+testItemOffset:]); item != tc.wantItem {
 				t.Errorf("item = %d, want %d", item, tc.wantItem)
 			}
-			if qty := pushes[0].data[row+eventChestQuantityOffset]; qty != tc.wantQty {
+			if qty := lot[row+testQtyOffset]; qty != tc.wantQty {
 				t.Errorf("quantity = %d, want %d", qty, tc.wantQty)
 			}
-			row, err = paramRowOffset(pushes[1].data, 0)
-			if err != nil {
-				t.Fatalf("online row: %v", err)
+			if got := lot[row+testEnableOff]; got != 1 {
+				t.Errorf("enable = %d, want 1", got)
 			}
-			if thresh := binary.BigEndian.Uint16(pushes[1].data[row+eventChestThresholdOffset:]); thresh != tc.wantThresh {
+			if bits := binary.BigEndian.Uint32(lot[row+testWeightOff:]); bits != math.Float32bits(1.0) {
+				t.Errorf("weight bits = %#08x, want %#08x (1.0)", bits, math.Float32bits(1.0))
+			}
+			// The period carries one item, so every slot after it is sentinel.
+			checkSentinelSlots(t, lot, row, 1)
+
+			// The online payload carries the ladder's threshold at row+2.
+			online := pushes[1].data
+			if len(online) != 96 {
+				t.Fatalf("online payload = %d bytes, want the stock 96", len(online))
+			}
+			if thresh := binary.BigEndian.Uint16(online[testThrOffset:]); thresh != tc.wantThresh {
 				t.Errorf("threshold = %d, want %d", thresh, tc.wantThresh)
 			}
 		})
 	}
 }
 
-// TestSetChestSlotsWritesEveryFieldOfEveryUsedSlot pins the builder's full
-// slot layout: the push-level test above asserts only slot 0's id and
-// quantity, so a stride or offset regression in the per-slot loop would pass
-// CI unnoticed. This drives setChestSlots directly on a row seeded with the
-// stock layout (slot 0 = Torch, slots 1-9 sentinel) and checks id, quantity,
-// enable flag and weight for every USED slot, that unused slots keep their
-// stock values, and that the header bytes are untouched.
-func TestSetChestSlotsWritesEveryFieldOfEveryUsedSlot(t *testing.T) {
-	dir := t.TempDir()
-	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x7C)
-	data, err := os.ReadFile(lotPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	row := 0x4C // writeSyntheticParam packs one row right after the index
-	// Seed the stock layout: slot 0 = 60420000 qty 1 enable 1 weight 1.0,
-	// slots 1-9 sentinel id 10 with zero quantity/enable/weight.
-	for j := range chestSlotCount {
-		binary.BigEndian.PutUint32(data[row+eventChestItemOffset+j*chestSlotStride:], 10)
-	}
-	data[row+eventChestQuantityOffset] = 1
-	data[row+eventChestEnableOffset] = 1
-	binary.BigEndian.PutUint32(data[row+eventChestItemOffset:], 60420000)
-	binary.BigEndian.PutUint32(data[row+eventChestWeightOffset:], math.Float32bits(1.0))
-	headerBefore := append([]byte(nil), data[row:row+4]...)
-
-	items := []config.ChestItem{
-		{Item: 61100000, Quantity: 2},
-		{Item: 61110000, Quantity: 3},
-	}
-	if err := setChestSlots(data, eventChestLotRow, items); err != nil {
-		t.Fatalf("setChestSlots: %v", err)
-	}
-
-	wantWeight := math.Float32bits(1.0)
-	for j, it := range items {
-		if got := binary.BigEndian.Uint32(data[row+eventChestItemOffset+j*chestSlotStride:]); got != uint32(it.Item) {
-			t.Errorf("slot %d: item id = %d, want %d", j, got, it.Item)
-		}
-		if got := data[row+eventChestQuantityOffset+j]; got != it.Quantity {
-			t.Errorf("slot %d: quantity = %d, want %d", j, got, it.Quantity)
-		}
-		if got := data[row+eventChestEnableOffset+j]; got != 1 {
-			t.Errorf("slot %d: enable = %d, want 1", j, got)
-		}
-		if got := binary.BigEndian.Uint32(data[row+eventChestWeightOffset+j*chestSlotStride:]); got != wantWeight {
-			t.Errorf("slot %d: weight bits = %#08x, want %#08x", j, got, wantWeight)
-		}
-	}
-	// Unused slots keep the stock sentinel; the header is never touched.
-	for j := len(items); j < chestSlotCount; j++ {
-		if got := binary.BigEndian.Uint32(data[row+eventChestItemOffset+j*chestSlotStride:]); got != 10 {
-			t.Errorf("slot %d: unused id = %d, want sentinel 10", j, got)
-		}
-		if got := data[row+eventChestQuantityOffset+j]; got != 0 {
-			t.Errorf("slot %d: unused quantity = %d, want 0", j, got)
-		}
-		if got := data[row+eventChestEnableOffset+j]; got != 0 {
-			t.Errorf("slot %d: unused enable = %d, want 0", j, got)
-		}
-		if got := binary.BigEndian.Uint32(data[row+eventChestWeightOffset+j*chestSlotStride:]); got != 0 {
-			t.Errorf("slot %d: unused weight bits = %#08x, want 0", j, got)
-		}
-	}
-	if !bytes.Equal(headerBefore, data[row:row+4]) {
-		t.Error("setChestSlots touched the header bytes")
-	}
-}
-
-// TestSetChestSlotsRejectsTruncatedRow pins the bounds check to the HIGHEST
-// byte written - the weight of the last used slot. A row truncated between
-// the item-id fields and the weight field used to slip past a check based on
-// the id offset and then panic in the weight write; the check now guards the
-// weight offset, so truncation is a clean error the caller logs and survives.
-func TestSetChestSlotsRejectsTruncatedRow(t *testing.T) {
-	dir := t.TempDir()
-	// 0x34 bytes of row data: room for the id/quantity/enable writes of one
-	// slot, but the weight field at +0x54 runs past the end.
-	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x34)
-	data, err := os.ReadFile(lotPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := []config.ChestItem{{Item: 222, Quantity: 1}}
-	if err := setChestSlots(data, eventChestLotRow, items); err == nil {
-		t.Error("truncated row accepted a one-item period; want a bounds error")
-	}
-
-	// Ten items must fit the stock row exactly (0x54+40 = 0x7C), and eleven
-	// are refused by the count guard before any write.
-	full := writeSyntheticParam(t, dir, "full.param", eventChestLotRow, 0x7C)
-	fullData, err := os.ReadFile(full)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ten := make([]config.ChestItem, chestSlotCount)
-	for j := range ten {
-		ten[j] = config.ChestItem{Item: uint64(100 + j), Quantity: 1}
-	}
-	if err := setChestSlots(fullData, eventChestLotRow, ten); err != nil {
-		t.Errorf("ten items on a full row: %v", err)
-	}
-	if err := setChestSlots(fullData, eventChestLotRow, append(ten, config.ChestItem{Item: 999})); err == nil {
-		t.Error("eleven items accepted; want the slot-count error")
-	}
-}
-
 func TestEventChestPushesSkipsWhenNothingActive(t *testing.T) {
-	dir := t.TempDir()
-	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x7C)
-	onlinePath := writeSyntheticParam(t, dir, "online.param", 0, eventChestThresholdOffset+2)
-
 	svc, log, _ := testService(t)
-	svc.cfg.EventChestLotParamFile = lotPath
-	svc.cfg.EventChestOnlineEventFile = onlinePath
 
 	// No schedule at all: the stock Soul Vessel world.
 	if got := svc.eventChestPushes(log); got != nil {
 		t.Fatalf("nil schedule pushed %d entries, want none", len(got))
 	}
 
-	// A schedule with no period active right now: still stock world. The param
-	// files exist and are valid, so any push here would mean the lookup
-	// ignored the clock.
+	// A schedule with no period active right now: still stock world. The
+	// builders need no files, so any push here would mean the lookup ignored
+	// the clock.
 	hour := time.Hour
 	past := time.Now()
 	svc.cfg.Schedule = &config.Schedule{Chest: config.ChestSection{Periods: []config.ChestPeriod{
@@ -528,10 +815,6 @@ func TestEventChestPushesSkipsWhenNothingActive(t *testing.T) {
 // dates-mode ladder up front, but rotation thresholds grow with the cycle, so
 // this stop is their only guard — and it must halt, never wrap.
 func TestEventChestPushesHaltsAboveU16(t *testing.T) {
-	dir := t.TempDir()
-	lotPath := writeSyntheticParam(t, dir, "lot.param", eventChestLotRow, 0x7C)
-	onlinePath := writeSyntheticParam(t, dir, "online.param", 0, eventChestThresholdOffset+2)
-
 	svc, log, _ := testService(t)
 	hour := time.Hour
 	now := time.Now()
@@ -541,8 +824,6 @@ func TestEventChestPushesHaltsAboveU16(t *testing.T) {
 	}}}
 	svc.cfg.ScheduleMode = config.ScheduleModeDates
 	svc.cfg.MajulaEventLockoutCounter = 0x10000 // past u16; validation would refuse this
-	svc.cfg.EventChestLotParamFile = lotPath
-	svc.cfg.EventChestOnlineEventFile = onlinePath
 
 	if got := svc.eventChestPushes(log); got != nil {
 		t.Fatalf("threshold over u16 pushed %d entries, want the halt", len(got))

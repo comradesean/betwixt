@@ -17,10 +17,9 @@ one of these.
 | Test | Needs |
 |---|---|
 | `TestObeliskFMGMatchesStockFile` | `data/regpush/stock/regulationEnglish.fmg` |
-| `TestEventChestPayloadsKeepTheirSize` | `data/regpush/stock/ItemLotParam2_SvrEvent.param`, `OnlineEventParam.param` |
-| `TestEventChestFieldOffsets` | same two |
+| `TestSvrEventLotParamMatchesStockFile` | `data/regpush/stock/ItemLotParam2_SvrEvent.param` |
+| `TestOnlineEventParamMatchesStockFile` | `data/regpush/stock/OnlineEventParam.param` |
 | `TestRegulationPushPayloadSizeUnchanged` | `data/regpush/stock/` and `data/regpush/armed/` copies of `OnlineEventParam.param` |
-| `TestLoginResourcePushesFollowConfig` | the two stock params — but only for the subtests that expect chest pushes |
 
 The skip is deliberate: these assert *byte-level* properties of real game files,
 and there is no honest way to fake that. But it means `go test ./...` passing on a
@@ -61,7 +60,8 @@ python3 tools/gamedata/regparam.py extract /tmp/reg0114.bnd \
 ### The armed variants
 
 `data/regpush/armed/` holds the same files with our edits applied — the payloads
-the server actually pushes. They are **patched in place, never rebuilt**:
+of the manual `DSO_REGULATION_PUSH_FILE` workflow. They are **patched in place,
+never rebuilt**:
 
 ```sh
 python3 tools/gamedata/regparam.py patch data/regpush/stock/OnlineEventParam.param \
@@ -71,8 +71,11 @@ python3 tools/gamedata/regparam.py patch data/regpush/stock/OnlineEventParam.par
 This is not a style preference. The `0x038B` push replaces one whole resource file
 in a *running* client, and the client compares the pushed file's size against the
 one it loaded and discards a mismatch without a word. Editing bytes in place
-cannot change a length; rebuilding one can. `TestEventChestPayloadsKeepTheirSize`
-exists to catch a future change that reintroduces a rebuild.
+cannot change a length; rebuilding one can. The event chest no longer pushes files
+from here: its two payloads are reconstructed in code
+(`internal/server/game/eventchestparam.go`) into fixed-size buffers, pinned
+byte-for-byte against the stock copies by the drift tests, and
+`TestEventChestPayloadsKeepTheirSize` checks their lengths.
 
 ## Provenance of the stock FMG
 
