@@ -54,20 +54,25 @@ stretch.
 | **The belfry bell region** | **Partly settled** | A toll does NOT cross between Luna and Sol (6/6). The client reads none of the message — the server's choice of recipients is the only filter |
 | Persistence (SQLite) | Working | Messages, counters, **players, characters, rankings** survive restart |
 | **Stable player ids** | **Working** | Same PSN account keeps its id across restarts |
-| Player status blob | Recorded | Persisted; **nothing consumes it, so no matchmaking filters** |
+| Player status blob | Recorded | Persisted and **parsed per-field** (`matchmaking.go`); break-in and visitor lists filter on it; **signs still unfiltered** |
 
 ## Not built
 
 **66 opcodes are dispatched, plus the push blocks we emit.** Every named multiplayer mode now has
 an implementation. What remains is not really features:
 
-- **Matchmaking filters.** The status blob carrying soul memory, area and covenant is persisted
-  but unread, so every listing offers every online player. This is the largest functional gap.
+- ~~**Matchmaking filters.** The status blob carrying soul memory, area and covenant is persisted
+  but unread, so every listing offers every online player. This is the largest functional gap.~~
+  — **built and confirmed live (2026-08-06):** `matchmaking.go` parses the blob per-field and the
+  break-in and visitor lists filter on soul-memory tier, pool and activity area. Sign listings
+  remain unfiltered.
 - **One push we never send** — `0x038C` player-info config (upload scheduling only; deliberately
   not implemented). `0x038B` is now implemented and confirmed live, and `0x03EF` rides the bell
   toll broadcast (`PushRequestNotifyRingBell`, push id 1007 — see `internal/server/game/bell.go`).
 - **Four unidentified opcodes** — `0x0387`, `0x0388`, `0x038A`, `0x0390`. None observed live.
-- **28 unused push aliases**, which belong to message types we already send.
+- ~~**28 unused push aliases**, which belong to message types we already send.~~ — **all 28
+  assigned by formula** (BreakIn `0x3B9+4*mode+role`, Visitor `0x3C9+3*mode+role`, QuickMatch
+  `0x3E0+2*role+(1-mode)`); see `tasks/remaining-opcodes.md` §D and `docs/features.md` gap 8.
 
 Per-opcode detail is in `tasks/remaining-opcodes.md`; the prioritised plan is in
 `tasks/remaining-features.md`; **`docs/features.md` maps every opcode to what a player actually
@@ -338,9 +343,12 @@ The build-out phase is essentially over; what is left is verification and depth.
    - a *declined* invasion (`pushBreakInRejected` assumes `breakInPushID + 1`)
    - a covenant auto-summon (the visitor push trio is an inference)
    - a Mirror Knight summon and an arena duel, neither of which has ever run
-2. **Consume the status blob for matchmaking.** Soul memory, area and covenant all arrive and are
-   persisted; nothing reads them, so every listing offers every online player. This is the
-   difference between "the mode works" and "the mode works correctly".
+2. ~~**Consume the status blob for matchmaking.**~~ **DONE (2026-08-06)** — `matchmaking.go` parses
+   the blob per-field and the break-in and visitor lists filter on it, confirmed live. What remains
+   in this area: filtering sign listings (still unfiltered), physical distance
+   (`PlayerLocation.position` rides in every heartbeat and nothing reads it), and settling the Blue
+   Sentinel tier-window dispute (the code uses 5/4; sources split between 5/4 and 7/6, and Blue
+   Sentinels is untested live).
 3. **Finish the bell-region walk.** One login with `DSO_BELL_TEST_SECONDS` set: the synthetic toll
    is unfiltered by design, so walking one character through every map and noting where a bell
    sounds gives the complete client-side set in a single pass. Already known to include Belfry Luna,

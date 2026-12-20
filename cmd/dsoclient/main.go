@@ -1,6 +1,6 @@
-// Command dsoclient drives the login and auth handshake against a dso server
-// using the client emulator. It is the automated checkpoint driver and a
-// convenience for verifying a running server.
+// Command dsoclient drives the login and auth handshake against a Lands
+// Betwixt Reborn server using the client emulator. It is the automated
+// checkpoint driver and a convenience for verifying a running server.
 package main
 
 import (

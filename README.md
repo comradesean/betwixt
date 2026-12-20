@@ -1,9 +1,9 @@
-# dso
+# Lands Betwixt Reborn
 
-A modern, clean-room game server for FromSoftware's "Frpg2" online titles
-(Dark Souls 2 and Dark Souls 3), written in Go and designed to run easily in a
-container. A single binary hosts any supported game, selected by an environment
-toggle (`DSO_GAME`).
+Lands Betwixt Reborn is a modern, clean-room game server for FromSoftware's
+"Frpg2" online titles (Dark Souls 2 and Dark Souls 3), written in Go and
+designed to run easily in a container. A single binary hosts any supported
+game, selected by an environment toggle (`DSO_GAME`).
 
 The protocol/packet definitions are derived from community reverse-engineering
 work; only wire-format knowledge is reused here — no third-party server code is

@@ -1,5 +1,5 @@
-// Command dsotool provides development and operations helpers for the dso
-// server: key generation and RPCS3 patch emission.
+// Command dsotool provides development and operations helpers for the Lands
+// Betwixt Reborn server: key generation and RPCS3 patch emission.
 package main
 
 import (
@@ -142,14 +142,14 @@ func cmdPS3Patch(args []string) error {
 	fmt.Printf(`Version: 1.2
 
 %s:
-  "dso login key redirect":
+  "Lands Betwixt Reborn login key redirect":
     Games:
       "DARK SOULS II":
         %s: [ All ]
-    Author: "dso"
+    Author: "Lands Betwixt Reborn"
     Patch Version: "1.0"
     Notes: |
-      Replaces the login server RSA public key at 0x%X with the dso server's
+      Replaces the login server RSA public key at 0x%X with the Lands Betwixt Reborn server's
       public key so the client's login/auth handshake targets this server.
       Our PEM is %d bytes; original field is %d bytes.
     Patch:

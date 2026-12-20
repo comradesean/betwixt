@@ -1,6 +1,6 @@
 Version: 1.2
 
-# dso RSA key patches for Dark Souls II (BLUS41045).
+# Lands Betwixt Reborn RSA key patches for Dark Souls II (BLUS41045).
 #
 # The client encrypts its login/auth stream with an RSA public key embedded in
 # the EBOOT, and only the matching private key can decrypt it. That private key
@@ -55,11 +55,11 @@ Version: 1.2
 # =============================================================================
 PPU-efd8e00902c586ebf88f5c97dcbdfe27bdce3bcc:
 
-  "dso v1.00: login RSA key @0x17FB338":
+  "Lands Betwixt Reborn v1.00: login RSA key @0x17FB338":
     Games:
       "DARK SOULS II":
         BLUS41045: [ All ]
-    Author: "dso"
+    Author: "Lands Betwixt Reborn"
     Patch Version: "1.0"
     Notes: |
       THIS IS THE ONE YOU WANT on v1.00. Replaces the RSA public key at vaddr
@@ -71,11 +71,11 @@ PPU-efd8e00902c586ebf88f5c97dcbdfe27bdce3bcc:
     Patch:
       - [ utf8, 0x17FB338, "-----BEGIN RSA PUBLIC KEY-----\nMIIBCAKCAQEA0XntyKjMSs7toA2mb6xRr5BxII66LtrwDwbNr4bWk1JFH5xpriHv\ng80stuo+7Uqr6H7SbWfxVWM9dLZ64Lr6YZXJUIbXR/9c92SIcgE+tOo3S1tpEwIL\nXWmoiijJ/uwOn0coHKp2Q3WHTWwDhL1TXiA22TETli6X3qdMWlscZmRHOrexAzf7\nimGWETUbqqdNd/NupSt5OgPmgRVJKRXRmWjVIZfIfuaqAnUDJa00GnXBfrCoE/B+\nvSiARL1Yff/yw7ks1rhBpVfEFLV0QnSTjDVsv4143nPR7ngbLMEdhbsI78rsBALM\nVgPb3LzxzMW/pSIVcWYZ8+sbjWpKn0v7sQIBAw==\n-----END RSA PUBLIC KEY-----\n" ]
 
-  "dso v1.00: calibration RSA key @0x189AB48":
+  "Lands Betwixt Reborn v1.00: calibration RSA key @0x189AB48":
     Games:
       "DARK SOULS II":
         BLUS41045: [ All ]
-    Author: "dso"
+    Author: "Lands Betwixt Reborn"
     Patch Version: "1.0"
     Notes: |
       The SECOND key, at vaddr 0x189AB48 (file 0x188AB48). With only this
@@ -101,11 +101,11 @@ PPU-efd8e00902c586ebf88f5c97dcbdfe27bdce3bcc:
 # 426-byte field, not by position.
 PPU-e2da49d8c8b32cdddd8639ca215b6b5c00ff64b0:
 
-  "dso v1.10: login RSA key @0x186E100":
+  "Lands Betwixt Reborn v1.10: login RSA key @0x186E100":
     Games:
       "DARK SOULS II":
         BLUS41045: [ All ]
-    Author: "dso"
+    Author: "Lands Betwixt Reborn"
     Patch Version: "1.0"
     Notes: |
       THIS IS THE ONE YOU WANT on v1.10. Same key as v1.00's 0x17FB338 (sha1
@@ -114,11 +114,11 @@ PPU-e2da49d8c8b32cdddd8639ca215b6b5c00ff64b0:
     Patch:
       - [ utf8, 0x186E100, "-----BEGIN RSA PUBLIC KEY-----\nMIIBCAKCAQEA0XntyKjMSs7toA2mb6xRr5BxII66LtrwDwbNr4bWk1JFH5xpriHv\ng80stuo+7Uqr6H7SbWfxVWM9dLZ64Lr6YZXJUIbXR/9c92SIcgE+tOo3S1tpEwIL\nXWmoiijJ/uwOn0coHKp2Q3WHTWwDhL1TXiA22TETli6X3qdMWlscZmRHOrexAzf7\nimGWETUbqqdNd/NupSt5OgPmgRVJKRXRmWjVIZfIfuaqAnUDJa00GnXBfrCoE/B+\nvSiARL1Yff/yw7ks1rhBpVfEFLV0QnSTjDVsv4143nPR7ngbLMEdhbsI78rsBALM\nVgPb3LzxzMW/pSIVcWYZ8+sbjWpKn0v7sQIBAw==\n-----END RSA PUBLIC KEY-----\n" ]
 
-  "dso v1.10: calibration RSA key @0x1910670":
+  "Lands Betwixt Reborn v1.10: calibration RSA key @0x1910670":
     Games:
       "DARK SOULS II":
         BLUS41045: [ All ]
-    Author: "dso"
+    Author: "Lands Betwixt Reborn"
     Patch Version: "1.0"
     Notes: |
       Same key as v1.00's 0x189AB48 (sha1 c7b123785a6d7ec9), which moved to

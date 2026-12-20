@@ -1,4 +1,4 @@
-# dso — build, test, and codegen targets.
+# Lands Betwixt Reborn — build, test, and codegen targets.
 #
 # Go is expected on PATH. In this dev environment it lives outside the default
 # PATH; see the project notes. Example:

@@ -1,5 +1,6 @@
-// Command dsoserver runs the dso game server. The active game is selected by
-// DSO_GAME; all configuration comes from DSO_-prefixed environment variables.
+// Command dsoserver runs the Lands Betwixt Reborn game server. The active
+// game is selected by DSO_GAME; all configuration comes from DSO_-prefixed
+// environment variables.
 package main
 
 import (
@@ -45,7 +46,7 @@ func run() error {
 	// Startup banner. The public-key fingerprint lets the operator cross-check
 	// the key patched into the client.
 	fp := publicKeyFingerprint(srv)
-	logger.Info("starting dso server",
+	logger.Info("starting Lands Betwixt Reborn server",
 		"game", cfg.Game, "platform", cfg.Platform,
 		"advertise", cfg.AdvertiseAddress,
 		"login_port", cfg.LoginPort, "auth_port", cfg.AuthPort, "game_port", cfg.GamePort,

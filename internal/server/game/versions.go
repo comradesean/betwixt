@@ -2,8 +2,8 @@ package game
 
 // Opcode ownership by game version.
 //
-// dso supports more than one build of BLUS41045, and the opcode set is NOT the
-// same across them. `docs/protocol-map-ps3.md` is a decompilation of the **v1.00
+// Lands Betwixt Reborn supports more than one build of BLUS41045, and the
+// opcode set is NOT the same across them. `docs/protocol-map-ps3.md` is a decompilation of the **v1.00
 // launch disc**, and is accurate for it — but the v1.10 title update adds
 // opcodes the launch build genuinely does not contain.
 //
