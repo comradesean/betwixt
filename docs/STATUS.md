@@ -63,8 +63,9 @@ an implementation. What remains is not really features:
 
 - **Matchmaking filters.** The status blob carrying soul memory, area and covenant is persisted
   but unread, so every listing offers every online player. This is the largest functional gap.
-- **Two pushes we never send** — `0x038C` player-info config (upload scheduling only; deliberately
-  not implemented) and `0x03EF`. `0x038B` is now implemented and confirmed live.
+- **One push we never send** — `0x038C` player-info config (upload scheduling only; deliberately
+  not implemented). `0x038B` is now implemented and confirmed live, and `0x03EF` rides the bell
+  toll broadcast (`PushRequestNotifyRingBell`, push id 1007 — see `internal/server/game/bell.go`).
 - **Four unidentified opcodes** — `0x0387`, `0x0388`, `0x038A`, `0x0390`. None observed live.
 - **28 unused push aliases**, which belong to message types we already send.
 

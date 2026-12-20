@@ -8,10 +8,10 @@ Derived from `docs/protocol-map-ps3.md` (decompilation-derived, authoritative fo
 cross-referenced against `ref/ds3os`, and against what `internal/server/game/boot.go` actually
 dispatches.
 
-**65 of 95 live opcodes are implemented.** Everything below is present in the retail client and
-currently unanswered. An unanswered request/response opcode is not harmless: the client retries
-silently and **will not open other online UI while one is outstanding**, which is how several
-"broken menu" symptoms were eventually explained.
+**66 opcodes are dispatched, plus the push blocks we emit.** Everything below is present in the
+retail client and currently unanswered. An unanswered request/response opcode is not harmless:
+the client retries silently and **will not open other online UI while one is outstanding**,
+which is how several "broken menu" symptoms were eventually explained.
 
 Ordering below is roughly by value-for-effort.
 
@@ -579,6 +579,7 @@ retail player ever heard a belfry bell while nowhere near a belfry.
   wherever the game does not host sessions, and `visitorPoolFor` returns None on that — so the
   test is whether a dark spot reports a non-zero activity area. If it does, something else is
   deciding and we do not know what.
-- **Six opcodes must never be implemented**: `0x03FA`–`0x03FD`, `0x03FF`, `0x0400` are in the
-  PC/SOTFS map but have no code at all in this binary. See the warning at the top of
-  `docs/protocol-map-ps3.md`.
+- **Five opcodes must never be implemented**: `0x03FB`–`0x03FD`, `0x03FF`, `0x0400` are in the
+  PC/SOTFS map but have no code at all in the v1.00 binary. See the warning at the top of
+  `docs/protocol-map-ps3.md`. (`0x03FA` exists in v1.10 and is implemented as area matching —
+  see the correction note in that file.)
