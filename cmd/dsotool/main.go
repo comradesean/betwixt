@@ -1,8 +1,10 @@
 // Command dsotool provides development and operations helpers for the Lands
-// Betwixt Reborn server: key generation and RPCS3 patch emission.
+// Betwixt Reborn server: key generation, RPCS3 patch emission, and the
+// login/auth checkpoint driver.
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"strconv"
@@ -22,6 +24,8 @@ func main() {
 		err = cmdKeygen(os.Args[2:])
 	case "ps3-patch":
 		err = cmdPS3Patch(os.Args[2:])
+	case "authcheck":
+		err = cmdAuthCheck(os.Args[2:])
 	default:
 		usage()
 		os.Exit(2)
@@ -35,6 +39,9 @@ func main() {
 func usage() {
 	fmt.Fprint(os.Stderr, `dsotool <command>
 
+Flags accept -flag value, --flag value, and --flag=value forms; run a command
+with -h for its full flag list.
+
 commands:
   keygen     --out DIR [--bits 2048] [--exponent 3]
              Generate an RSA key pair and write server.private.pem / server.public.pem.
@@ -44,82 +51,70 @@ commands:
              key with our public key. --vaddr defaults to the BLUS41045 login key
              at 0x17FB338; note the EBOOT also holds a second, unrelated key at
              0x189AB48 which must NOT be patched in its place.
+
+  authcheck  [-login-addr 127.0.0.1:50011] [-public-key data/keys/server.public.pem]
+             [-psn-id 0110000100000000] [-app-version 100] [-ticket dev-ticket]
+             Drive the login + auth handshake against a running server and print
+             the game address, auth token, and game key.
 `)
 }
 
-func parseFlags(args []string) map[string]string {
-	m := map[string]string{}
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if strings.HasPrefix(a, "--") {
-			key := strings.TrimPrefix(a, "--")
-			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
-				m[key] = args[i+1]
-				i++
-			} else {
-				m[key] = "true"
-			}
-		}
-	}
-	return m
-}
-
 func cmdKeygen(args []string) error {
-	f := parseFlags(args)
-	out := f["out"]
-	if out == "" {
+	fs := flag.NewFlagSet("keygen", flag.ExitOnError)
+	out := fs.String("out", "", "output directory (required)")
+	bits := fs.Int("bits", 2048, "RSA key size in bits")
+	exp := fs.Int("exponent", 65537, "RSA public exponent")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *out == "" {
 		return fmt.Errorf("keygen: --out DIR is required")
 	}
-	bits := atoiDefault(f["bits"], 2048)
-	exp := atoiDefault(f["exponent"], 65537)
 
-	priv, err := keys.GenerateWithExponent(bits, exp)
+	priv, err := keys.GenerateWithExponent(*bits, *exp)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(out, 0o755); err != nil {
+	if err := os.MkdirAll(*out, 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(out+"/server.private.pem", keys.PrivatePEM(priv), 0o600); err != nil {
+	if err := os.WriteFile(*out+"/server.private.pem", keys.PrivatePEM(priv), 0o600); err != nil {
 		return err
 	}
 	pubPEM := keys.PublicPEM(&priv.PublicKey)
-	if err := os.WriteFile(out+"/server.public.pem", pubPEM, 0o644); err != nil {
+	if err := os.WriteFile(*out+"/server.public.pem", pubPEM, 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("wrote key pair to %s (bits=%d exponent=%d)\n", out, bits, exp)
+	fmt.Printf("wrote key pair to %s (bits=%d exponent=%d)\n", *out, *bits, *exp)
 	fmt.Printf("public key PEM is %d bytes\n", len(pubPEM))
 	return nil
 }
 
 func cmdPS3Patch(args []string) error {
-	f := parseFlags(args)
-	keyFile := f["key"]
-	if keyFile == "" {
+	fs := flag.NewFlagSet("ps3-patch", flag.ExitOnError)
+	keyFile := fs.String("key", "", "server public key PEM file (required)")
+	ppu := fs.String("ppu-hash", "PPU-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", "RPCS3 PPU hash the patch is scoped to")
+	// Default to the login key. BLUS41045 embeds two distinct 2048-bit e=3
+	// PEMs and only this one is used for the login handshake; the other, at
+	// 0x189AB48, is not, and patching it instead yields a client that
+	// connects but whose RSA block never decrypts.
+	vaddrStr := fs.String("vaddr", defaultLoginKeyVaddr, "virtual address of the login key field to overwrite")
+	title := fs.String("title", "BLUS41045", "title ID the patch is scoped to")
+	origLenFlag := fs.Int("orig-len", 0, "size of the original key field in the EBOOT (0 = our PEM's size)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *keyFile == "" {
 		return fmt.Errorf("ps3-patch: --key FILE is required")
 	}
-	vaddrStr := f["vaddr"]
-	if vaddrStr == "" {
-		// Default to the login key. BLUS41045 embeds two distinct 2048-bit e=3
-		// PEMs and only this one is used for the login handshake; the other, at
-		// 0x189AB48, is not, and patching it instead yields a client that
-		// connects but whose RSA block never decrypts.
-		vaddrStr = defaultLoginKeyVaddr
-	}
-	vaddr, err := strconv.ParseUint(strings.TrimPrefix(vaddrStr, "0x"), 16, 64)
+	// Keep the hex-string parse: --vaddr accepts bare hex without the 0x prefix,
+	// which flag's base-0 integer parsing would reject.
+	vaddr, err := strconv.ParseUint(strings.TrimPrefix(*vaddrStr, "0x"), 16, 64)
 	if err != nil {
 		return fmt.Errorf("ps3-patch: bad --vaddr: %w", err)
 	}
-	ppu := f["ppu-hash"]
-	if ppu == "" {
-		ppu = "PPU-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-	}
-	title := f["title"]
-	if title == "" {
-		title = "BLUS41045"
-	}
 
-	pubPEM, err := os.ReadFile(keyFile)
+	pubPEM, err := os.ReadFile(*keyFile)
 	if err != nil {
 		return err
 	}
@@ -128,7 +123,11 @@ func cmdPS3Patch(args []string) error {
 		return err
 	}
 
-	origLen := atoiDefault(f["orig-len"], len(pubPEM))
+	origLen := *origLenFlag
+	if origLen == 0 {
+		// Unset: the original field is as large as our PEM.
+		origLen = len(pubPEM)
+	}
 	if len(pubPEM) > origLen {
 		return fmt.Errorf("ps3-patch: our key PEM (%d bytes) is larger than the original (%d); regenerate with --exponent 3", len(pubPEM), origLen)
 	}
@@ -154,7 +153,7 @@ func cmdPS3Patch(args []string) error {
       Our PEM is %d bytes; original field is %d bytes.
     Patch:
       - [ utf8, 0x%X, %s ]
-`, ppu, title, vaddr, len(pubPEM), origLen, vaddr, yamlStr)
+`, *ppu, *title, vaddr, len(pubPEM), origLen, vaddr, yamlStr)
 	return nil
 }
 
@@ -185,20 +184,4 @@ func yamlQuote(b []byte) string {
 	}
 	sb.WriteByte('"')
 	return sb.String()
-}
-
-func atoiDefault(s string, def int) int {
-	if s == "" {
-		return def
-	}
-	// Support 0x-prefixed values too.
-	if strings.HasPrefix(s, "0x") {
-		if v, err := strconv.ParseInt(s[2:], 16, 64); err == nil {
-			return int(v)
-		}
-	}
-	if v, err := strconv.Atoi(s); err == nil {
-		return v
-	}
-	return def
 }

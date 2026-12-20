@@ -46,7 +46,7 @@ Two independent axes of pluggability:
 
 | Path | What it is |
 |---|---|
-| `cmd/` | The binaries. `dsoserver` is the server; the rest are clients and analysis tools. |
+| `cmd/` | The binaries. `dsoserver` is the server, `dsotool` the ops tool (keygen, ps3-patch, authcheck). `cmd/analysis/` holds the capture-analysis tools. |
 | `internal/` | The library — everything the server is made of. |
 | `tools/` | Python helpers and Windows-only memory tooling. Not part of the server build. |
 | `dev/proto/` | Kaitai wire-framing specs, split by platform and direction. |
@@ -86,3 +86,8 @@ value produces a client that authenticates perfectly and then never sends.
 
 On Windows, run it from WSL rather than natively — Windows cannot bind TCP on the
 LAN address, and WSL shares the same IP.
+
+Before restarting a running server, check `server_debug.log` for peers active in
+the last minute and let them finish. The auth-token registry is in memory, so a
+restart drops every connected client at once with "unknown or expired auth
+token", which looks from the game like a crash in whatever feature was running.
