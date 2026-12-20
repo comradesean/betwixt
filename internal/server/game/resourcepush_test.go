@@ -3,6 +3,8 @@ package game
 import (
 	"testing"
 	"time"
+
+	"github.com/sstreight/dso/internal/config"
 )
 
 // The login push schedule is derived from whatever is switched on, not fixed.
@@ -16,32 +18,30 @@ func TestLoginResourcePushesFollowConfig(t *testing.T) {
 	)
 
 	tests := []struct {
-		name    string
-		obelisk string
-		chest   []uint64
-		want    []string // "feature:path", in order
+		name     string
+		schedule *config.Schedule
+		want     []string // "feature:path", in order
 	}{
 		{
 			name: "nothing enabled sends nothing",
 			want: nil,
 		},
 		{
-			name:    "obelisk alone",
-			obelisk: "hello",
-			want:    []string{"obelisk:regulation.fmg"},
+			name:     "obelisk alone",
+			schedule: activeNowSchedule("hello", 0),
+			want:     []string{"obelisk:regulation.fmg"},
 		},
 		{
-			name:  "chest alone, prize before arm",
-			chest: []uint64{5600000},
+			name:     "chest alone, prize before arm",
+			schedule: activeNowSchedule("", 5600000),
 			want: []string{
 				"event_chest:ItemLotParam2_SvrEvent.param",
 				"event_chest:OnlineEventParam.param",
 			},
 		},
 		{
-			name:    "both, obelisk first",
-			obelisk: "hello",
-			chest:   []uint64{5600000},
+			name:     "both, obelisk first",
+			schedule: activeNowSchedule("hello", 5600000),
 			want: []string{
 				"obelisk:regulation.fmg",
 				"event_chest:ItemLotParam2_SvrEvent.param",
@@ -57,14 +57,14 @@ func TestLoginResourcePushesFollowConfig(t *testing.T) {
 			// chest contributes no pushes, so a case that expects any would fail
 			// for a reason unrelated to the ordering under test. Skip the same way
 			// the other data-dependent tests in this package do.
-			if len(tc.chest) > 0 {
+			if tc.schedule != nil && len(tc.schedule.Chest.Periods) > 0 {
 				mustReadOrSkip(t, lotFile)
 				mustReadOrSkip(t, onlineFile)
 			}
 
 			svc, log, _ := testService(t)
-			svc.cfg.ObeliskText = tc.obelisk
-			svc.cfg.EventChestRotation = tc.chest
+			svc.cfg.Schedule = tc.schedule
+			svc.cfg.ScheduleMode = config.ScheduleModeDates
 			svc.cfg.EventChestLotParamFile = lotFile
 			svc.cfg.EventChestOnlineEventFile = onlineFile
 
@@ -82,6 +82,26 @@ func TestLoginResourcePushesFollowConfig(t *testing.T) {
 			}
 		})
 	}
+}
+
+// activeNowSchedule builds a schedule whose entries are active right now:
+// dates mode matches the wall clock literally, so a window straddling now is
+// the simplest fixture. An empty text or item leaves that section empty, which
+// is how a feature stays off.
+func activeNowSchedule(text string, item uint64) *config.Schedule {
+	now := time.Now()
+	s := &config.Schedule{}
+	if text != "" {
+		s.Obelisk.States = []config.ObeliskState{{
+			Start: now.Add(-time.Hour), End: now.Add(time.Hour), Text: text,
+		}}
+	}
+	if item != 0 {
+		s.Chest.Periods = []config.ChestPeriod{{
+			Start: now.Add(-time.Hour), End: now.Add(time.Hour), Item: item,
+		}}
+	}
+	return s
 }
 
 // A player who quits during the run must not leave a goroutine pushing into a

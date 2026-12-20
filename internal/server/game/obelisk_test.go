@@ -6,7 +6,10 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
+
+	"github.com/sstreight/dso/internal/config"
 )
 
 // TestObeliskFMGMatchesStockFile is the anchor for the whole builder.
@@ -95,5 +98,96 @@ func TestObeliskFMGNewlineEscape(t *testing.T) {
 		if n := binary.BigEndian.Uint16(got[obeliskHeaderLen+i*2:]); n != u {
 			t.Fatalf("unit %d = %#04x, want %#04x (\\n was not unescaped)", i, n, u)
 		}
+	}
+}
+
+// fmgText decodes the FMG's single string back out, so a selection test can
+// assert on the text the client would read rather than on builder output.
+func fmgText(t *testing.T, data []byte) string {
+	t.Helper()
+	var units []uint16
+	for off := obeliskHeaderLen; off+1 < len(data); off += 2 {
+		u := binary.BigEndian.Uint16(data[off:])
+		if u == 0 {
+			break
+		}
+		units = append(units, u)
+	}
+	return string(utf16.Decode(units))
+}
+
+// obeliskStates is a three-state section with gaps: past, active, future.
+func obeliskStates(now time.Time) []config.ObeliskState {
+	hour := time.Hour
+	return []config.ObeliskState{
+		{Start: now.Add(-48 * hour), End: now.Add(-24 * hour), Text: "past"},
+		{Start: now.Add(-hour), End: now.Add(hour), Text: "active"},
+		{Start: now.Add(24 * hour), End: now.Add(48 * hour), Text: "future"},
+	}
+}
+
+func TestObeliskPushSelectsActiveState(t *testing.T) {
+	svc, log, _ := testService(t)
+	svc.cfg.Schedule = &config.Schedule{
+		Obelisk: config.ObeliskSection{States: obeliskStates(time.Now())},
+	}
+	svc.cfg.ScheduleMode = config.ScheduleModeDates
+
+	got := svc.obeliskPush(log)
+	if len(got) != 1 {
+		t.Fatalf("got %d pushes, want 1", len(got))
+	}
+	if got[0].path != obeliskResourceName {
+		t.Errorf("path = %q, want %q", got[0].path, obeliskResourceName)
+	}
+	if text := fmgText(t, got[0].data); text != "active" {
+		t.Errorf("text = %q, want %q", text, "active")
+	}
+}
+
+// A gap means no state is active: no push, and the stone rests at the stock
+// worn-letters default. So does no schedule at all.
+func TestObeliskPushGapLeavesStockWorld(t *testing.T) {
+	svc, log, _ := testService(t)
+	hour := time.Hour
+	now := time.Now()
+
+	if got := svc.obeliskPush(log); got != nil {
+		t.Fatalf("nil schedule pushed %d entries, want none", len(got))
+	}
+
+	svc.cfg.Schedule = &config.Schedule{Obelisk: config.ObeliskSection{States: []config.ObeliskState{
+		{Start: now.Add(-48 * hour), End: now.Add(-24 * hour), Text: "past"},
+		{Start: now.Add(24 * hour), End: now.Add(48 * hour), Text: "future"},
+	}}}
+	svc.cfg.ScheduleMode = config.ScheduleModeDates
+	if got := svc.obeliskPush(log); got != nil {
+		t.Fatalf("gap pushed %d entries, want none (stock world)", len(got))
+	}
+}
+
+// Rotation mode: the same section warps against the anchor. An anchor 48.5h
+// before now puts pos inside the middle state's relative window; an anchor
+// 40h before it lands in the gap, and the gap survives the loop.
+func TestObeliskPushRotationMode(t *testing.T) {
+	svc, log, _ := testService(t)
+	svc.cfg.Schedule = &config.Schedule{
+		Obelisk: config.ObeliskSection{States: obeliskStates(time.Now())},
+	}
+	svc.cfg.ScheduleMode = config.ScheduleModeRotation
+
+	now := time.Now()
+	svc.cfg.ScheduleReplayStart = now.Add(-48*time.Hour - 30*time.Minute).Format(time.RFC3339)
+	got := svc.obeliskPush(log)
+	if len(got) != 1 {
+		t.Fatalf("got %d pushes, want 1", len(got))
+	}
+	if text := fmgText(t, got[0].data); text != "active" {
+		t.Errorf("text = %q, want %q", text, "active")
+	}
+
+	svc.cfg.ScheduleReplayStart = now.Add(-40 * time.Hour).Format(time.RFC3339)
+	if got := svc.obeliskPush(log); got != nil {
+		t.Fatalf("gap anchor pushed %d entries, want none", len(got))
 	}
 }

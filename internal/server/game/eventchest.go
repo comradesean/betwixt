@@ -45,7 +45,9 @@ const (
 	svrEventLotParamName = "ItemLotParam2_SvrEvent.param"
 )
 
-// eventChestPushes arms the chest with the prize for the current period.
+// eventChestPushes arms the chest with the prize for the active schedule
+// period, or nothing when no schedule is configured or no period is active
+// (the stock Soul Vessel world).
 //
 // Two pushes, never two entries in one. The applier accepts at most ONE entry
 // per pass: 0x770438 rejects anything not strictly greater than the best
@@ -60,25 +62,29 @@ const (
 // opening on the wrong prize.
 func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 	cfg := s.cfg
-	if len(cfg.EventChestRotation) == 0 {
+	if cfg.Schedule == nil {
 		return nil
 	}
 
-	period := s.eventChestPeriod()
-	index := int64(0)
-	if period > 0 {
-		if elapsed := time.Since(s.eventChestEpoch()); elapsed > 0 {
-			index = int64(elapsed / period)
-		}
+	ordinal, cycle, ok, err := activeScheduleIndex(chestWindows(cfg.Schedule),
+		cfg.ScheduleMode, cfg.ScheduleReplayStart, time.Now())
+	if err != nil {
+		log.Warn("event chest: cannot resolve active period, chest stays shut", "err", err)
+		return nil
 	}
-
-	item := cfg.EventChestRotation[index%int64(len(cfg.EventChestRotation))]
+	if !ok {
+		// No schedule configured, or no period active right now: the chest
+		// rests at its stock Soul Vessel. A gap is a feature, not a failure.
+		return nil
+	}
+	item := cfg.Schedule.Chest.Periods[ordinal].Item
 
 	// The threshold only has to exceed the client's stored counter, and we cannot
 	// read that. Making it climb with the period keeps it ahead of any counter a
-	// previous period wrote, and the base covers thresholds already spent before
-	// the rotation was switched on.
-	threshold := cfg.EventChestThresholdBase + uint64(index)
+	// previous period wrote, and the lockout-counter base covers thresholds
+	// already spent before the schedule was switched on.
+	threshold := chestThreshold(cfg.MajulaEventLockoutCounter, ordinal, cycle,
+		len(cfg.Schedule.Chest.Periods))
 	if threshold > 0xFFFF {
 		log.Warn("event chest: threshold would overflow u16, rotation halted",
 			"threshold", threshold)
@@ -105,8 +111,9 @@ func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 		return nil
 	}
 
-	log.Info("event chest rotation",
-		"period_index", index,
+	log.Info("event chest: pushing active period",
+		"period", ordinal,
+		"cycle", cycle,
 		"item_id", item,
 		"threshold", threshold)
 
@@ -114,22 +121,6 @@ func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 		{path: svrEventLotParamName, data: lot},
 		{path: onlineEventParamName, data: online},
 	}
-}
-
-func (s *Service) eventChestPeriod() time.Duration {
-	d, err := time.ParseDuration(s.cfg.EventChestPeriod)
-	if err != nil || d <= 0 {
-		return 168 * time.Hour // one week, as the original event ran
-	}
-	return d
-}
-
-func (s *Service) eventChestEpoch() time.Time {
-	t, err := time.Parse(time.RFC3339, s.cfg.EventChestEpoch)
-	if err != nil {
-		return time.Date(2026, 8, 6, 0, 0, 0, 0, time.UTC)
-	}
-	return t
 }
 
 // paramRowOffset finds a row's data offset in a PARAM file.

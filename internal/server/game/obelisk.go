@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
 
@@ -111,13 +112,25 @@ func buildObeliskFMG(text string) ([]byte, error) {
 	return out, nil
 }
 
-// obeliskPush returns the push replacing the obelisk text, or nothing if no text
-// is configured.
+// obeliskPush returns the push replacing the obelisk text with the active
+// schedule state's text, or nothing when no schedule is configured or no state
+// is active — the stone then rests at its stock worn-letters default.
 func (s *Service) obeliskPush(log *slog.Logger) []resourcePush {
-	text := s.cfg.ObeliskText
-	if text == "" {
+	cfg := s.cfg
+	if cfg.Schedule == nil {
 		return nil
 	}
+
+	ordinal, _, ok, err := activeScheduleIndex(obeliskWindows(cfg.Schedule),
+		cfg.ScheduleMode, cfg.ScheduleReplayStart, time.Now())
+	if err != nil {
+		log.Warn("obelisk: cannot resolve active state, stone stays worn", "err", err)
+		return nil
+	}
+	if !ok {
+		return nil
+	}
+	text := cfg.Schedule.Obelisk.States[ordinal].Text
 
 	data, err := buildObeliskFMG(text)
 	if err != nil {
