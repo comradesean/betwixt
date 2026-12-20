@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sstreight/dso/internal/config"
@@ -50,6 +51,15 @@ func obeliskWindows(s *config.Schedule) []scheduleWindow {
 	return ws
 }
 
+// parseReplayAnchor parses the rotation anchor, trimming surrounding
+// whitespace first. Config.Validate trims before parsing — an env-file value
+// can carry padding inside quotes, since envfile strips the quotes and not
+// the padding — so a padded anchor boots clean; every runtime parse must trim
+// the same way, or the clean boot would fail at every push.
+func parseReplayAnchor(replayStart string) (time.Time, error) {
+	return time.Parse(time.RFC3339, strings.TrimSpace(replayStart))
+}
+
 // activeScheduleIndex returns the ordinal of the section entry active at now,
 // and the rotation cycle containing it (always 0 in dates mode). ok is false
 // when the section is empty or no entry is active. replayStart is the RFC3339
@@ -71,7 +81,7 @@ func activeScheduleIndex(windows []scheduleWindow, mode config.ScheduleMode, rep
 		return 0, 0, false, nil
 
 	case config.ScheduleModeRotation:
-		anchor, err := time.Parse(time.RFC3339, replayStart)
+		anchor, err := parseReplayAnchor(replayStart)
 		if err != nil {
 			return 0, 0, false, fmt.Errorf("rotation anchor %q: %w", replayStart, err)
 		}

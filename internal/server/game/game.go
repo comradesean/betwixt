@@ -671,7 +671,7 @@ func nextScheduleBoundary(sc *config.Schedule, mode config.ScheduleMode, replayS
 		}
 
 	case config.ScheduleModeRotation:
-		anchor, err := time.Parse(time.RFC3339, replayStart)
+		anchor, err := parseReplayAnchor(replayStart)
 		if err != nil {
 			return time.Time{}, false, fmt.Errorf("rotation anchor %q: %w", replayStart, err)
 		}

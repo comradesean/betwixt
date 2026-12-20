@@ -211,6 +211,40 @@ func TestActiveScheduleIndexRejectsBadInput(t *testing.T) {
 	}
 }
 
+// Config.Validate trims the rotation anchor before parsing it, because an
+// env-file value can carry padding inside quotes. Every runtime parse must
+// trim the same way, or a padded anchor boots clean and then fails at every
+// push — the obelisk refusing its FMG, the chest never resolving.
+func TestRotationAnchorPaddingTolerated(t *testing.T) {
+	anchor := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	hour := time.Hour
+	windows := []scheduleWindow{
+		{anchor, anchor.Add(24 * hour)},
+		{anchor.Add(72 * hour), anchor.Add(96 * hour)},
+	}
+	padded := "\t " + anchor.Format(time.RFC3339) + "  "
+	now := anchor.Add(12 * hour)
+
+	ord, cycle, ok, err := activeScheduleIndex(windows, config.ScheduleModeRotation, padded, now)
+	if err != nil {
+		t.Fatalf("padded anchor rejected by activeScheduleIndex: %v", err)
+	}
+	if !ok || ord != 0 || cycle != 0 {
+		t.Errorf("padded anchor: ord = %d, cycle = %d, ok = %v; want 0, 0, true", ord, cycle, ok)
+	}
+
+	sc := &config.Schedule{Chest: config.ChestSection{
+		Periods: []config.ChestPeriod{{Start: anchor, End: anchor.Add(24 * hour), Item: 1}},
+	}}
+	next, hasNext, err := nextScheduleBoundary(sc, config.ScheduleModeRotation, padded, now)
+	if err != nil {
+		t.Fatalf("padded anchor rejected by nextScheduleBoundary: %v", err)
+	}
+	if want := anchor.Add(24 * hour); !hasNext || !next.Equal(want) {
+		t.Errorf("next boundary = %v, hasNext = %v; want %v, true", next, hasNext, want)
+	}
+}
+
 // The threshold ladder must never repeat or regress a value: a threshold at
 // or below one already spent leaves the chest dead for that character.
 

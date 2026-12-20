@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 	"time"
-	"unicode/utf8"
+	"unicode/utf16"
 )
 
 // ScheduleMode selects how the schedule's entries are matched against the
@@ -26,8 +26,9 @@ const (
 	ScheduleModeRotation ScheduleMode = "rotation"
 )
 
-// maxObeliskTextRunes is the obelisk builder's oversize cap: text longer than
-// this is refused at startup instead of warning at login.
+// maxObeliskTextRunes is the obelisk builder's oversize cap, counted in UTF-16
+// units because the builder's wire format is UTF-16BE: text longer than this is
+// refused at startup instead of warning at login.
 const maxObeliskTextRunes = 489
 
 // Schedule is one parsed schedule file: the event chest periods and the
@@ -155,7 +156,7 @@ func LoadSchedule(path string) (*Schedule, error) {
 
 // Validate enforces the schedule's structural rules: every window has
 // end > start, each section is sorted by start and non-overlapping (gaps are
-// fine), chest items are non-zero, and obelisk texts are 1..489 runes.
+// fine), chest items are non-zero, and obelisk texts are 1..489 UTF-16 units.
 // Threshold arithmetic is deliberately NOT checked here: the ladder base is
 // env (DSO_MAJULA_EVENT_LOCKOUT_COUNTER) and Config.Validate covers it
 // together with the period count.
@@ -181,8 +182,10 @@ func (s *Schedule) Validate() error {
 		if !st.End.After(st.Start) {
 			return fmt.Errorf("config: schedule obelisk state %d: end must be after start", i)
 		}
-		if n := utf8.RuneCountInString(st.Text); n < 1 || n > maxObeliskTextRunes {
-			return fmt.Errorf("config: schedule obelisk state %d: text is %d runes, want 1..%d "+
+		// UTF-16 units, not runes: the builder's cap is on the units its
+		// UTF-16BE wire format carries, and an astral-plane rune costs two.
+		if n := len(utf16.Encode([]rune(st.Text))); n < 1 || n > maxObeliskTextRunes {
+			return fmt.Errorf("config: schedule obelisk state %d: text is %d UTF-16 units, want 1..%d "+
 				"(the builder refuses oversize)", i, n, maxObeliskTextRunes)
 		}
 		if i > 0 {

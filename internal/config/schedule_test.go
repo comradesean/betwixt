@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
+	"unicode/utf16"
 )
 
 const (
@@ -107,9 +107,17 @@ func TestParseScheduleTable(t *testing.T) {
 	text490 := `{"start":"2014-07-22T00:00:00+09:00","end":"2014-08-26T00:00:00+09:00","text":"` +
 		strings.Repeat("a", 490) + `"}`
 	// 489 two-byte runes: a byte-counting implementation would refuse this,
-	// the rune rule must accept it.
+	// the UTF-16-unit rule must accept it.
 	text489Wide := `{"start":"2014-07-22T00:00:00+09:00","end":"2014-08-26T00:00:00+09:00","text":"` +
 		strings.Repeat("é", 489) + `"}`
+	// 489 runes but 490 UTF-16 units: 488 ASCII plus one astral-plane emoji.
+	// The builder's cap counts units, so a rune count that fits is not enough.
+	text488ASCIIPlusEmoji := `{"start":"2014-07-22T00:00:00+09:00","end":"2014-08-26T00:00:00+09:00","text":"` +
+		strings.Repeat("a", 488) + "\U0001F600" + `"}`
+	// 488 runes, 489 UTF-16 units: the cap met exactly with the astral rune
+	// counted as the two units it costs.
+	text487ASCIIPlusEmoji := `{"start":"2014-07-22T00:00:00+09:00","end":"2014-08-26T00:00:00+09:00","text":"` +
+		strings.Repeat("a", 487) + "\U0001F600" + `"}`
 	textEmpty := `{"start":"2014-07-22T00:00:00+09:00","end":"2014-08-26T00:00:00+09:00","text":""}`
 
 	tests := []struct {
@@ -130,6 +138,8 @@ func TestParseScheduleTable(t *testing.T) {
 				`]}}`, ""},
 		{"489-rune text", scheduleBody("", text489), ""},
 		{"489 two-byte-rune text", scheduleBody("", text489Wide), ""},
+		{"488 ASCII + emoji text (490 units)", scheduleBody("", text488ASCIIPlusEmoji), "UTF-16 units"},
+		{"487 ASCII + emoji text (489 units)", scheduleBody("", text487ASCIIPlusEmoji), ""},
 
 		{"unsorted periods", scheduleBody(periodB+","+periodA, ""), "not sorted"},
 		{"overlapping periods",
@@ -168,8 +178,8 @@ func TestParseScheduleTable(t *testing.T) {
 		{"state end equals start",
 			scheduleBody("", `{"start":"2014-07-22T00:00:00+09:00","end":"2014-07-22T00:00:00+09:00","text":"x"}`),
 			"end must be after start"},
-		{"state text empty", scheduleBody("", textEmpty), "runes"},
-		{"state text 490 runes", scheduleBody("", text490), "runes"},
+		{"state text empty", scheduleBody("", textEmpty), "UTF-16 units"},
+		{"state text 490 runes", scheduleBody("", text490), "UTF-16 units"},
 		{"malformed json", `{"chest":`, "unexpected end of JSON input"},
 		{"trailing data", scheduleBody(periodA, "") + `{}`, "invalid character"},
 	}
@@ -552,7 +562,8 @@ const ptObeliskText = "Os gigantes cruzaram os mares,\ntalvez para voltar para c
 // fixture (relative to this package's directory) and pins its shape: it
 // parses, carries the official history's 12 chest periods and 4 obelisk
 // states, the periods are sorted and non-overlapping, the PT state carries
-// the 0107 recovery verbatim, and every text fits the 489-rune builder cap.
+// the 0107 recovery verbatim, and every text fits the 489-UTF-16-unit builder
+// cap.
 func TestShippedOfficialHistory(t *testing.T) {
 	s, err := LoadSchedule("../../config/schedules/official-history.json")
 	if err != nil {
@@ -567,7 +578,7 @@ func TestShippedOfficialHistory(t *testing.T) {
 	}
 
 	// Validate is the shared rule set (end > start, sorted, non-overlap,
-	// item != 0, text 1..489 runes); LoadSchedule already ran it, and the
+	// item != 0, text 1..489 UTF-16 units); LoadSchedule already ran it, and the
 	// explicit calls below keep the pin independent of that wiring.
 	if err := s.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
@@ -592,8 +603,8 @@ func TestShippedOfficialHistory(t *testing.T) {
 
 	var foundPT bool
 	for i, st := range s.Obelisk.States {
-		if n := utf8.RuneCountInString(st.Text); n < 1 || n > maxObeliskTextRunes {
-			t.Errorf("state %d: text is %d runes, want 1..%d", i, n, maxObeliskTextRunes)
+		if n := len(utf16.Encode([]rune(st.Text))); n < 1 || n > maxObeliskTextRunes {
+			t.Errorf("state %d: text is %d UTF-16 units, want 1..%d", i, n, maxObeliskTextRunes)
 		}
 		if st.Text == ptObeliskText {
 			foundPT = true
