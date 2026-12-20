@@ -131,8 +131,8 @@ online mode rather than retrying in place.
 This is worse than an inconvenience during testing: it drops **both** clients at once, and from
 the game it looks like a crash in whatever feature happened to be running. It cost a false bug
 report against Mirror Knight — the summon had worked perfectly two minutes earlier and a deploy
-landed underneath the players. **Use `./restart.sh`**, which refuses to restart while any client
-has been active in the last 90 seconds (`--force` to override, `--check` to just look).
+landed underneath the players. **Before restarting, check `server_debug.log` for peers active in
+the last minute** and let them finish first.
 
 **Run the server from WSL, not Windows.** Windows cannot bind TCP on the LAN address for any
 port; WSL shares the same IP and works. See the `dso-run-server-from-wsl` note.
