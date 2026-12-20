@@ -411,7 +411,9 @@ func (s *Service) pumpLoop(ctx context.Context) {
 			return
 		case <-t.C:
 			s.pumpOnce()
-			s.maybeSendTestBellToll(s.log)
+			// Service context only: the test bell is a global broadcast to every
+			// session, so there is no single peer/token to attach.
+			s.maybeSendTestBellToll(s.log.With("service", "game"))
 		}
 	}
 }
@@ -435,14 +437,17 @@ func (s *Service) pumpOnce() {
 
 		if now.Sub(cs.lastSeen) > sessionIdle {
 			s.log.Info("game session idle, dropping", "service", "game", "peer", key,
-				"token", hex.EncodeToString(cs.token[:]))
+				"token", hex.EncodeToString(cs.token[:]),
+				"player_id", cs.playerID, "account_id", cs.accountID)
 			s.dropSession(key, cs)
 			continue
 		}
 		if err := cs.sess.Pump(); err != nil {
 			d := cs.sess.Diag()
 			s.log.Warn("game: session pump failed",
-				"service", "game", "peer", key, "err", err,
+				"service", "game", "peer", key,
+				"player_id", cs.playerID, "account_id", cs.accountID,
+				"err", err,
 				"stuck_seq", d.StuckSeq, "peer_acked", d.Acked,
 				"pending", d.Pending, "racks", d.RACKs,
 				"hole_misses", d.HoleMisses, "unknown_opcodes", d.UnknownOpcodes)
@@ -460,7 +465,8 @@ func (s *Service) pumpOnce() {
 				"pending", d.Pending, "racks", d.RACKs)
 		}
 		if st := cs.sess.State(); st == rudp.StateClosed {
-			s.log.Info("game session closed", "service", "game", "peer", key)
+			s.log.Info("game session closed", "service", "game", "peer", key,
+				"player_id", cs.playerID, "account_id", cs.accountID)
 			s.dropSession(key, cs)
 		}
 	}
@@ -483,9 +489,14 @@ func (s *Service) dropSession(key string, cs *clientSession) {
 	cs.close()
 	delete(s.sessions, key)
 	if cs.identified() {
-		s.dropSignsForPlayer(s.log, cs.playerID)
-		s.dropMirrorKnightSignsForPlayer(s.log, cs.playerID)
-		s.dropQuickMatchForPlayer(s.log, cs.playerID)
+		// Route cleanup through the disconnecting session's context — the same
+		// service/peer/token derivation handleDatagram uses — so these removal
+		// lines survive a service=game filter instead of falling off it.
+		log := s.log.With("service", "game", "peer", key,
+			"token", hex.EncodeToString(cs.token[:]))
+		s.dropSignsForPlayer(log, cs.playerID)
+		s.dropMirrorKnightSignsForPlayer(log, cs.playerID)
+		s.dropQuickMatchForPlayer(log, cs.playerID)
 	}
 }
 

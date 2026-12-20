@@ -37,7 +37,7 @@ func run() error {
 	}
 	logger := logging.New(cfg.LogLevel, cfg.LogFormat)
 
-	srv, err := core.New(cfg)
+	srv, err := core.New(cfg, logger)
 	if err != nil {
 		return err
 	}

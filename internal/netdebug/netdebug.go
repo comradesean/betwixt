@@ -17,7 +17,10 @@ type Conn struct {
 	log *slog.Logger
 }
 
-// Wrap returns a logging wrapper around c.
+// Wrap returns a logging wrapper around c. The logger is expected to already
+// carry the per-connection context (service, peer), as the login and auth
+// services derive before wrapping; the raw-I/O lines below therefore do not
+// re-add peer, which would emit the key twice in one record.
 func Wrap(c net.Conn, log *slog.Logger) *Conn {
 	return &Conn{Conn: c, log: log}
 }
@@ -25,7 +28,7 @@ func Wrap(c net.Conn, log *slog.Logger) *Conn {
 func (c *Conn) Read(b []byte) (int, error) {
 	n, err := c.Conn.Read(b)
 	if n > 0 {
-		c.log.Info("raw recv", "bytes", n, "peer", c.RemoteAddr().String())
+		c.log.Info("raw recv", "bytes", n)
 		c.dump(b[:n])
 	}
 	return n, err
@@ -33,7 +36,7 @@ func (c *Conn) Read(b []byte) (int, error) {
 
 func (c *Conn) Write(b []byte) (int, error) {
 	if len(b) > 0 {
-		c.log.Info("raw send", "bytes", len(b), "peer", c.RemoteAddr().String())
+		c.log.Info("raw send", "bytes", len(b))
 		c.dump(b)
 	}
 	return c.Conn.Write(b)

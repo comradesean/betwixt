@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"github.com/sstreight/dso/internal/config"
@@ -36,12 +37,16 @@ type Server struct {
 	// Auth validates platform tickets.
 	Auth identity.Validator
 
+	// log is the process logger, injected at construction and used for the
+	// lifecycle lines Run emits around shutdown.
+	log *slog.Logger
+
 	services []Service
 }
 
 // New constructs a server, loading or generating the RSA key pair and selecting
 // the ticket validator from configuration.
-func New(cfg config.Config) (*Server, error) {
+func New(cfg config.Config, log *slog.Logger) (*Server, error) {
 	key, err := keys.LoadOrGenerate(cfg.PrivateKeyPath(), cfg.PublicKeyPath(), 2048)
 	if err != nil {
 		return nil, fmt.Errorf("core: load key: %w", err)
@@ -54,6 +59,7 @@ func New(cfg config.Config) (*Server, error) {
 		Key:    key,
 		Tokens: authtoken.NewRegistry(),
 		Auth:   validator,
+		log:    log,
 	}, nil
 }
 
@@ -93,15 +99,22 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	<-ctx.Done()
+	s.log.Info("server shutting down")
 	cancel()
 	wg.Wait()
 	close(errCh)
 
 	// Return the first fatal error, if any (context cancellation is not an error).
+	var firstErr error
 	for err := range errCh {
-		if err != nil {
-			return err
+		if firstErr == nil {
+			firstErr = err
 		}
 	}
-	return nil
+	if firstErr != nil {
+		s.log.Error("server stopped with a fatal service error", "err", firstErr)
+	} else {
+		s.log.Info("server shutdown complete")
+	}
+	return firstErr
 }
