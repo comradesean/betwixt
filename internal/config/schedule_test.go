@@ -550,19 +550,20 @@ func TestBootstrapWithScheduleFile(t *testing.T) {
 	}
 }
 
-// ptObeliskText pins the Portuguese anomaly text as recovered byte-exact
-// (UTF-16BE) from calibration 0107, as recorded in the plan's §3 sample:
-// one line break and a trailing period, both of which the research quote
-// missed. The fixture test compares against this constant rather than
-// reading calibrations/regulation_0107.bin, so it passes on a fresh clone
-// with no operator-extracted data.
+// ptObeliskText is the Portuguese anomaly text as recovered byte-exact
+// (UTF-16BE) from calibration 0107: one line break and a trailing period,
+// both of which the research quote missed. The shipped reference schedule
+// deliberately does NOT seed it - the schedule serves one text for all
+// clients - and the fixture test pins its absence against this constant
+// rather than reading calibrations/regulation_0107.bin, so it passes on a
+// fresh clone with no operator-extracted data.
 const ptObeliskText = "Os gigantes cruzaram os mares,\ntalvez para voltar para casa."
 
 // TestShippedMajulaEventsSchedule loads the
 // config/schedules/majula-events-schedule.json fixture (relative to this
 // package's directory) and pins its shape: it parses, carries the official
-// history's 12 chest periods and 4 obelisk states, the periods are sorted
-// and non-overlapping, the PT state carries the 0107 recovery verbatim, and
+// history's 12 chest periods and 3 obelisk states, the periods are sorted
+// and non-overlapping, the PT anomaly line is deliberately absent, and
 // every text fits the 489-UTF-16-unit builder cap.
 func TestShippedMajulaEventsSchedule(t *testing.T) {
 	s, err := LoadSchedule("../../config/schedules/majula-events-schedule.json")
@@ -573,8 +574,8 @@ func TestShippedMajulaEventsSchedule(t *testing.T) {
 	if got := len(s.Chest.Periods); got != 12 {
 		t.Fatalf("chest periods = %d, want 12", got)
 	}
-	if got := len(s.Obelisk.States); got != 4 {
-		t.Fatalf("obelisk states = %d, want 4", got)
+	if got := len(s.Obelisk.States); got != 3 {
+		t.Fatalf("obelisk states = %d, want 3", got)
 	}
 
 	// Validate is the shared rule set (end > start, sorted, non-overlap,
@@ -601,16 +602,12 @@ func TestShippedMajulaEventsSchedule(t *testing.T) {
 		}
 	}
 
-	var foundPT bool
 	for i, st := range s.Obelisk.States {
 		if n := len(utf16.Encode([]rune(st.Text))); n < 1 || n > maxObeliskTextRunes {
 			t.Errorf("state %d: text is %d UTF-16 units, want 1..%d", i, n, maxObeliskTextRunes)
 		}
 		if st.Text == ptObeliskText {
-			foundPT = true
+			t.Errorf("state %d seeds the PT 0107 anomaly text: the schedule serves one text for all clients, so the PT-only line must not ship", i)
 		}
-	}
-	if !foundPT {
-		t.Errorf("no obelisk state carries the PT 0107 text %q", ptObeliskText)
 	}
 }

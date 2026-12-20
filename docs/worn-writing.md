@@ -52,6 +52,12 @@ seas, perhaps to return home"). The line was recovered byte-exact from
 included — and at ~54 characters it outruns the 40-character English slot, so the per-language
 files differ in shape as well as wording.
 
+> **Deliberately not seeded.** The shipped reference schedule
+> (`config/schedules/majula-events-schedule.json`) carries only the three
+> all-version teasers: its text serves one slot for all clients, so seeding
+> this line would push Portuguese to everyone — and in rotation mode would
+> replay it forever. The recovery lives here and in calibration 0107.
+
 ### References
 
 - **Crown of the Sunken King** — <https://imgur.com/mCuFiYD> (a capture of the Black Gulch
