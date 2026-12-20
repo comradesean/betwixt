@@ -61,6 +61,11 @@ original Dark Souls 2**, and the two genuinely diverge — **where they disagree
 `dev/proto/ps3/` wins**, because it comes from retail disassembly and live console
 traffic rather than a reimplementation of a different edition.
 
+Conventions: the tree keeps `go vet ./...` and `gofmt -l` clean, and the tests
+that read resources extracted from the retail game (`/data`, `/calibrations` —
+both gitignored) skip rather than fail when those are absent, so a fresh clone
+runs a reduced suite silently.
+
 ## Building and running
 
 Requires Go 1.26+.

@@ -455,20 +455,8 @@ func (s *Service) pushQuickMatchRemoved(log logger, m *quickMatch) {
 		log.Warn("failed to build PushRequestRemoveQuickMatch", "err", err)
 		return
 	}
-	sent := 0
-	for playerID := range m.awareOf {
-		if playerID == m.playerID {
-			continue
-		}
-		if target, live := s.sessionForPlayerLocked(playerID); live {
-			target.conn.SendPush(body)
-			sent++
-		}
-	}
-	if sent > 0 {
-		log.Info("pushed quick match removal",
-			"player_id", m.playerID, "recipients", sent)
-	}
+	s.broadcastPush(log, body, m.playerID, m.awareOf, "pushed quick match removal",
+		"player_id", m.playerID)
 }
 
 // dropQuickMatchForPlayer withdraws a departing player's registration.

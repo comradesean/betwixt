@@ -22,9 +22,9 @@ import (
 	"github.com/sstreight/dso/internal/frpg/message"
 	"github.com/sstreight/dso/internal/identity"
 	"github.com/sstreight/dso/internal/netdebug"
+	"github.com/sstreight/dso/internal/neterr"
 	"github.com/sstreight/dso/internal/proto/sharedpb"
 	"github.com/sstreight/dso/internal/server/authtoken"
-	"github.com/sstreight/dso/internal/server/core"
 )
 
 const clientTimeout = 120 * time.Second
@@ -123,7 +123,7 @@ func (s *Service) handle(ctx context.Context, conn net.Conn) {
 // disconnect is routine and stays at Debug; anything else is a genuine failure
 // and is logged at Warn so it is visible without turning on debug logging.
 func logStageFailure(log logger, msg string, err error) {
-	if core.IsBenignDisconnect(err) {
+	if neterr.IsBenignDisconnect(err) {
 		log.Debug(msg, "err", err)
 		return
 	}

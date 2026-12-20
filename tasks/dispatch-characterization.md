@@ -1,5 +1,9 @@
 # Dispatch characterization — what the walk pins, and what it cannot see
 
+**Status: all phases complete.** The OO redesign this note tracks shipped in full: the registry
+fold, the typed `Opcode` with `String()`, and the inlined dispatch are all in the tree. The phase
+labels and future tense below are the historical record of what each phase pinned and verified.
+
 **2026-12-19. Phase 0 of the OO redesign** (plan in `tmp/oo-redesign-plan.md`, gitignored — this
 note is the durable record). Phase 1 will merge the 66-case `dispatch` switch (boot.go) and the
 `handledOpcodes` silence map into a single registry. Before that merge,
@@ -87,6 +91,10 @@ Diagnostic readability is hex-only until Phase 2's optional `Opcode.String()`. T
 helper is gone (hex-only in failure messages); adding it back would require a parallel
 `uint32→string` map (a drift-prone structure the registry fold just eliminated). A Phase 2 typed
 `Opcode` with a `String()` method would restore names cleanly.
+
+**Superseded — Phase 2 shipped.** `Opcode` is now a typed `uint32` with a `String()` method
+(`opcode.go`), and the drain logs render opcodes through it. Names came back without the parallel
+map, as this paragraph anticipated.
 
 An optional "expose registered opcode set" accessor (for corpus tooling) is deferred to the first
 real consumer — no caller exists today, so no interface is defined speculatively.

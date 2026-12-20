@@ -1,5 +1,11 @@
 # Plan: Modern Go Server for Dark Souls 3 / Dark Souls 2 (clean-room, packet defs from ds3os)
 
+**Historical document — superseded.** This plan was never built as written; the status line below
+is frozen where it stood. Two of its central structures never shipped: there is no `game.Manager`
+interface, and there is no `internal/games/` tree (no `ds3/` stub). What shipped instead is one
+game package (`internal/server/game`) with an opcode registry routing 66 opcodes. Kept for
+history — `docs/STATUS.md` is the current account.
+
 ## Status
 READY FOR REVIEW.
 

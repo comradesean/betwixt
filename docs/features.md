@@ -19,8 +19,9 @@
 1. **The decompilation wins.** Player behaviour comes from the wikis; opcode facts come from
    `docs/protocol-map-ps3.md`. A wiki claim never promotes an opcode guess to a fact.
 2. **`docs/protocol-map.md` (PC/SOTFS, DS3OS-derived) is not a source here.** It is wrong for PS3 in
-   fourteen places, and six opcodes it lists — `0x03FA`–`0x03FD`, `0x03FF`, `0x0400` — have no code
-   at all in this binary.
+   fourteen places, and five opcodes it lists — `0x03FB`–`0x03FD`, `0x03FF`, `0x0400` — have no code
+   at all in this binary. (`0x03FA` also appears in the PC map; on PS3 it exists from v1.10 on —
+   see `versions.go` — and is routed.)
 3. **Inference is labelled.** Anything marked **INFERRED** is a bridge *this document* built between
    a wiki fact and an opcode fact. Neither source states it outright.
 4. **Enum member names are PC-derived.** Message *class* names (`RequestCreateSign`) were recovered
@@ -235,7 +236,10 @@ two consoles.
   range and 25-minute timer.)
 - `awareOf` tracking exists so a removed or disconnected host's sign vanishes from other worlds
   immediately rather than at the next poll.
-- **No `RequestGetRightMatchingArea` (`0x03FA`) on PS3.** Do not build the SOTFS area-matching path.
+- **`RequestGetRightMatchingArea` (`0x03FA`) exists on PS3 from v1.10 on.** The v1.00 binary has no
+  code for it, and it sat on the "nonexistent" list until two v1.10 clients were seen sending it at
+  boot. The area-matching path is built regardless (`matchingarea.go`, routed in boot.go): answering
+  a v1.10 opcode is harmless to a v1.00 client, which never sends it. See `versions.go`.
 
 ---
 
@@ -282,7 +286,7 @@ completed between two consoles.
   `0x03FB`–`0x03FD`. Those values have **no code at all** in BLUS41045. The PS3 client registers a
   **sixteen-opcode block, `0x03B9`–`0x03C8`** — four message types with four aliases each — and a
   server sending `0x03FB` is simply never dispatched. `opcodes_test.go` fails the build if any of the
-  six forbidden opcodes is ever routed.
+  five forbidden opcodes is ever routed.
 - Registration order from the disassembly, in groups of four:
   `(0x3BD 0x3BE 0x3C0 0x3BF)`, `(0x3C1 0x3C2 0x3C4 0x3C3)`, `(0x3B9 0x3BA 0x3BC 0x3BB)`,
   `(0x3C5 0x3C6 0x3C8 0x3C7)`. Group 3 is the BreakIn-target group, and `0x03B9` leading it was
@@ -848,8 +852,8 @@ their PSN name and their character over a summon sign, in a rating notification,
 **Notes**
 
 - **`tasks/remaining-opcodes.md` §A3 is now stale.** It lists `0x03A9` and `0x03B5` as unbuilt, but
-  both are dispatched in `boot.go` and handled in `playerdata.go`. **59** request opcodes are
-  dispatched, not the 57 the catalogue states.
+  both are dispatched in `boot.go` and handled in `playerdata.go`. The registry routes **66**
+  opcodes — **65** of them Requests; the extra is `ServerPing`, which is not one.
 - `RequestUpdateLoginPlayerCharacter` is the "Initializing online mode…" step. `character_id = 0`
   means "allocate me one"; the store is consulted as well as the client's own list, because a client
   only volunteers slots it knows about.
@@ -1130,8 +1134,10 @@ look for next.
 - **Seed of a Tree of Giants**, arena healing restrictions, Company of Champions damage multipliers,
   phantom time limits, the 10-message cap, the 2-phantom cap — all client-side rules, invisible to
   the protocol.
-- **`0x03FA`, `0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400`.** Not gaps, not features: they do not
-  exist in this binary. `opcodes_test.go` fails the build if any is dispatched.
+- **`0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400`.** Not gaps, not features: they do not
+  exist in this binary. `opcodes_test.go` fails the build if any is dispatched. `0x03FA` was on
+  this list until two v1.10 clients were seen sending it; it exists from v1.10 on only
+  (`versions.go`) and is routed as `opRequestGetRightMatchingArea`.
 
 ---
 
@@ -1147,8 +1153,8 @@ look for next.
    both name it as the leading chest candidate; that should be retired and the effort moved to
    `0x038B`, whose `start_at`/`end_at` fields match the documented event windows.
 3. **`tasks/remaining-opcodes.md` §A3 is stale.** `RequestGetPlayerCharacter` (`0x03A9`) and
-   `RequestGetPlayerCharacterList` (`0x03B5`) are implemented in `playerdata.go`. **59** request
-   opcodes are dispatched, not 57.
+   `RequestGetPlayerCharacterList` (`0x03B5`) are implemented in `playerdata.go`. The registry
+   routes **66** opcodes — **65** Requests, the extra being `ServerPing`.
 4. **DS2's arenas are 1v1 only, and there are two of them.** "Undead Match" is DS3 terminology.
    `QuickMatchGameMode_Blue` / `_Brotherhood` are two *venues* — Cathedral of Blue and Undead
    Purgatory — not two match formats. Soul Memory does not apply in either.

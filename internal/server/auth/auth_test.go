@@ -14,9 +14,17 @@ import (
 	"github.com/sstreight/dso/internal/logging"
 	"github.com/sstreight/dso/internal/server/auth"
 	"github.com/sstreight/dso/internal/server/authtoken"
-	"github.com/sstreight/dso/internal/server/core"
 	"github.com/sstreight/dso/internal/server/login"
 )
+
+// service is what the harness needs from the two TCP services: a name for the
+// error message and a Serve to run. Declared here rather than imported from the
+// server core package, so the test of a package does not depend on the package
+// that composes it.
+type service interface {
+	Name() string
+	Serve(ctx context.Context) error
+}
 
 func freePort(t *testing.T) int {
 	t.Helper()
@@ -55,12 +63,12 @@ func TestAuthCheckpoint2(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	svcs := []core.Service{
+	svcs := []service{
 		login.New(cfg, log, priv),
 		auth.New(cfg, log, priv, tokens, identity.Noop{}),
 	}
 	for _, svc := range svcs {
-		go func(s core.Service) {
+		go func(s service) {
 			if err := s.Serve(ctx); err != nil {
 				t.Errorf("%s serve: %v", s.Name(), err)
 			}

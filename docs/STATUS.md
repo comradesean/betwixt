@@ -58,8 +58,8 @@ stretch.
 
 ## Not built
 
-**65 of 95 live opcodes are dispatched or emitted.** Every named multiplayer mode now has an
-implementation. What remains is not really features:
+**66 opcodes are dispatched, plus the push blocks we emit.** Every named multiplayer mode now has
+an implementation. What remains is not really features:
 
 - **Matchmaking filters.** The status blob carrying soul memory, area and covenant is persisted
   but unread, so every listing offers every online player. This is the largest functional gap.

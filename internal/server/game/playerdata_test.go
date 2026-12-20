@@ -40,8 +40,8 @@ func TestCharacterDataSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs.playerID = pid
-	cs.characterID = 1
+	cs.setIdentity(cs.accountID, pid)
+	cs.setCharacterID(1)
 
 	raw, err := proto.Marshal(&ds2pb.RequestUpdatePlayerCharacter{
 		CharacterId:   proto.Uint32(1),

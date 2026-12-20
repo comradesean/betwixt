@@ -425,19 +425,7 @@ func (s *Service) pushSignRemoved(log logger, sg *sign) {
 		log.Warn("failed to build PushRequestRemoveSign", "err", err)
 		return
 	}
-	sent := 0
-	for playerID := range sg.awareOf {
-		if playerID == sg.ownerID {
-			continue
-		}
-		if target, live := s.sessionForPlayerLocked(playerID); live {
-			target.conn.SendPush(body)
-			sent++
-		}
-	}
-	if sent > 0 {
-		log.Info("pushed sign removal", "sign_id", sg.id, "recipients", sent)
-	}
+	s.broadcastPush(log, body, sg.ownerID, sg.awareOf, "pushed sign removal", "sign_id", sg.id)
 }
 
 // dropSignsForPlayer removes a disconnecting player's signs and tells anyone who

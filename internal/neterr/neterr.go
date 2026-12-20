@@ -1,4 +1,12 @@
-package core
+// Package neterr sorts connection errors into ordinary hang-ups and real
+// failures, so a service logging a dropped connection can pick the level the
+// error deserves.
+//
+// It is a small package on purpose: the classifier is pure stdlib error
+// inspection that names no server types, and the login and auth services need
+// it without depending on the server core package that composes them. Keeping
+// it here is what makes that dependency one-directional.
+package neterr
 
 import (
 	"errors"

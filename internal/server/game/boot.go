@@ -35,7 +35,7 @@ const (
 // capture is what the remaining handlers get built from.
 //
 // The lookup and the tri-state classification live in one function because the
-// classification needs the route it looked up. Phase 1 first shaped this as a
+// classification needs the route it looked up. It was first shaped as a
 // dispatch middleman over the registry, which forced a second s.routes read here
 // just to consult silent and made the unregistered branch depend on the zero
 // value of a missed map read. One lookup, no zero-value reasoning.

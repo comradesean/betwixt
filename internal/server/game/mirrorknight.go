@@ -247,19 +247,8 @@ func (s *Service) pushMirrorKnightSignRemoved(log logger, sg *sign) {
 		log.Warn("failed to build PushRequestRemoveMirrorKnightSign", "err", err)
 		return
 	}
-	sent := 0
-	for playerID := range sg.awareOf {
-		if playerID == sg.ownerID {
-			continue
-		}
-		if target, live := s.sessionForPlayerLocked(playerID); live {
-			target.conn.SendPush(body)
-			sent++
-		}
-	}
-	if sent > 0 {
-		log.Info("pushed mirror knight sign removal", "sign_id", sg.id, "recipients", sent)
-	}
+	s.broadcastPush(log, body, sg.ownerID, sg.awareOf, "pushed mirror knight sign removal",
+		"sign_id", sg.id)
 }
 
 // dropMirrorKnightSignsForPlayer removes a departing player's arena signs. Same

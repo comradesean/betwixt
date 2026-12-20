@@ -18,8 +18,8 @@ import (
 	"github.com/sstreight/dso/internal/crypto/frpgcipher"
 	"github.com/sstreight/dso/internal/frpg/message"
 	"github.com/sstreight/dso/internal/netdebug"
+	"github.com/sstreight/dso/internal/neterr"
 	"github.com/sstreight/dso/internal/proto/sharedpb"
-	"github.com/sstreight/dso/internal/server/core"
 )
 
 // clientTimeout bounds how long a login connection may stay idle.
@@ -90,7 +90,7 @@ func (s *Service) handle(ctx context.Context, conn net.Conn) {
 		if err != nil {
 			// An ordinary hang-up is routine; a decrypt or framing failure is
 			// not and must not be hidden behind debug logging.
-			if core.IsBenignDisconnect(err) {
+			if neterr.IsBenignDisconnect(err) {
 				log.Debug("connection closed", "err", err)
 			} else {
 				log.Warn("login stream failed", "err", err)

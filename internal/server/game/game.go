@@ -8,10 +8,15 @@
 // the token is re-checked on every datagram so a peer cannot drift onto another
 // client's session.
 //
-// Message handling is deliberately minimal for now: the session is established
-// and every decoded message is logged in full. That capture is what the DS2
-// boot/player-data handlers will be built from, rather than guessing at the
-// message set — the same approach that got the auth handshake working.
+// Message handling is registry-driven. Every opcode the server answers is one
+// entry in the routes map (built by newRoutes in boot.go): the handler
+// function that answers it, plus a silent flag for the opcodes we deliberately
+// answer with no reply, so they are not mistaken for unimplemented ones. The
+// registry routes 66 opcodes, and adding one is a single entry plus its
+// handler — there is no second structure to keep in step. Messages no route
+// claims are logged with their payload rather than answered: the client
+// tolerates silence better than a malformed reply, and the capture is what
+// any remaining handlers get built from.
 package game
 
 import (
