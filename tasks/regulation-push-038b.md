@@ -590,7 +590,8 @@ effect. That is why a param push visibly moved the chest.
 With `path = regulation.fmg` the obelisk displayed `0x038B LANDED. THE PUSH REACHED THE FMG!`. Both
 surfaces this message can reach are now proven end to end: the chest (params) and the obelisk (FMG).
 
-It is a config field now, not a payload file — `DSO_OBELISK_TEXT`, with the server synthesising the
+It is schedule-driven now, not a payload file — the obelisk text states of the event schedule
+(`DSO_SCHEDULE_FILE`; the old `DSO_OBELISK_TEXT` field is gone), with the server synthesising the
 whole FMG in `internal/server/game/obelisk.go`. `TestObeliskFMGMatchesStockFile` builds the stock
 line and compares against the real extracted file byte for byte, so every header field the builder
 writes is pinned to something the client has actually accepted.

@@ -187,6 +187,11 @@ Raising the threshold over `0x038B` armed it: the chest visibly reset and paid o
 the claim writes the threshold back into the counter, each bump reopens it exactly once — which is
 the weekly rotation, and it is now ours to drive. See `tasks/majula-event-chest.md`.
 
+A provenance note on the ids behind the historical prizes: the official page published names,
+never ids, and every historical prize name-matches `docs/item-ids-0114.md` — stronger than
+"unverified," but still our-docs provenance, not the official page's. The Torch `60420000`
+remains the only live-claim-verified id in the repo.
+
 ## The random-disconnect bug, and what it really was
 
 **FIXED AND CONFIRMED LIVE (2026-08-05).** Two full Mirror Knight fights completed back to back —
@@ -267,12 +272,17 @@ session.
   `regulation<Language>.fmg`**, one of eleven per-language files inside the regulation archive,
   each holding exactly that one string. English reads "The letters are worn beyond recognition.";
   every language ships its own. That explains the Portuguese release shipping a different line —
-  it is a localized game-data string, not server text. To change it the server must deliver a
-  modified regulation, which makes the `0x038B` regulation push the route to the obelisk *and*
-  to the event items. The string is byte-identical across all ten published calibrations, so
-  FromSoftware never actually used it in these payloads. **Driven live on 2026-08-07** — the
-  resource key is the bare `regulation.fmg`, and `DSO_OBELISK_TEXT` now writes to it. The three
-  Lost Crowns announcements it originally carried are in `docs/worn-writing.md`.
+  the old reading called it "a localized game-data string, not server text," and that was half
+  right: the line **is** server-visible game data, recovered byte-exact (UTF-16BE, line break and
+  trailing period included) from calibration 0107's `regulationPortuguese.fmg` — 0101 and 0108
+  do not carry the line, and the open question of whether the Portuguese file exists in our
+  calibrations is answered yes. To change the string the server must deliver a modified
+  regulation, which makes the `0x038B` regulation push the route to the obelisk *and* to the
+  event items. The English file is byte-identical across all ten published calibrations
+  (worn-letters confirmed in 0104), so the three announcements never travelled through them.
+  **Driven live on 2026-08-07** — the resource key is the bare `regulation.fmg`, and the
+  event schedule's obelisk states now write to it. The three Lost Crowns announcements it
+  originally carried are in `docs/worn-writing.md`.
 - **~~The `0x038B` regulation push may not apply~~ IT APPLIES — confirmed live 2026-08-06.** It
   replaces one whole resource file in the running client, param or FMG, on the next frame, with no
   restart and no calibration download. `diff_data` is not a diff: no container, no compression, no

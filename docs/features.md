@@ -962,23 +962,32 @@ hexdumps the raw bytes instead.
 
 ---
 
-## 17. World statistics, and the content channels we do not use
+## 17. World statistics, and the content channel we can now drive
 
 **What the player does.** Kills things and buys things; the game reports both. Separately — and this
 is the part worth reading — DS2 was a **live service with a real content channel**, and the players
 of the day knew it as *the chest in the basement of the Majula Mansion*.
 
 **The event chest, as it actually worked.** Its contents were **set by the server**. Offline players
-found it empty. While online an item appeared in it automatically, and **the chest re-closed itself**
-to hold each new item, including for players who had already opened it — one open per account per
-event. Bonfire Ascetics did not reset it; reaching NG+ did. FromSoftware ran it **weekly through
-mid-2014**: Petrified Something ×3 on 5 June, Twinkling Titanite ×2 on the 11th, Cracked Red Eye Orb
-×5 on the 18th, Bonfire Ascetic ×4 on the 25th, then Poison/Bleed Stones, Elizabeth Mushrooms, Smooth
-& Silky Stones, and a re-skinned **Murakumo** on 22 July to coincide with the first DLC. The DLC2 and
-DLC3 launches each carried a unique re-skinned weapon — a Blacksteel Katana (26 Aug – 5 Sep 2014) and
-a Longsword (30 Sep – 13 Oct 2014) — and **Patch 1.10 shipped a four-weapon event that ran 5–12
-February 2015**. Those re-skins were obtainable by no other means, which is why there is still a
-community petition asking for the chest to be re-run.
+found the **default contents** — the Soul Vessel; "empty" is only true *after* a claim. While online
+an item appeared in it automatically, and **the chest re-closed itself** to hold each new item,
+including for players who had already opened it — the claim latch is **per-character**, not
+per-account: any number of characters may each claim the same event. Bonfire Ascetics did not reset
+it; reaching NG+ did. FromSoftware ran it **weekly through mid-2014** — not weekday-anchored (gaps of
+6/7/7/6/7/7 days), with irregular DLC-tied slots after July — and the first week was an **unannounced
+anomaly: Divine Blessing, 2–9 April 2014**. The announced cadence then ran: Petrified Something ×3 on
+5 June, Twinkling Titanite ×2 on the 11th, Cracked Red Eye Orb ×5 on the 18th, Bonfire Ascetic ×4 on
+the 25th, then Poison/Bleed Stones, Elizabeth Mushrooms, Smooth & Silky Stones, and a re-skinned
+**Murakumo** on 22 July to coincide with the first DLC — a window that also overlapped an
+unexplained **Rubbish** anomaly (~22–31 July 2014), possibly a glitch. The DLC2 and DLC3 launches
+each carried a unique re-skinned weapon — a Blacksteel Katana (26 Aug – 5 Sep 2014; observed live
+through 7 Sep, it ran ~2 days over) and a Longsword (30 Sep – 13 Oct 2014) — and **a four-weapon
+event ran 5–12 February 2015**, tied to the *Scholar of the First Sin* release week rather than to
+Patch 1.10 specifically, and the only period to start at 18:00 JST rather than 14:00. Those re-skins
+were unobtainable through normal play — though cheat-engine tables and shop mods could have granted
+them, and the pre-order weapons (Homunculus Mace, Bound Hand Axe) were separate items with different
+stats — which is why there is still a real, confirmed Change.org petition asking for the chest to be
+re-run.
 
 **Opcodes**
 
@@ -986,25 +995,34 @@ community petition asking for the chest to be re-run.
 |---|---|---|---|
 | `0x03F6` | `RequestNotifyKillEnemy` | M | Working — feeds `world.enemies_killed` |
 | `0x03F7` | `RequestNotifyBuyItem` | M | Working — feeds `world.items_bought`, `world.souls_spent` |
-| `0x038B` | `RegulationFileUpdatePushMessage` | P | **Never sent — parked** |
-| `0x038C` | `PlayerInfoUploadConfigPushMessage` | P | **Never sent** |
+| `0x038B` | `RegulationFileUpdatePushMessage` | P | **In use** — regulation-push transport; chest & obelisk, schedule-driven (§17) |
+| `0x038C` | `PlayerInfoUploadConfigPushMessage` | P | Never sent — ruled out as a content channel: upload scheduling only |
 | `0x0390` | NRLogging-related | — | Unidentified, never seen live |
 
 **Notes**
 
 - `RequestNotifyKillEnemy` batches: one message carries many `(enemy_id, count)` pairs.
-- **The event schedule is strong new evidence for `0x038B`.** Every documented event has a **start
+- **The event schedule confirmed `0x038B` as the transport.** Every documented event has a **start
   date and an end date** — "5–12 February 2015", "26 August to 5 September" — and
   `RegulationFileDiffData` inside `RegulationFileUpdatePushMessage` carries **`start_at` and
-  `end_at`**. That is not a coincidence in shape. Combined with the negative result below, `0x038B`
-  is now the leading hypothesis for the chest by a wide margin, and §15 has removed its main rival.
-- `0x038B` is **confirmed to parse** on PS3 — the client special-cases it and calls `ParseFromArray`
-  — but has **never been shown to apply**: no param reload or file write was reached.
+  `end_at`**. That shape match is now the implementation: chest and obelisk content is driven from
+  `config/schedules/` over `0x038B`, and §15 has removed the ring-bell rival.
+- `0x038B` is **confirmed to parse and to apply**: the client special-cases it, calls
+  `ParseFromArray`, and replaces the resource in the running client. Confirmed live 2026-08-06 —
+  the chest was armed and paid out.
 - **The chest is not a calibration problem.** Calibration 0114 — the only payload that changes
   `ItemLotParam2_SvrEvent.param` — installed successfully and the chest stayed empty. The lots are in
   the client's regulation and nothing appears, so something must *select* an active lot. Given the
   dated event windows above, that selection looks exactly like a time-bounded server push.
-- The remaining candidates are `0x038B`, `0x038C`, and a server-set event flag we have not found.
+- **The mechanism is identified; the candidate list is closed.** `0x038C` is ruled out — upload
+  scheduling only, with no field that can carry an item, a file or a flag. The chest arms on a
+  per-object claim counter compared against a threshold in `OnlineEventParam`; a new, higher
+  threshold re-arms it exactly once, and both edits ride `0x038B`
+  (`internal/server/game/eventchest.go`).
+- **Operator note — the chest re-arms at map load.** The arm method may fire only when the chest's
+  object is registered at area load, so a fresh push does not refresh a player already standing in
+  the room: they must leave and return. `DSO_REGULATION_PUSH_DELAY_SECONDS` keeps its
+  deliberate-reload purpose — time the push against an area change.
 
 ---
 
@@ -1073,10 +1091,10 @@ look for next.
    applies to v1.10 clients, which is testable: warp on a v1.00 install versus a v1.10 one and
    compare the traffic.
 
-4. **The event-item chest in the Majula mansion.** Confirmed *not* to be a regulation problem, and
-   §15 now rules out `RequestNotifyRingBell`. `0x038B`'s `start_at`/`end_at` fields match the
-   documented event windows exactly (§17), which makes it the leading candidate — but nothing has
-   been shown to *apply* it, so this stays a gap.
+4. **~~The event-item chest in the Majula mansion~~ RESOLVED — not a gap.** The mechanism is
+   identified and implemented: two param edits (the `ItemLotParam2_SvrEvent` lot row and the
+   `OnlineEventParam` claim threshold) pushed over `0x038B`, driven by the event schedule (§17,
+   `internal/server/game/eventchest.go`). Live-verified 2026-08-06: chest armed and paid out.
 
 5. **Arena map selection.** Three statues per venue, and the higher-ranked player's choice decides the
    map. `RequestRegisterQuickMatch` carries only area, cell, matching parameter and mode. Either the
@@ -1150,8 +1168,9 @@ look for next.
    the castle — which is exactly why `RequestCreateMirrorKnightSign` carries no area or cell.
 2. **`RequestNotifyRingBell` is almost certainly plain telemetry, and is not the event-chest
    trigger.** §15. `tasks/remaining-features.md` §2 and `tasks/calibration-reverse-engineering.md`
-   both name it as the leading chest candidate; that should be retired and the effort moved to
-   `0x038B`, whose `start_at`/`end_at` fields match the documented event windows.
+   both name it as the leading chest candidate; retired — the effort moved to `0x038B`, whose
+   `start_at`/`end_at` fields match the documented event windows, and the chest is now implemented
+   over it (§17).
 3. **`tasks/remaining-opcodes.md` §A3 is stale.** `RequestGetPlayerCharacter` (`0x03A9`) and
    `RequestGetPlayerCharacterList` (`0x03B5`) are implemented in `playerdata.go`. The registry
    routes **66** opcodes — **65** Requests, the extra being `ServerPing`.

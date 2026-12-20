@@ -31,41 +31,50 @@ See `tasks/regulation-push-038b.md` for the transport and `docs/item-ids-0114.md
 
 ## The rotation, implemented
 
-`internal/server/game/eventchest.go`, sent at login. Off unless `DSO_EVENT_CHEST_ROTATION` is set.
+`internal/server/game/eventchest.go`, sent at login. Off unless a schedule file is configured —
+empty `DSO_SCHEDULE_FILE` (the default) leaves the chest shut and the world stock.
 
 ```
-DSO_EVENT_CHEST_ROTATION=5600000,5610000,5620000,5650000   # Longsword, Murakumo,
-                                                           # Blacksteel Katana, Great Club
-DSO_EVENT_CHEST_PERIOD=168h                                # weekly, as FromSoftware ran it
-DSO_EVENT_CHEST_EPOCH=2026-08-06T00:00:00Z
-DSO_EVENT_CHEST_THRESHOLD_BASE=2
+DSO_SCHEDULE_FILE=config/schedules/official-history.json   # shipped reference schedule: 12 dated
+                                                           # chest periods, each naming its prize
+DSO_EVENT_SCHEDULE_MODE=dates                              # dates = literal [start, end) windows;
+                                                           # rotation loops the timeline from
+                                                           # DSO_EVENT_SCHEDULE_REPLAY_START
+DSO_MAJULA_EVENT_LOCKOUT_COUNTER=1000                      # threshold-ladder base (default 1000)
 ```
 
 Per period it computes `index`, then pushes two files:
 
 1. `ItemLotParam2_SvrEvent.param` with row `10045500`'s item at `+0x2C` set to
-   `rotation[index % len]`
+   the active period's `item` from the schedule file
 2. `OnlineEventParam.param` with row 0's `u16` at `+2` set to `base + index`
 
 **Two pushes, not one entry each in a single push.** The applier tracks a "best" entry within a pass
 and rejects any whose version is not strictly greater than the best accepted so far (`0x770438`);
 whether several accepted entries all apply is untraced. Betting on that branch would be exactly the
-kind of guess this file exists to record the cost of. The version sweep absorbs the increment the
-first push causes.
+kind of guess this file exists to record the cost of. The version sweep that once absorbed the
+increment is retired: the push keeps the client's regulation version where it is
+(`DSO_REGULATION_PUSH_VERSION_NEW` empty means unchanged), so there is no increment to absorb.
 
 **The lot is pushed first.** If only one lands, the chest stays shut rather than opening on the
 wrong prize.
 
-### `THRESHOLD_BASE` has to be set by hand
+### The threshold base: `DSO_MAJULA_EVENT_LOCKOUT_COUNTER`
 
 The threshold must exceed the per-object claim counter, and **nothing reports that counter**. It is
 written from the threshold on each claim, so it equals the last threshold successfully claimed on
-that save. Base 2 is correct here because 1 was spent on the first live test.
+that save. The base no longer has to be set by hand: each period pushes base+ordinal (dates mode)
+or base+cycle*n+ordinal (rotation), which outruns any threshold a previous period wrote, and the
+base covers what was already claimed before the schedule was switched on. (The old
+`DSO_EVENT_CHEST_THRESHOLD_BASE` of 2 was right during bring-up, where 1 was spent on the first
+live test.)
 
-If the chest stops arming, that counter has caught up — raise the base.
+If the chest stops arming, that counter has caught up with the ladder — raise
+`DSO_MAJULA_EVENT_LOCKOUT_COUNTER`.
 
-**Unknown: whether the counter survives a game restart.** If it does not, a fixed threshold re-arms
-the chest once per boot rather than once ever. Testable by quitting to the dashboard and returning.
+**Answered: the counter survives a game restart.** A fixed threshold therefore re-arms the chest
+once ever, not once per boot. NG+ is the only in-period reset; the exact save location remains
+open (see "Still unknown" below).
 
 ---
 
@@ -105,7 +114,8 @@ this->armed = 1
 **storing the threshold into the per-object counter**, so `stored >= threshold` holds forever after.
 
 **That is a claim latch.** Bump the threshold and the chest re-arms exactly once. It accounts for
-the weekly rotation, "once per account", "re-closes if you opened it before that week", and the NG+
+the weekly rotation, "once per character" — the community's "per account" shorthand, the latch
+living in the per-character save — "re-closes if you opened it before that week", and the NG+
 reset, with **no network message involved at all**.
 
 `OnlineEventParam` row 0 is `00000000000000000000000000000000` — byte-identical in all ten
@@ -132,7 +142,9 @@ live result exactly.
 
 - **GATE A**, `*(world+3368)+34` — a second boolean, unidentified. May be an online/login flag. The
   chest needs it non-zero (or that object null).
-- Whether the per-object counter (8 slots at `+4964..+4992`) persists in the save.
+- ~~Whether the per-object counter (8 slots at `+4964..+4992`) persists in the save~~ —
+  **answered: yes, save-side.** It survives restarts and no network message carries "claimed";
+  the exact save location remains open.
 - The `+0x2C` `_SvrEvent` table reader. The earlier scan was **unsound**: the loader at `0x56A320` is
   reached via `0xA5EE4C` which does `addi r3,r3,12`, so relative to the repository pointer the slots
   are `+0x28/+0x30/+0x38`. Corrected and re-run, the scan found no `_Chr` or `_Other` reads either —
@@ -265,19 +277,18 @@ direct callers anywhere in `.text`, against a control test where `RegulationFile
 ctor is correctly found being called from the `0x038B` handler. Consistent with the diff being
 inline. Do not implement it.
 
-## The per-account limit
+## The per-account limit (resolved: per-character latch, held client/save-side)
 
 `PlayerStatus` carries a **`regulation_version`** field, reported to us in `RequestUpdatePlayerStatus`
 (`0x03B8`) — exactly what a server needs to decide whether to push a diff, and matching
 `target_regulation_version` in the message.
 
-Beyond that, **no message carries "already claimed"**. Two possibilities, neither provable from the
-binary:
-
-- **Server-side only** — the server stops serving the diff to that account. Needs no client support
-  and is consistent with everything observed.
-- **Local save flag** — "once per account" may be community shorthand for the save being
-  account-locked.
+Beyond that, **no message carries "already claimed"** — and none needs to. The latch is the
+per-object counter in the save (THE GATE above), so "once per account" is community shorthand for
+a per-character latch: the threshold comparison runs client-side against the save, and the server
+needs no enforcement and tracks no claims. Caveat: persistence is settled behaviorally — the
+latch survives restarts and nothing on the wire carries "claimed" — but the exact save location
+of the counter is still open.
 
 ## ~~NEXT STEP — the test that settles it~~ (DONE — result: Soul Vessel, see THE GATE above)
 

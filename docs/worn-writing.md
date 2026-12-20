@@ -18,8 +18,14 @@ per-language copies (`regulationJapanese.fmg`, `regulationEnglish.fmg`, ...).
 The English file is 128 bytes. The string occupies exactly 40 characters, which is the length of
 the worn-letters line — so the file was sized around its own default.
 
-It is byte-identical across all ten published calibrations, including two dated on event days.
-The announcements never travelled through the calibration channel at all.
+Each language carries its own default text, not a literal translation of the English: calibration
+0104's French FMG reads *"Le temps a rendu les inscriptions illisibles."* — "time has made the
+inscriptions illegible" — where English reads "The letters are worn beyond recognition."
+
+The English file is byte-identical across all ten published calibrations, including two dated on
+event days (worn-letters confirmed in 0104). The Portuguese file is not identical: calibration
+0107 carries the Portuguese line recorded below, while 0101 and 0108 do not. The three
+announcement lines never travelled through the calibration channel at all.
 
 ## The three announcements
 
@@ -34,24 +40,41 @@ Each teaser named the way in to the DLC it was announcing, not the DLC's own nam
 Every line opens the same way — *Seek the land of an ancient king* — and then gives a place. Two
 lines, always.
 
+*On the third line's casing: mod #1093 capitalizes it — "Sealed away" — but capitalizes the other
+two teasers as well, which is normalization, not evidence. The original casing is unknown; the
+lowercase in the table follows the teaser-1 primary capture.*
+
+A fourth state sat outside the announcements, Portuguese-only. From roughly late April to July
+2014 — it ended when the first teaser landed for every client — the Portuguese release read
+*"Os gigantes cruzaram os mares, / talvez para voltar para casa."* ("the giants crossed the
+seas, perhaps to return home"). The line was recovered byte-exact from
+`regulationPortuguese.fmg` in calibration 0107 — UTF-16BE, line break and trailing period
+included — and at ~54 characters it outruns the 40-character English slot, so the per-language
+files differ in shape as well as wording.
+
 ### References
 
-- **Crown of the Sunken King** — <https://www.youtube.com/watch?v=DiPh1WMObUU&t=12s>
-- **Crown of the Old Iron King** — <https://imgur.com/mCuFiYD>,
-  <https://youtu.be/06-7d_uM770?t=24>
-- **Crown of the Ivory King** — <https://youtu.be/lA2_2nxymqg?t=1>
+- **Crown of the Sunken King** — <https://imgur.com/mCuFiYD> (a capture of the Black Gulch
+  line), <https://youtu.be/06-7d_uM770?t=24> (an item-menu thumbnail); the best primary capture
+  is a same-day Reddit shot (post 2bcrye), not linked here
+- **Crown of the Old Iron King** — <https://www.youtube.com/watch?v=DiPh1WMObUU&t=12s> (a guide,
+  not an obelisk capture)
+- **Crown of the Ivory King** — <https://youtu.be/lA2_2nxymqg?t=1> (a gameplay guide, not an
+  obelisk capture)
 
-> **One thing to check.** In the notes these were transcribed from, the Sunken King and Old Iron
-> King links sat against the opposite lines — Sunken King against *past the Iron Keep*, Old Iron
-> King against *in the Black Gulch*. The table above pairs them by the in-game entrances instead,
-> which are not in doubt: Shulva is entered from the Black Gulch with the Dragon Talon, and Brume
-> Tower from the Iron Keep with the Scorching Iron Scepter. The captures are the way to settle it
-> for certain and **have not been re-checked** — if one of them shows otherwise, the table is
-> wrong and the notes were right.
+> **Settled — the table is right, the notes were wrong.** The notes had the Sunken King and Old
+> Iron King links against the opposite lines — Sunken King against *past the Iron Keep*, Old Iron
+> King against *in the Black Gulch* — and the swap is explained by the misfiled captures above:
+> the Black Gulch-line capture and the item-menu thumbnail sat under Old Iron King, and the Old
+> Iron King guide sat under Sunken King. The table pairs by the in-game entrances instead, which
+> are not in doubt: Shulva is entered from the Black Gulch with the Dragon Talon, and Brume Tower
+> from the Iron Keep with the Scorching Iron Scepter.
 
 ## How it was delivered
 
-Not through a patch, and not through the calibration download. Over **`0x038B
+Not through the calibration download: the teaser lines were never shipped in calibration data —
+0108's BND4 was scanned in every language and they are absent. A patch is not ruled out, so the
+best-evidenced reading is the push route: **`0x038B
 RegulationFileUpdatePushMessage`**, a live server push that replaces one whole file in the
 running game — the same message that drove the weekly Majula event chest.
 
@@ -64,12 +87,16 @@ Full mechanism, and how the key was recovered from a running client, in
 
 ## Writing to it
 
+Point `DSO_SCHEDULE_FILE` at a schedule file and set the text on an obelisk state — a window
+plus a `text` field:
+
 ```
-DSO_OBELISK_TEXT=Seek the land of an ancient king,\nin the Black Gulch, deep below
+{"start": "2014-07-22T00:00:00+09:00", "end": "2014-08-26T00:00:00+09:00",
+ "text": "Seek the land of an ancient king,\nin the Black Gulch, deep below"}
 ```
 
 The server builds the whole FMG around the text — there is no file to edit. `\n` starts a new
-line, since an env var cannot carry a real one.
+line, since a JSON string cannot carry a real one.
 
 Two constraints, both worth respecting:
 
@@ -80,6 +107,9 @@ Two constraints, both worth respecting:
   the string into its own display state at map load. Push while the player is already standing
   there and the stone will not change until they leave and come back. The default of sending at
   login is the right order.
+
+The event chest carries the same caveat: its arm method may only fire at map load, so a fresh
+push does not refresh a player already standing in the room — they must leave and return.
 
 Keeping to the original's shape — one opening line, one place, no more than about forty
 characters a line — is what makes a new message read like it belongs on the stone.

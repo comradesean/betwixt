@@ -101,7 +101,9 @@ type Service struct {
 	// exists so the boundary re-push tests can cross a schedule boundary
 	// deterministically instead of waiting for one; the push sources themselves
 	// derive their payloads from time.Now directly. In production the two are
-	// the same clock. Set in New, never swapped afterwards.
+	// the same clock. Set in New; the boundary re-push tests swap it
+	// afterwards — safe because the pumpLoop goroutine only starts in Serve,
+	// and production never swaps it.
 	now func() time.Time
 }
 
