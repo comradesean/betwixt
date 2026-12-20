@@ -1,49 +1,48 @@
 {
-  "_comment": "Reference schedule reproducing the official Majula event-chest and obelisk history. NOT auto-loaded: copy it, edit it, point DSO_SCHEDULE_FILE at it. Empty gap = feature inactive = stock world, which matches the official resting states.",
-  "_provenance": "Chest dates/items: official treasurebox page (Wayback 2014-07-30 capture of contents.png) + wikidot table; every slot started 14:00 JST except the Feb-2015 finale (18:00, the only one). The official page published item NAMES, never ids: every id below was name-matched against docs/item-ids-0114.md (calibration 0114) and carries that provenance, not official-page provenance. The only live-claim-verified id in this repo is the Torch 60420000. Obelisk texts: docs/worn-writing.md + obelisk research; the three seeded states are the all-version Lost Crowns teasers. The PT-only 2014 anomaly line is deliberately NOT seeded - the schedule serves one text for all clients - see docs/worn-writing.md.",
+  "_comment": "Reference schedule reproducing the official Majula event-chest and obelisk history. NOT auto-loaded: copy it, edit it, point DSO_SCHEDULE_FILE at it. Empty gap = feature inactive = stock world, which matches the official resting states. Provenance and research: docs/features.md section 17 and docs/worn-writing.md.",
 
   "chest": {
-    "_comment": "The threshold ladder base is env, not file: DSO_MAJULA_EVENT_LOCKOUT_COUNTER (default 1000, must be >= 1). Threshold for period i = counter + ordinal (dates) or counter + cycle*n + ordinal (rotation) - see plan §2j/§2k.",
+    "_comment": "One item (and an optional quantity, default 1, range 1-255) per period. The threshold ladder base is env, not file: DSO_MAJULA_EVENT_LOCKOUT_COUNTER - see dso.env.example.",
     "periods": [
       {"start": "2014-04-02T00:00:00+09:00", "end": "2014-04-10T00:00:00+09:00", "item": 60105000,
-       "_note": "Divine Blessing. Unannounced anomaly week; start/end approximate (research: 'Apr 02 - Apr 09?'). Missing from features.md entirely (gap D4)."},
-      {"start": "2014-06-05T14:00:00+09:00", "end": "2014-06-11T14:00:00+09:00", "item": 60511000,
-       "_note": "Petrified Something x3 (quantity not expressible - see risks). Sunken King DLC promo run. First ANNOUNCED period; official cadence starts Thu Jun 5, gaps 6/7/7/6/7/7 days - not weekday-anchored."},
-      {"start": "2014-06-11T14:00:00+09:00", "end": "2014-06-18T14:00:00+09:00", "item": 61000000,
-       "_note": "Twinkling Titanite x2."},
-      {"start": "2014-06-18T14:00:00+09:00", "end": "2014-06-25T14:00:00+09:00", "item": 62060000,
-       "_note": "Cracked Red Eye Orb x5."},
-      {"start": "2014-06-25T14:00:00+09:00", "end": "2014-07-01T14:00:00+09:00", "item": 60527000,
-       "_note": "Bonfire Ascetic x4."},
+       "_note": "Divine Blessing. Unannounced anomaly week; dates approximate."},
+      {"start": "2014-06-05T14:00:00+09:00", "end": "2014-06-11T14:00:00+09:00", "item": 60511000, "quantity": 3,
+       "_note": "Petrified Something. First announced week of the official weekly cadence."},
+      {"start": "2014-06-11T14:00:00+09:00", "end": "2014-06-18T14:00:00+09:00", "item": 61000000, "quantity": 2,
+       "_note": "Twinkling Titanite."},
+      {"start": "2014-06-18T14:00:00+09:00", "end": "2014-06-25T14:00:00+09:00", "item": 62060000, "quantity": 5,
+       "_note": "Cracked Red Eye Orb."},
+      {"start": "2014-06-25T14:00:00+09:00", "end": "2014-07-01T14:00:00+09:00", "item": 60527000, "quantity": 4,
+       "_note": "Bonfire Ascetic."},
       {"start": "2014-07-01T14:00:00+09:00", "end": "2014-07-08T14:00:00+09:00", "item": 61100000,
-       "_note": "Poison Stone. Official week also gave Bleed Stone (61110000) - multi-item periods are not expressible with the single lot row; Poison Stone seeded, Bleed Stone noted here."},
+       "_note": "Poison Stone. The official week also granted Bleed Stone (61110000); not seeded - one item per period."},
       {"start": "2014-07-08T14:00:00+09:00", "end": "2014-07-15T14:00:00+09:00", "item": 60035000,
-       "_note": "Elizabeth Mushroom. Official week also gave Wilted Dusk Herb (60060000) - same multi-item limitation. features.md:976 DOES list this week; the research's 'missing' claim is stale - do not 'fix' it."},
-      {"start": "2014-07-15T14:00:00+09:00", "end": "2014-07-22T14:00:00+09:00", "item": 50880000,
-       "_note": "Smooth & Silky Stone x5 (50880000, NOT the 50885000 'Small' variant)."},
+       "_note": "Elizabeth Mushroom. The official week also granted Wilted Dusk Herb (60060000); not seeded."},
+      {"start": "2014-07-15T14:00:00+09:00", "end": "2014-07-22T14:00:00+09:00", "item": 50880000, "quantity": 5,
+       "_note": "Smooth & Silky Stone - 50880000, NOT the 50885000 'Small' variant."},
       {"start": "2014-07-22T14:00:00+09:00", "end": "2014-08-01T00:00:00+09:00", "item": 5610000,
-       "_note": "Reskinned Murakumo, pure cosmetic (official effect column: identical parameters). 'Secret Item' slot; Sunken King release day. Only period with an official explicit end: Jul 31 23:59 JST, expressed here as exclusive Aug 1 00:00 - a 9.5-day window. The unannounced Rubbish anomaly (60510000, ~Jul 22-31) OVERLAPPED this window and is NOT seeded: one lot row cannot carry two items; research calls it possibly a glitch/overlap."},
+       "_note": "Reskinned Murakumo (cosmetic reskin). The overlapping Rubbish anomaly (60510000, ~Jul 22-31) is not seeded."},
       {"start": "2014-08-26T14:00:00+09:00", "end": "2014-09-08T00:00:00+09:00", "item": 5620000,
-       "_note": "Reskinned Blacksteel Katana. Announced Aug 26 - Sep 5; observed live through Sep 7 (ran ~2 days over), so the observed end is seeded. Preceded by the official 4-week gap (Jul 31 -> Aug 26) - chest at stock during the gap, as here."},
+       "_note": "Reskinned Blacksteel Katana. End seeded from live observation: the official window ran ~2 days past its announced end."},
       {"start": "2014-09-30T14:00:00+09:00", "end": "2014-10-14T00:00:00+09:00", "item": 5600000,
-       "_note": "Reskinned Longsword; Ivory King release window (announced Sep 22)."},
+       "_note": "Reskinned Longsword."},
       {"start": "2015-02-05T18:00:00+09:00", "end": "2015-02-13T00:00:00+09:00", "item": 5650000,
-       "_note": "Finale: Scholar of the First Sin release week, the ONLY 18:00 start. Officially carried FOUR reskins at once (Great Club, Murakumo, Blacksteel Katana, Longsword); one lot row expresses one - Great Club seeded, the others noted. End date approximate. The reverted Nov-25 2014 Great Club announcement never ran and needs no entry."}
+       "_note": "Finale reskin week (Scholar of the First Sin release): four reskins were officially carried at once - Great Club, Murakumo, Blacksteel Katana and Longsword. Great Club is seeded; the other three are not, though each appears elsewhere in this file as its own period. The only 18:00 JST start. End date approximate."}
     ]
   },
 
   "obelisk": {
-    "_note": "One text for all clients (official teasers read 'in all versions'). The PT-only 2014 anomaly line is deliberately NOT seeded: the schedule serves one text for all clients and cannot target a language, so seeding it would push Portuguese to every client - it is recovered byte-exact and documented in docs/worn-writing.md instead. No matching state = stock default 'The letters are worn beyond recognition.' (string id 100), the official resting state whenever no announcement is active. Caveat: state changes only show on a FRESH BOOT - regulation loads at game boot, so a client that already received a pushed text keeps it in client memory across relogs until a full game restart (plan section 5.4d). An optional per-state 'language' field is reserved, unused, pending the non-English registration test.",
+    "_note": "One text serves all clients; the PT-only 2014 anomaly line is deliberately not seeded (docs/worn-writing.md). No matching state = the stock worn-letters default. A pushed text persists in client memory until a full game restart. A per-state 'language' field is reserved but unused.",
     "states": [
       {"start": "2014-07-22T00:00:00+09:00", "end": "2014-08-26T00:00:00+09:00",
        "text": "Seek the land of an ancient king,\nin the Black Gulch, deep below",
-       "_note": "Teaser 1 = Crown of the Sunken King, live on release day (zero lead time; anchored to patch 1.08). Pairing SETTLED by five converging sources incl. a same-day capture. Exact release-day time unknown; 00:00 JST seeded."},
+       "_note": "Teaser 1 = Crown of the Sunken King. Release-day time unknown; 00:00 JST seeded."},
       {"start": "2014-08-26T00:00:00+09:00", "end": "2014-09-30T00:00:00+09:00",
        "text": "Seek the land of an ancient king,\npast the Iron Keep, upon a sea of flame",
-       "_note": "Teaser 2 = Crown of the Old Iron King. SETTLED."},
+       "_note": "Teaser 2 = Crown of the Old Iron King."},
       {"start": "2014-09-30T00:00:00+09:00", "end": "2014-12-31T00:00:00+09:00",
        "text": "Seek the land of an ancient king,\nsealed away, at the Shrine of Winter",
-       "_note": "Teaser 3 = Crown of the Ivory King. Weakest evidence (mod #1093 + elimination; no dated primary capture). Second-line capitalization UNKNOWN (mod #1093 normalizes all three); lowercase seeded per the teaser-1 primary capture. Revert date UNKNOWN - Dec 31 2014 seeded as an approximation; after it, the stone rests at the worn-letters default until the 2024-03-31 sunset."}
+       "_note": "Teaser 3 = Crown of the Ivory King. Weakest-evidenced pairing; second-line capitalization and revert date unknown - approximations seeded (docs/worn-writing.md)."}
     ]
   }
 }

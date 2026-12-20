@@ -37,6 +37,17 @@ const (
 	// handed over a Torch.
 	eventChestItemOffset = 0x2C
 
+	// eventChestQuantityOffset is the slot-0 quantity byte within an
+	// ITEM_LOT_PARAM2 row (docs/regulation-format.md section 8.1: ten slots,
+	// quantity byte at +0x04). The shipped event lots sit at 1; the official
+	// weekly prizes carried quantities (x2-x5, docs/features.md section 17), so
+	// the schedule's quantity field is written here.
+	//
+	// The byte's meaning is inferred from the format analysis and the soul-lot
+	// cross-check, not from a captured official push - the verification recipe
+	// lives in tasks/majula-event-chest.md.
+	eventChestQuantityOffset = 0x04
+
 	// eventChestThresholdOffset is the claim threshold within OnlineEventParam
 	// row 0 — the u16 at +2, read by the arm method at 0x58E360.
 	eventChestThresholdOffset = 2
@@ -77,7 +88,8 @@ func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 		// rests at its stock Soul Vessel. A gap is a feature, not a failure.
 		return nil
 	}
-	item := cfg.Schedule.Chest.Periods[ordinal].Item
+	period := cfg.Schedule.Chest.Periods[ordinal]
+	item := period.Item
 
 	// The threshold only has to exceed the client's stored counter, and we cannot
 	// read that. Making it climb with the period keeps it ahead of any counter a
@@ -100,6 +112,10 @@ func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 		log.Warn("event chest: cannot set item", "err", err)
 		return nil
 	}
+	if err := setParamRowU8(lot, eventChestLotRow, eventChestQuantityOffset, period.Quantity); err != nil {
+		log.Warn("event chest: cannot set quantity", "err", err)
+		return nil
+	}
 
 	online, err := os.ReadFile(cfg.EventChestOnlineEventFile)
 	if err != nil {
@@ -115,6 +131,7 @@ func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 		"period", ordinal,
 		"cycle", cycle,
 		"item_id", item,
+		"quantity", period.Quantity,
 		"threshold", threshold)
 
 	return []resourcePush{
@@ -145,7 +162,7 @@ func paramRowOffset(data []byte, rowID uint32) (int, error) {
 	return 0, fmt.Errorf("row %d not found among %d rows", rowID, rowCount)
 }
 
-// setParamRowU32 and setParamRowU16 edit a field in place.
+// setParamRowU32, setParamRowU16 and setParamRowU8 edit a field in place.
 //
 // In place is not an implementation detail here: the client compares the pushed
 // payload's size against the loaded resource's and discards any mismatch without
@@ -173,5 +190,17 @@ func setParamRowU16(data []byte, rowID uint32, offset int, value uint16) error {
 		return fmt.Errorf("field at row %d +%d runs past end of file", rowID, offset)
 	}
 	binary.BigEndian.PutUint16(data[row+offset:], value)
+	return nil
+}
+
+func setParamRowU8(data []byte, rowID uint32, offset int, value uint8) error {
+	row, err := paramRowOffset(data, rowID)
+	if err != nil {
+		return err
+	}
+	if row+offset+1 > len(data) {
+		return fmt.Errorf("field at row %d +%d runs past end of file", rowID, offset)
+	}
+	data[row+offset] = value
 	return nil
 }

@@ -44,6 +44,11 @@ lines, always.
 two teasers as well, which is normalization, not evidence. The original casing is unknown; the
 lowercase in the table follows the teaser-1 primary capture.*
 
+**Timing.** Teaser 1 went live on its DLC's release day — zero lead time — and its window is
+anchored to patch 1.08. Teaser 3's exact revert date is unknown (the schedule seeds Dec 31 2014
+as an approximation); after the announcement era the stone rested at the worn-letters default
+until the 2024-03-31 sunset.
+
 A fourth state sat outside the announcements, Portuguese-only. From roughly late April to July
 2014 — it ended when the first teaser landed for every client — the Portuguese release read
 *"Os gigantes cruzaram os mares, / talvez para voltar para casa."* ("the giants crossed the

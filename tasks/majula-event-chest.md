@@ -223,6 +223,21 @@ Smooth & Silky Stone ×5, Murakumo) are all trivially expressible as an `ITEM_LO
 the delivery vehicle was almost certainly **a regulation carrying a different row `10045500`** —
 one we have never obtained.
 
+### Prize quantities (added 2026-12-20)
+
+The weekly prizes carried quantities, and an `ITEM_LOT_PARAM2` row has a per-slot quantity byte at
+`+0x04` (`docs/regulation-format.md` section 8.1). The shipped event lots sit at quantity 1
+(pinned against the real file by `TestEventChestFieldOffsets`), so the official pushes almost
+certainly wrote that byte along with the item id. The schedule now carries an optional `quantity`
+field per chest period (default 1, validated 1–255) and the builder writes it to row `+0x04`.
+
+**Not yet live-verified.** The byte's meaning is inferred from the format analysis and the soul-lot
+cross-check (soul lots carry 10/20/30), not from a captured official push — the calibrations we
+hold are resting states and the event pushes never travelled through them. Verification recipe:
+point a test schedule at a `quantity: 3` period, push, claim the chest in game, and count the
+items. A count of 3 confirms the reading; a count of 1 means the quantity lives somewhere else and
+the write must be reverted.
+
 ## No message can grant an item
 
 An exhaustive inventory of the client's protobuf classes — 214 of them, from the contiguous

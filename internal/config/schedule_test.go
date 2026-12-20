@@ -157,6 +157,15 @@ func TestParseScheduleTable(t *testing.T) {
 		{"period item missing",
 			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00"}`, ""),
 			"item must not be 0"},
+		{"period quantity zero",
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"quantity":0}`, ""),
+			"quantity must not be 0"},
+		{"period quantity 255",
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"quantity":255}`, ""),
+			""},
+		{"period quantity 256",
+			scheduleBody(`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"quantity":256}`, ""),
+			"uint8"},
 		{"period start missing",
 			scheduleBody(`{"end":"2014-06-11T14:00:00+09:00","item":60511000}`, ""),
 			"chest period start"},
@@ -230,6 +239,28 @@ func TestParseScheduleTimes(t *testing.T) {
 	}
 	if want := "Seek the land of an ancient king,\nin the Black Gulch, deep below"; st.Text != want {
 		t.Errorf("state text = %q, want %q", st.Text, want)
+	}
+}
+
+// TestChestPeriodQuantity pins the quantity field: absent means the shipped
+// event-lot quantity (1), an explicit value decodes, and the lot row's byte
+// cannot hold 0 (Validate rejects it; 256 cannot decode into a uint8).
+func TestChestPeriodQuantity(t *testing.T) {
+	s, err := ParseSchedule([]byte(scheduleBody(periodA, "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Chest.Periods[0].Quantity; got != 1 {
+		t.Errorf("absent quantity = %d, want default 1", got)
+	}
+
+	s, err = ParseSchedule([]byte(scheduleBody(
+		`{"start":"2014-06-05T14:00:00+09:00","end":"2014-06-11T14:00:00+09:00","item":60511000,"quantity":3}`, "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Chest.Periods[0].Quantity; got != 3 {
+		t.Errorf("explicit quantity = %d, want 3", got)
 	}
 }
 
@@ -579,8 +610,8 @@ func TestShippedMajulaEventsSchedule(t *testing.T) {
 	}
 
 	// Validate is the shared rule set (end > start, sorted, non-overlap,
-	// item != 0, text 1..489 UTF-16 units); LoadSchedule already ran it, and the
-	// explicit calls below keep the pin independent of that wiring.
+	// item != 0, quantity != 0, text 1..489 UTF-16 units); LoadSchedule already
+	// ran it, and the explicit calls below keep the pin independent of that wiring.
 	if err := s.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
@@ -591,6 +622,9 @@ func TestShippedMajulaEventsSchedule(t *testing.T) {
 		if p.Item == 0 {
 			t.Errorf("period %d: item is 0", i)
 		}
+		if p.Quantity == 0 {
+			t.Errorf("period %d: quantity is 0", i)
+		}
 		if i > 0 {
 			prev := s.Chest.Periods[i-1]
 			if p.Start.Before(prev.Start) {
@@ -599,6 +633,20 @@ func TestShippedMajulaEventsSchedule(t *testing.T) {
 			if prev.End.After(p.Start) {
 				t.Errorf("periods %d and %d overlap", i-1, i)
 			}
+		}
+	}
+
+	// The five official quantity weeks pin their prize counts (listed in
+	// docs/features.md section 17 and tasks/majula-event-chest.md); every other
+	// period rests at the default 1.
+	wantQty := map[int]uint8{1: 3, 2: 2, 3: 5, 4: 4, 7: 5}
+	for i, p := range s.Chest.Periods {
+		want := uint8(1)
+		if w, ok := wantQty[i]; ok {
+			want = w
+		}
+		if p.Quantity != want {
+			t.Errorf("period %d: quantity = %d, want %d", i, p.Quantity, want)
 		}
 	}
 

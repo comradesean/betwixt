@@ -29,6 +29,9 @@ func TestEventChestPayloadsKeepTheirSize(t *testing.T) {
 	if err := setParamRowU32(lot, eventChestLotRow, eventChestItemOffset, 5610000); err != nil {
 		t.Fatalf("set item: %v", err)
 	}
+	if err := setParamRowU8(lot, eventChestLotRow, eventChestQuantityOffset, 3); err != nil {
+		t.Fatalf("set quantity: %v", err)
+	}
 	if len(lot) != before {
 		t.Fatalf("lot param changed length: %d -> %d", before, len(lot))
 	}
@@ -43,7 +46,7 @@ func TestEventChestPayloadsKeepTheirSize(t *testing.T) {
 	}
 }
 
-// TestEventChestFieldOffsets pins the two offsets against the real files.
+// TestEventChestFieldOffsets pins the field offsets against the real files.
 //
 // The item offset is not a guess: the stock row holds 0x0399EFA0 = 60420000, and
 // the chest handed over a Torch on 2026-08-06. If a future edit moves this
@@ -56,6 +59,12 @@ func TestEventChestFieldOffsets(t *testing.T) {
 	}
 	if got := binary.BigEndian.Uint32(lot[row+eventChestItemOffset:]); got != 60420000 {
 		t.Errorf("stock item id = %d, want 60420000 (Torch, confirmed by live claim)", got)
+	}
+	// The quantity byte backs the schedule's quantity field: the shipped event
+	// lots sit at 1 (docs/regulation-format.md section 8.1). If a future layout
+	// reading moved this byte, quantity pushes would silently hit the wrong field.
+	if got := lot[row+eventChestQuantityOffset]; got != 1 {
+		t.Errorf("stock quantity byte = %d, want 1 (shipped event lots are single-quantity)", got)
 	}
 
 	online := mustReadOrSkip(t, stockOnlineParam)
@@ -300,9 +309,9 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 	hour := time.Hour
 	now := time.Now()
 	periods := []config.ChestPeriod{
-		{Start: now.Add(-48 * hour), End: now.Add(-24 * hour), Item: 111}, // past
-		{Start: now.Add(-hour), End: now.Add(hour), Item: 222},            // active in dates mode
-		{Start: now.Add(24 * hour), End: now.Add(48 * hour), Item: 333},   // future
+		{Start: now.Add(-48 * hour), End: now.Add(-24 * hour), Item: 111, Quantity: 1}, // past
+		{Start: now.Add(-hour), End: now.Add(hour), Item: 222, Quantity: 3},            // active in dates mode
+		{Start: now.Add(24 * hour), End: now.Add(48 * hour), Item: 333, Quantity: 5},   // future
 	}
 
 	tests := []struct {
@@ -310,12 +319,14 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 		mode        config.ScheduleMode
 		replayStart string
 		wantItem    uint32
+		wantQty     uint8
 		wantThresh  uint16
 	}{
 		{
 			name:       "dates mode picks the literal window",
 			mode:       config.ScheduleModeDates,
 			wantItem:   222,
+			wantQty:    3,
 			wantThresh: 1001, // counter 1000 + ordinal 1
 		},
 		{
@@ -325,6 +336,7 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 			// cycleLength 96h, elapsed 144h: cycle 1, pos 48h — the middle
 			// period again, but the threshold carries the cycle term.
 			wantItem:   222,
+			wantQty:    3,
 			wantThresh: uint16(1000 + 1*3 + 1),
 		},
 	}
@@ -352,6 +364,9 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 			}
 			if item := binary.BigEndian.Uint32(pushes[0].data[row+eventChestItemOffset:]); item != tc.wantItem {
 				t.Errorf("item = %d, want %d", item, tc.wantItem)
+			}
+			if qty := pushes[0].data[row+eventChestQuantityOffset]; qty != tc.wantQty {
+				t.Errorf("quantity = %d, want %d", qty, tc.wantQty)
 			}
 			row, err = paramRowOffset(pushes[1].data, 0)
 			if err != nil {

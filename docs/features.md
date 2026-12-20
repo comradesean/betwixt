@@ -989,6 +989,24 @@ them, and the pre-order weapons (Homunculus Mace, Bound Hand Axe) were separate 
 stats — which is why there is still a real, confirmed Change.org petition asking for the chest to be
 re-run.
 
+**The reference schedule.** `config/schedules/majula-events-schedule.json` is a copy-and-edit
+reference, not auto-loaded; it reproduces the history above. Its dates and items come from the
+official treasurebox page (the Wayback 2014-07-30 capture of `contents.png`) and the wikidot table.
+The official page published item *names*, never ids, so every id in the file was name-matched
+against `docs/item-ids-0114.md` (calibration 0114) and carries that provenance, not official-page
+provenance; the only live-claim-verified id in the repo is the Torch, `60420000`. Every announced
+slot started 14:00 JST except the Feb-2015 finale (18:00). The Murakumo week is the only period
+with an official explicit end (Jul 31 23:59 JST); the official page listed it under a "Secret
+Item" slot with effect parameters identical to the real weapon — a pure cosmetic reskin. The
+Blacksteel week ran ~2 days past its announced end and the file seeds the observed end. A Nov-25
+2014 Great Club announcement was reverted before it ever ran, so the file needs no entry for it.
+Prize quantities (×2–×5) live in the lot row's per-slot quantity byte (`+0x04`;
+`docs/regulation-format.md` section 8.1) and the file's `quantity` field — the full list,
+including Smooth & Silky Stone ×5, is in `tasks/majula-event-chest.md`; the byte's meaning is
+inferred from the format analysis and the soul-lot cross-check, not from a captured official
+push, so the verification recipe there is still open. Obelisk provenance lives in
+`docs/worn-writing.md`.
+
 **Opcodes**
 
 | Opcode | Message | Kind | Status |

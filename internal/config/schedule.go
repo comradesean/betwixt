@@ -50,12 +50,15 @@ type ObeliskSection struct {
 	States []ObeliskState `json:"states"`
 }
 
-// ChestPeriod is one active window for the event chest: a single item id per
-// period (the lot row carries one; multi-item weeks are not expressible).
+// ChestPeriod is one active window for the event chest: a single item (and an
+// optional quantity, default 1) per period. The lot row carries ten item
+// slots, but the multi-slot semantics are unconfirmed, so one item per period
+// is what the schedule expresses.
 type ChestPeriod struct {
-	Start time.Time
-	End   time.Time
-	Item  uint64
+	Start    time.Time
+	End      time.Time
+	Item     uint64
+	Quantity uint8
 }
 
 // ObeliskState is one active window for the obelisk's text.
@@ -70,9 +73,10 @@ type ObeliskState struct {
 // top-level decode extends into every entry.
 func (p *ChestPeriod) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		Start string `json:"start"`
-		End   string `json:"end"`
-		Item  uint64 `json:"item"`
+		Start    string `json:"start"`
+		End      string `json:"end"`
+		Item     uint64 `json:"item"`
+		Quantity *uint8 `json:"quantity"`
 	}
 	if err := strictDecode(data, &raw); err != nil {
 		return fmt.Errorf("chest period: %w", err)
@@ -85,7 +89,12 @@ func (p *ChestPeriod) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return fmt.Errorf("chest period end %q: %w", raw.End, err)
 	}
-	p.Start, p.End, p.Item = start, end, raw.Item
+	// Absent quantity means the shipped event-lot quantity: 1.
+	q := uint8(1)
+	if raw.Quantity != nil {
+		q = *raw.Quantity
+	}
+	p.Start, p.End, p.Item, p.Quantity = start, end, raw.Item, q
 	return nil
 }
 
@@ -156,7 +165,8 @@ func LoadSchedule(path string) (*Schedule, error) {
 
 // Validate enforces the schedule's structural rules: every window has
 // end > start, each section is sorted by start and non-overlapping (gaps are
-// fine), chest items are non-zero, and obelisk texts are 1..489 UTF-16 units.
+// fine), chest items are non-zero with quantities 1..255, and obelisk texts
+// are 1..489 UTF-16 units.
 // Threshold arithmetic is deliberately NOT checked here: the ladder base is
 // env (DSO_MAJULA_EVENT_LOCKOUT_COUNTER) and Config.Validate covers it
 // together with the period count.
@@ -167,6 +177,9 @@ func (s *Schedule) Validate() error {
 		}
 		if p.Item == 0 {
 			return fmt.Errorf("config: schedule chest period %d: item must not be 0", i)
+		}
+		if p.Quantity == 0 {
+			return fmt.Errorf("config: schedule chest period %d: quantity must not be 0", i)
 		}
 		if i > 0 {
 			prev := s.Chest.Periods[i-1]
