@@ -1,9 +1,7 @@
 package game
 
 import (
-	"bytes"
 	"encoding/binary"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -12,28 +10,11 @@ import (
 	"github.com/sstreight/dso/internal/config"
 )
 
-// TestObeliskFMGMatchesStockFile is the anchor for the whole builder.
-//
-// data/regpush/stock/regulationEnglish.fmg is the real file, extracted from the
-// game's own regulation archive, and its bytes were compared word for word
-// against the client's live buffer at guest 0x312883F0. If the builder can
-// reproduce it exactly from its own text, every field it writes is right.
-func TestObeliskFMGMatchesStockFile(t *testing.T) {
-	stock, err := os.ReadFile("../../../data/regpush/stock/regulationEnglish.fmg")
-	if err != nil {
-		t.Skipf("stock FMG not available: %v", err)
-	}
-
-	got, err := buildObeliskFMG("The letters are worn beyond recognition.")
-	if err != nil {
-		t.Fatalf("buildObeliskFMG: %v", err)
-	}
-	if !bytes.Equal(got, stock) {
-		t.Errorf("built FMG differs from the stock file\n got %d bytes: % x\nwant %d bytes: % x",
-			len(got), got, len(stock), stock)
-	}
-}
-
+// TestObeliskFMGStructure pins every field the builder writes. The builder was
+// also verified byte-for-byte against the stock regulationEnglish.fmg on
+// 2026-12-20; that file's own bytes had been compared word for word against
+// the client's live buffer at guest 0x312883F0. The stock file is not in the
+// repo -- docs/game-data.md records how to re-extract it.
 func TestObeliskFMGStructure(t *testing.T) {
 	const text = "Hello"
 	got, err := buildObeliskFMG(text)

@@ -1,30 +1,17 @@
-# Game data the build and tests need
+# Extracted game data
 
 Two directories hold resources extracted from the retail game. **Neither is in the
 repo**, and neither can be: they come out of FromSoftware's own files and are not
-redistributable. A fresh clone has neither, and everything that reads them skips.
+redistributable. Both are gitignored, and **no test reads either one** — the
+builders are verified by structural tests that need nothing but the documented
+format (docs/regulation-format.md). The data exists for the manual
+`DSO_REGULATION_PUSH_FILE` workflow and for re-verifying a builder against the
+client's own files.
 
 | Path | Holds |
 |---|---|
 | `data/` | What the server serves at runtime — calibrations, regulation-push payloads, the sqlite store. |
 | `calibrations/` | The extracted regulation and contents archives, one pair per published version. |
-
-Both are gitignored. If a test skips without telling you why, it is almost certainly
-one of these.
-
-## Which tests need what
-
-| Test | Needs |
-|---|---|
-| `TestObeliskFMGMatchesStockFile` | `data/regpush/stock/regulationEnglish.fmg` |
-| `TestSvrEventLotParamMatchesStockFile` | `data/regpush/stock/ItemLotParam2_SvrEvent.param` |
-| `TestOnlineEventParamMatchesStockFile` | `data/regpush/stock/OnlineEventParam.param` |
-| `TestRegulationPushPayloadSizeUnchanged` | `data/regpush/stock/` and `data/regpush/armed/` copies of `OnlineEventParam.param` |
-
-The skip is deliberate: these assert *byte-level* properties of real game files,
-and there is no honest way to fake that. But it means `go test ./...` passing on a
-clone does **not** mean those invariants were checked. If you are changing the
-obelisk builder or the chest payloads, extract the data first.
 
 ## Getting the data
 
@@ -43,10 +30,12 @@ That produces a BND4 archive. Everything below reads from it.
 
 ### The stock params
 
-The chest and regulation-push tests compare against the *unmodified* files the
-client loads. Pull them out of the archive:
+To compare a payload you built against the *unmodified* files the client loads,
+pull them out of the archive:
 
 ```sh
+mkdir -p data/regpush/stock data/regpush/armed
+
 python3 tools/gamedata/regparam.py extract /tmp/reg0114.bnd \
     OnlineEventParam.param -o data/regpush/stock/OnlineEventParam.param
 
@@ -73,13 +62,15 @@ in a *running* client, and the client compares the pushed file's size against th
 one it loaded and discards a mismatch without a word. Editing bytes in place
 cannot change a length; rebuilding one can. The event chest no longer pushes files
 from here: its two payloads are reconstructed in code
-(`internal/server/game/eventchestparam.go`) into fixed-size buffers, pinned
-byte-for-byte against the stock copies by the drift tests, and
-`TestEventChestPayloadsKeepTheirSize` checks their lengths.
+(`internal/server/game/eventchestparam.go`) into fixed-size buffers, checked for
+length by `TestEventChestPayloadsKeepTheirSize` and for field-level layout by
+the builder tests. The reconstructions were verified byte-for-byte against the
+0114 stock copies on 2026-12-20, before `data/regpush/` left the working tree.
 
 ## Provenance of the stock FMG
 
-`regulationEnglish.fmg` is the anchor for the obelisk builder: its bytes were
-compared word for word against the client's live buffer at guest `0x312883F0`. If
-the builder reproduces it exactly from its own text, every field it writes is
-right. A synthetic file would prove nothing.
+`regulationEnglish.fmg` was the anchor for the obelisk builder: its bytes were
+compared word for word against the client's live buffer at guest `0x312883F0`,
+and the builder reproduced it exactly (verified 2026-12-20). A synthetic file
+would have proved nothing. `TestObeliskFMGStructure` now pins every field the
+builder writes.

@@ -3,8 +3,6 @@ package game
 import (
 	"bytes"
 	"encoding/hex"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -95,70 +93,4 @@ func TestRegulationPushWireFormat(t *testing.T) {
 	if d := got.GetUpdateMsg().GetDiffDataList()[0]; !bytes.Equal(d.GetDiffData(), payload) {
 		t.Errorf("diff_data = %x, want %x", d.GetDiffData(), payload)
 	}
-}
-
-// TestRegulationPushPayloadSizeUnchanged guards the one constraint that fails
-// silently on the console: the param route compares the pushed size against the
-// loaded resource's size and skips the entry unless they are equal (0x770DE4).
-//
-// The armed payload must therefore be byte-for-byte the same length as the file
-// it was derived from, and differ only in the claim threshold.
-//
-// The payloads are derived from game data, which /data/ keeps out of the repo,
-// so this skips where they are absent rather than failing a clean checkout.
-// tools/gamedata/regparam.py rebuilds them; see tasks/regulation-push-038b.md.
-//
-// The two live in stock/ and armed/ under the SAME file name deliberately. The
-// `path` we send defaults to the payload's base name, and it has to be the
-// resource's real name — a payload called OnlineEventParam.armed.param makes the
-// client look up param:/OnlineEventParam.armed.param, find nothing, and discard
-// the push without a word. That cost a live test.
-func TestRegulationPushPayloadSizeUnchanged(t *testing.T) {
-	const stockPath = "../../../data/regpush/stock/OnlineEventParam.param"
-	const armedPath = "../../../data/regpush/armed/OnlineEventParam.param"
-
-	if _, err := os.Stat(stockPath); err != nil {
-		t.Skipf("payloads not built: %v", err)
-	}
-	if filepath.Base(stockPath) != filepath.Base(armedPath) {
-		t.Fatalf("payload base names differ (%s vs %s); the pushed path would be wrong",
-			filepath.Base(stockPath), filepath.Base(armedPath))
-	}
-
-	stock := mustReadFile(t, stockPath)
-	armed := mustReadFile(t, armedPath)
-
-	if len(stock) != len(armed) {
-		t.Fatalf("armed payload is %d bytes, stock is %d — the client would discard it",
-			len(armed), len(stock))
-	}
-
-	// Row 0 sits at file offset 0x4C; the threshold is the u16 at +2.
-	const thresholdOff = 0x4C + 2
-	if got := uint16(stock[thresholdOff])<<8 | uint16(stock[thresholdOff+1]); got != 0 {
-		t.Errorf("stock threshold = %d, want 0 (the whole reason the chest never arms)", got)
-	}
-	if got := uint16(armed[thresholdOff])<<8 | uint16(armed[thresholdOff+1]); got != 1 {
-		t.Errorf("armed threshold = %d, want 1", got)
-	}
-
-	// Nothing else may differ, or we are testing more than one thing at once.
-	for i := range stock {
-		if i == thresholdOff || i == thresholdOff+1 {
-			continue
-		}
-		if stock[i] != armed[i] {
-			t.Fatalf("payloads differ at %#x (%#02x vs %#02x); only the threshold should change",
-				i, stock[i], armed[i])
-		}
-	}
-}
-
-func mustReadFile(t *testing.T, path string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return b
 }

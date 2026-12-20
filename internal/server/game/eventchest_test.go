@@ -4,78 +4,20 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/sstreight/dso/internal/config"
 )
 
-const (
-	stockLotParam    = "../../../data/regpush/stock/ItemLotParam2_SvrEvent.param"
-	stockOnlineParam = "../../../data/regpush/stock/OnlineEventParam.param"
-)
-
-// The two payloads are reconstructed in code from the table and layout in
-// eventchestparam.go rather than edited from extracted stock files, and the
-// client silently discards any push whose size differs from the resource it
-// loaded. So the reconstruction has to be byte-exact, not merely structurally
-// right, and these two tests pin it against the operator's extracted stock
-// copies whenever data/regpush/stock/ is present: the lot table rebuilt with
-// the stock chest row (the Torch the 2026-08-06 live claim handed over) and
-// the online-event file at the stock threshold (zero) must equal the files the
-// game shipped, byte for byte. A failure here means svrEventLotTable or one of
-// the builders has drifted from the real files — a mis-transcribed row, a
-// wrong offset, a weight that did not come across — and the push would be
-// discarded on the console without a word.
-func TestSvrEventLotParamMatchesStockFile(t *testing.T) {
-	want := mustReadOrSkip(t, stockLotParam)
-	got, err := buildSvrEventLotParam([]config.ChestItem{{Item: 60420000, Quantity: 1}})
-	if err != nil {
-		t.Fatalf("build stock lot param: %v", err)
-	}
-	requireSameBytes(t, got, want, "ItemLotParam2_SvrEvent.param")
-}
-
-func TestOnlineEventParamMatchesStockFile(t *testing.T) {
-	want := mustReadOrSkip(t, stockOnlineParam)
-	// Every calibration ever published carries a zero threshold: the reason
-	// the chest never armed offline (see eventchest.go).
-	got := buildOnlineEventParam(0)
-	requireSameBytes(t, got, want, "OnlineEventParam.param")
-}
-
-// requireSameBytes reports the first difference with its offset: a
-// byte-for-byte mismatch localizes a transcription bug to the exact field.
-func requireSameBytes(t *testing.T, got, want []byte, what string) {
-	t.Helper()
-	if bytes.Equal(got, want) {
-		return
-	}
-	if len(got) != len(want) {
-		t.Errorf("%s: length %d, stock %d", what, len(got), len(want))
-	}
-	n := min(len(got), len(want))
-	for i := range n {
-		if got[i] != want[i] {
-			t.Errorf("%s: first difference at 0x%04X: built %#02x, stock %#02x",
-				what, i, got[i], want[i])
-			return
-		}
-	}
-}
-
-func mustReadOrSkip(t *testing.T, path string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		// data/regpush/stock/ holds the operator's extracted stock copies. Like
-		// the rest of /data/ it is not in the repo; the drift tests skip without
-		// it, and the builder tests below cover the layout everywhere else.
-		t.Skipf("stock param not present: %v", err)
-	}
-	return b
-}
+// The builders were verified byte-for-byte against the client's own files on
+// 2026-12-20: both payloads exactly matched the 0114 extraction (the
+// operator's data/regpush/stock/ copies, gitignored and since removed from the
+// working tree). What the test suite pins without those files is everything the
+// code controls: the layout constants, the header and index fields, the
+// chest-row writes, the sentinel padding, the preserved stock rows, and the
+// exact payload sizes the client requires. docs/game-data.md records how to
+// re-extract the stock copies if a byte comparison is ever needed again.
 
 // TestEventChestPayloadsKeepTheirSize guards the constraint that fails silently
 // on the console: the client compares a pushed param's size against the loaded

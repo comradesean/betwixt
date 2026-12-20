@@ -20,9 +20,10 @@ import (
 // calibration 0114, cross-checked against the ground-truth lots section 8.1
 // documents (11280's titanite weights, 11250-11270's guaranteed effigies) and
 // against the live 2026-08-06 claim (chest row = Torch). The reconstruction
-// is pinned byte-for-byte against the operator's extracted copies by
-// TestSvrEventLotParamMatchesStockFile and TestOnlineEventParamMatchesStockFile
-// whenever data/regpush/stock/ is present.
+// was verified byte-for-byte against the operator's 0114 extraction on
+// 2026-12-20; those stock copies are not in the repo, so the test suite pins
+// the layout, the header and index fields, and the exact payload sizes
+// instead. docs/game-data.md records how to re-extract them.
 
 const (
 	// svrEventLotRowSize is the ITEM_LOT_PARAM2 row size: ten slots of

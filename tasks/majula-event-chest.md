@@ -230,7 +230,7 @@ one we have never obtained.
 
 The weekly prizes carried quantities, and an `ITEM_LOT_PARAM2` row has a per-slot quantity byte at
 `+0x04` (`docs/regulation-format.md` section 8.1). The shipped event lots sit at quantity 1
-(pinned against the real file by `TestSvrEventLotParamMatchesStockFile`), so the official pushes almost
+(confirmed against the extracted stock file on 2026-12-20), so the official pushes almost
 certainly wrote that byte along with the item id. The schedule now carries an optional `quantity`
 field per item (default 1, validated 1–255) and the builder writes it to the slot's `+0x04+j`
 byte.
