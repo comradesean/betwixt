@@ -19,7 +19,7 @@ package Shared_Frpg2RequestMessage;
 message RequestQueryLoginServerInfo {
     required string psn_id = 1;
     optional string f2 = 2;
-    required uint64 app_version = 3;                // PS3 DS2 sends 16912640 (0x1020000); PC SOTFS sends 17039619 (0x1040103)
+    required uint64 app_version = 3;                // PC SOTFS sends 17039619 (0x1040103); PS3 DS2 previously recorded as 16912640 (0x1020000) - pair is arithmetically inconsistent (0x1020000 = 16908288; 16912640 = 0x1021100), true PS3 value unverified pending ground truth; tracked as flag 8 in tasks/wire-critical-flags.md
 }
 
 // Send in response to RequestQueryLoginServerInfo.
@@ -64,7 +64,7 @@ message GetServiceStatus {
     required int64 id = 1;              
     required string psn_id = 2;
     optional string unknown_1 = 3;
-    required int64 app_version = 4;     // PS3 DS2 sends 16912640 (0x1020000); PC SOTFS sends 17039619 (0x1040103)
+    required int64 app_version = 4;     // PC SOTFS sends 17039619 (0x1040103); PS3 DS2 previously recorded as 16912640 (0x1020000) - pair is arithmetically inconsistent (0x1020000 = 16908288; 16912640 = 0x1021100), true PS3 value unverified pending ground truth; tracked as flag 8 in tasks/wire-critical-flags.md
 }
 
 // Same as above but probably carries an Xbox One id instead.

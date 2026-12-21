@@ -49,16 +49,16 @@ Two independent axes of pluggability:
 | `cmd/` | The binaries. `dsoserver` is the server, `dsotool` the ops tool (keygen, ps3-patch, authcheck, and the capture-analysis subcommands corpus, corpuscheck, fieldstats, responsesync, decodecap, verifykey). |
 | `internal/` | The library — everything the server is made of. |
 | `tools/` | Python helpers and Windows-only memory tooling. Not part of the server build. |
-| `dev/proto/` | Kaitai wire-framing specs, split by platform and direction. |
+| `docs/proto-kaitai/` | Kaitai wire-framing specs, split by platform and direction. |
 | `proto/` | `.proto` sources; `internal/proto/` is generated from them. |
 | `docs/` | Protocol and feature documentation. |
 | `tasks/` | Working notes, including theories that were tried and refuted. |
 
 The wire format is described twice on purpose. `proto/` holds protobuf messages
 derived from the DS3OS reference, which targets **PC / Scholar of the First Sin**;
-`dev/proto/` holds Kaitai specs for the framing itself. Our client is **PS3 /
+`docs/proto-kaitai/` holds Kaitai specs for the framing itself. Our client is **PS3 /
 original Dark Souls 2**, and the two genuinely diverge — **where they disagree,
-`dev/proto/ps3/` wins**, because it comes from retail disassembly and live console
+`docs/proto-kaitai/ps3/` wins**, because it comes from retail disassembly and live console
 traffic rather than a reimplementation of a different edition.
 
 Conventions: the tree keeps `go vet ./...` and `gofmt -l` clean, and the tests

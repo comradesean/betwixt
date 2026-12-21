@@ -34,7 +34,7 @@ real time.
 
 | Thing | PC / SOTFS (reference) | PS3 / BLUS41045 (observed) |
 |---|---|---|
-| **`app_version`** | 17039619 (`0x1040103`) | **16912640 (`0x1020000`)** |
+| **`app_version`** | 17039619 (`0x1040103`) | **16912640 (`0x1020000`)** — recorded pair is arithmetically inconsistent (`0x1020000` = 16,908,288; 16,912,640 = `0x1021100`); true PS3 value unverified pending ground-truth evidence; tracked as flag 8 in `tasks/wire-critical-flags.md` |
 | **Identity** | Steam ID | **PSN online ID.** The proto field named `steam_id` carries it verbatim (observed: `comradesean`). The field is generic; only the naming is Steam-flavored. |
 | **Ticket validation** | Steam `BeginAuthSession` | **PSN NP ticket.** Needs a different validator; the plan already scopes this as pluggable. |
 | **Embedded RSA keys** | ds3os searches for one key string | **Two** distinct 2048-bit e=3 PEMs, 426 bytes each: `0x17FB338` (login, = PC's key) and `0x189AB48` (not the login key; patching it breaks the flow). |

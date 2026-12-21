@@ -157,7 +157,7 @@ Four stages, strictly sequential; any out-of-order type disconnects. State machi
   ```
 - **Reply — `GetServiceStatusResponse`** (`:73`): `optional int64 id = 1; optional string steam_id = 2; optional int64 unknown_1 = 3; optional int64 app_version = 4;`. Server sets `id = 2`, `steam_id = "\0"`, `unknown_1 = 0`, and echoes `app_version` (`AuthClient.cpp:152-159`). **If the version is out of range it sends a completely empty response**, which is how the client is told to update (`AuthClient.cpp:160-163`).
 - **Version gate:** `Source/Server/Config/BuildConfig.h:45-59` — DS2/SOTFS PC `MIN = MAX = 17039619`; DS3 `MIN=114, MAX=116`.
-  **PS3 DS2 sends `16912640` (`0x1020000`)** — different, and the gate must be widened. Recorded in memory and `docs/ps3-vs-pc.md`.
+  **PS3 DS2 sends `16912640` (`0x1020000`)** as previously recorded — note the decimal/hex pair is arithmetically inconsistent (`0x1020000` = 16,908,288; 16,912,640 = `0x1021100`) and no decomp or capture evidence backs it; the gate must still be widened, but do not trust either number until ground-truth evidence lands. Recorded in memory and `docs/ps3-vs-pc.md`; tracked as flag 8 in `tasks/wire-critical-flags.md`.
 - **Handler:** `AuthClient.cpp:130-176`. The `steam_id` from this message is stashed and used for ticket validation in stage 4.
 - `GetServiceStatusForXboxOne` (`:64`) exists, un-reversed, unhandled.
 
@@ -768,7 +768,7 @@ R/R = request/response · M = no reply · P = push (transport 0x0320, id in fiel
 
 Everything in section 4 comes from DS3OS, which targets **PC SOTFS (Steam app 335300, `app_version` 17039619)**. Confirmed deltas for **PS3 BLUS41045** (`/mnt/f/ClaudeHole/dso/docs/ps3-vs-pc.md`):
 
-- **`app_version` = 16912640 (`0x1020000`)**, not 17039619. The `GetServiceStatus` gate at `AuthClient.cpp:153` must be widened or it sends the empty "please update" response.
+- **`app_version` = 16912640 (`0x1020000`)**, not 17039619 — as previously recorded, but the decimal/hex pair is arithmetically inconsistent (`0x1020000` = 16,908,288; 16,912,640 = `0x1021100`) and the true PS3 value is unverified pending ground-truth evidence (flag 8 in `tasks/wire-critical-flags.md`). The `GetServiceStatus` gate at `AuthClient.cpp:153` must be widened or it sends the empty "please update" response.
 - **Identity is a PSN online ID**, carried verbatim in the field named `steam_id`. Every `steam_id` / `player_steam_id` field in section 4 is really "platform account id".
 - **Ticket is a PSN NP ticket**, not a Steam ticket; `SteamGameServer()->BeginAuthSession` must be replaced. Format not yet captured.
 - **Login port 50011**, hostname `frpg2-ps3-ope.fromsoftware.jp`. The PS3 also does an HTTP GET for `contents_0101.bin` before going online — observed **non-blocking**.

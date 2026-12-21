@@ -45,7 +45,7 @@ server->client   iv(11) ‖ tag(16) ‖ ciphertext
 ```
 
 Verified: all 4,773 client->server datagrams in that capture carry the same cleartext auth token, and
-the framing matches `dev/proto/pc/**/frpg2_game_*.ksy` exactly. Counts, sizes, timing and direction
+the framing matches `docs/proto-kaitai/pc/**/frpg2_game_*.ksy` exactly. Counts, sizes, timing and direction
 are readable. Contents are not: 2.4 MB at 7.9999 bits/byte, no `F5 02` magic anywhere.
 
 **The PC game service is on UDP `:50000` OR `:50001`** — it varies per session, so do not hardcode

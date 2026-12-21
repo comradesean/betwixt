@@ -1,7 +1,7 @@
 # Kaitai Struct definitions for the Frpg2 wire formats — PC-reference derived
 
 Machine-readable specs for the binary framing Dark Souls 2/3 clients speak to their
-servers. Written 2026-08-05.
+servers. Written 2026-08-05; updated 2026-12-20.
 
 ## Provenance — read this first
 
@@ -10,17 +10,19 @@ Everything in this directory is derived from the **DS3OS** C++ reference impleme
 **PC / Scholar of the First Sin**. Hence `pc/`.
 
 Our actual target is **PS3 / original Dark Souls 2 (BLUS41045)**, which differs on two
-axes at once: platform *and* edition. A sibling `dev/proto/ps3/` should be populated from
-**decompilation of the PS3 EBOOT**, and where the two disagree, `ps3/` wins.
+axes at once: platform *and* edition. The sibling `../ps3/` directory is populated from
+**decompilation of the PS3 EBOOT** plus live console captures, and where the two
+disagree, `ps3/` wins.
 
 The login and auth specs here happen to be independently **byte-verified against a real
-PS3 client**, so they are trustworthy for both platforms. The game-service specs are not
-verified anywhere — see the verification table below.
+PS3 client**, so they are trustworthy for both platforms. The game-service specs are
+**live-verified on PC** (2026-08-07) and the PS3 game service is separately
+**console-confirmed** in `../ps3/` — see the verification table below.
 
 ## Layout
 
 ```
-dev/proto/pc/
+docs/proto-kaitai/pc/
   incoming/    client -> server   (what the server parses)
   outgoing/    server -> client   (what the server emits)
 ```
@@ -31,7 +33,11 @@ Each direction has one file per protocol:
 |---|---|---|---|
 | Login | TCP, RSA | 50011 / 50050 | `frpg2_login_in.ksy`, `frpg2_login_out.ksy` |
 | Auth | TCP, RSA then AES-CWC | 50000 | `frpg2_auth_in.ksy`, `frpg2_auth_out.ksy` |
-| Game | UDP, AES-CWC + reliable-UDP | 50010 | `frpg2_game_in.ksy`, `frpg2_game_out.ksy` |
+| Game | UDP, AES-CWC + reliable-UDP | 50010 / 50000-50001 | `frpg2_game_in.ksy`, `frpg2_game_out.ksy` |
+
+Game port: 50010 is the PS3 value (console-confirmed) and the default of the external
+reference implementation this server follows; live PC sessions ran 50000/50001, varying
+per session — do not hardcode it.
 
 The split is by direction because the two directions are genuinely **not symmetric**:
 
@@ -49,7 +55,7 @@ blob, key material, and `Frpg2GameServerInfo`).
 
 They deliberately stop at the **protobuf** boundary. Message bodies above the framing are
 protobuf, which Kaitai does not parse; use the `.proto` definitions and
-`docs/protocol-map.md` for those. Where a body is protobuf the spec exposes it as an opaque
+`../../protocol-map.md` for those. Where a body is protobuf the spec exposes it as an opaque
 byte slice and names the expected message in a `doc`.
 
 Encrypted regions are likewise opaque — Kaitai cannot decrypt. Each spec marks the exact
@@ -62,13 +68,15 @@ parse the envelope here, decrypt, then re-parse the plaintext with the inner typ
 |---|---|
 | `frpg2_login_in` / `frpg2_login_out` | **Byte-verified** against a real PS3 client, 2026-08-04 |
 | `frpg2_auth_in` / `frpg2_auth_out` | **Byte-verified** — full four-stage handshake, 2026-08-05 |
-| `game_server_info` (in `frpg2_auth_out`) | **Known wrong on PS3.** The client reads it and refuses to open the UDP session. Decomp underway. |
-| `frpg2_game_in` / `frpg2_game_out` | **Unverified anywhere.** No game-service byte has ever been seen from a PS3 client. |
+| `game_server_info` (in `frpg2_auth_out`) | **Known wrong on PS3; PS3 layout RESOLVED.** The PS3 client requires a strict 56-byte struct (hard equality check at 0x167091c); decomp is complete, the struct is documented in `../ps3/`, and the Go server emits it (`internal/server/auth/gameserverinfo.go`). |
+| `frpg2_game_in` / `frpg2_game_out` | **Live-verified on PC** (2026-08-07, nine decrypted sessions; corpus since grown to 25,851 messages). PS3 side console-confirmed in `../ps3/` (2026-08-05, against our own server — not FromSoftware live traffic). |
 
-The gap matters: the auth *framing* is proven, but the 184-byte `Frpg2GameServerInfo`
-struct carried inside the final auth reply is reference-derived and is currently being
-rejected. That single struct is why the game-service specs have never been exercised.
-Anything below the auth layer should be read as a hypothesis to test, not as fact.
+The old gap is closed on both ends: the auth *framing* is proven, and the 184-byte
+`Frpg2GameServerInfo` problem is resolved for PS3 — the client's strict 56-byte struct
+is documented in `../ps3/` and is what the Go server emits. The game-service specs have
+been exercised since: live-verified on PC and console-confirmed for PS3. The remaining
+honest caveat is provenance, not correctness — the PS3 confirmation ran against our own
+server plus retail disassembly, not FromSoftware live traffic.
 
 Byte-order note worth flagging, since it is easy to get wrong: nearly everything is
 big-endian, but `msg_index` is **little-endian** in both the TCP and UDP message headers, the
@@ -78,6 +86,6 @@ is little-endian where the TCP one is big-endian.
 ## Using them
 
 ```sh
-ksv <capture.bin> dev/proto/pc/incoming/frpg2_auth_in.ksy      # visualise
-kaitai-struct-compiler -t python dev/proto/pc/incoming/*.ksy   # generate a parser
+ksv docs/proto-kaitai/pc/incoming/frpg2_auth_in.ksy                   # visualise (GUI loads a capture)
+kaitai-struct-compiler -t python docs/proto-kaitai/pc/incoming/*.ksy  # generate a parser
 ```

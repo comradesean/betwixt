@@ -96,7 +96,7 @@ types:
       client never parses a reply body for them. Confirmed live: the client
       reached in-game while 0x03A8 and 0x03B8 went unanswered. The PC reference
       classifies most of those as request/response, which is wrong for PS3. The
-      full list is in docs/protocol-map-ps3.md.
+      full list is in ../../../protocol-map-ps3.md.
     seq:
       - id: header_size
         type: u4
@@ -140,12 +140,16 @@ types:
     seq:
       - id: unknown_0
         type: u4le
+        doc: Always 0.
       - id: unknown_1
         type: u4le
+        doc: Always 1.
       - id: unknown_2
         type: u4le
+        doc: Always 0.
       - id: unknown_3
         type: u4le
+        doc: Always 0.
 
 enums:
   rudp_opcode:
@@ -164,7 +168,15 @@ enums:
 
   # Push opcodes the CLIENT registers handlers for, i.e. what the server may send.
   # Recovered by decompilation; the alias blocks are the biggest divergence from
-  # the PC reference and are NOT individually resolved - see below.
+  # the PC reference.
+  #
+  # DOCUMENTARY: this enum is reference material only - it is not wired to any
+  # field. The real push identity lives in protobuf field 1 of the message body
+  # (msg_type 0x0320 carries none of it; see game_message above).
+  #
+  # The alias blocks ARE individually resolved: ../../../protocol-map-ps3.md §5.2
+  # (2026-08-05) gives exact opcode formulas for all 33, cross-checked against
+  # live capture 2026-08-08. The names below encode the resolved role and mode.
   push_opcode:
     0x0389: management_text          # special-cased; banner, upper left, after login
     # CONFIRMED LIVE 2026-08-06: not DS3-only. Replaces one whole resource file in
@@ -181,50 +193,59 @@ enums:
     0x03a7: push_request_remove_mirror_knight_sign
     0x03aa: push_request_evaluate_blood_message
     # BreakIn registers SIXTEEN push handlers, 0x03B9-0x03C8: four message types
-    # x four aliases each. The PC reference's 0x03FB/0x03FC/0x03FD DO NOT EXIST in
+    # x four modes each. The PC reference's 0x03FB/0x03FC/0x03FD DO NOT EXIST in
     # this client - a server using them would never have a push dispatched.
-    # Which alias maps to which message type is UNKNOWN; every registration site
-    # loads the same callback vtable and the distinguishing state is passed
-    # through the callback object, invisible to static analysis. A single live
-    # invasion capture would settle it.
-    0x03b9: break_in_push_alias_0
-    0x03ba: break_in_push_alias_1
-    0x03bb: break_in_push_alias_2
-    0x03bc: break_in_push_alias_3
-    0x03bd: break_in_push_alias_4
-    0x03be: break_in_push_alias_5
-    0x03bf: break_in_push_alias_6
-    0x03c0: break_in_push_alias_7
-    0x03c1: break_in_push_alias_8
-    0x03c2: break_in_push_alias_9
-    0x03c3: break_in_push_alias_10
-    0x03c4: break_in_push_alias_11
-    0x03c5: break_in_push_alias_12
-    0x03c6: break_in_push_alias_13
-    0x03c7: break_in_push_alias_14
-    0x03c8: break_in_push_alias_15
-    # Visitor registers NINE, 0x03C9-0x03D1: three message types x three aliases.
+    # RESOLVED (§5.2.2, cross-checked by live capture 2026-08-08):
+    # opcode = 0x03B9 + 4*mode + role, role 0=Target 1=Reject 2=Allow 3=Remove.
+    # Mode 0 (0x03B9-0x03BC) is the quartet ordinary invasions exercise. Role 3
+    # is registered but has NO handler - a RemoveBreakInTarget push on any of
+    # the sixteen is silently discarded.
+    0x03b9: break_in_target_mode0
+    0x03ba: break_in_reject_mode0
+    0x03bb: break_in_allow_mode0
+    0x03bc: break_in_remove_mode0
+    0x03bd: break_in_target_mode1
+    0x03be: break_in_reject_mode1
+    0x03bf: break_in_allow_mode1
+    0x03c0: break_in_remove_mode1
+    0x03c1: break_in_target_mode2
+    0x03c2: break_in_reject_mode2
+    0x03c3: break_in_allow_mode2
+    0x03c4: break_in_remove_mode2
+    0x03c5: break_in_target_mode3
+    0x03c6: break_in_reject_mode3
+    0x03c7: break_in_allow_mode3
+    0x03c8: break_in_remove_mode3
+    # Visitor registers NINE, 0x03C9-0x03D1: three message types x three modes.
     # The PC reference lists only the last three and claims 0x03C9 is an
     # unregistered bell push - on PS3 0x03C9 is the first Visitor alias.
-    0x03c9: visitor_push_alias_0
-    0x03ca: visitor_push_alias_1
-    0x03cb: visitor_push_alias_2
-    0x03cc: visitor_push_alias_3
-    0x03cd: visitor_push_alias_4
-    0x03ce: visitor_push_alias_5
-    0x03cf: visitor_push_alias_6
-    0x03d0: visitor_push_alias_7
-    0x03d1: visitor_push_alias_8
-    # QuickMatch registers EIGHT, 0x03E0-0x03E7: four message types x two aliases.
+    # RESOLVED (§5.2.3): opcode = 0x03C9 + 3*mode + role, role 0=Visit
+    # 1=RejectVisit 2=RemoveVisitor. All nine are live - no dead aliases.
+    0x03c9: visit_mode0
+    0x03ca: reject_visit_mode0
+    0x03cb: remove_visitor_mode0
+    0x03cc: visit_mode1
+    0x03cd: reject_visit_mode1
+    0x03ce: remove_visitor_mode1
+    0x03cf: visit_mode2
+    0x03d0: reject_visit_mode2
+    0x03d1: remove_visitor_mode2
+    # QuickMatch registers EIGHT, 0x03E0-0x03E7: four message types x two modes.
     # The PC reference lists only the four odd values.
-    0x03e0: quick_match_push_alias_0
-    0x03e1: quick_match_push_alias_1
-    0x03e2: quick_match_push_alias_2
-    0x03e3: quick_match_push_alias_3
-    0x03e4: quick_match_push_alias_4
-    0x03e5: quick_match_push_alias_5
-    0x03e6: quick_match_push_alias_6
-    0x03e7: quick_match_push_alias_7
+    # RESOLVED (§5.2.4, corrected 2026-08-05, confirmed by live capture):
+    # opcode = 0x03E0 + 2*role + (1-mode) - MODE-INVERTED: mode 0 owns the ODD
+    # aliases, mode 1 the EVEN ones. Role 0=Join 1=Reject 2=Allow 3=Remove.
+    # All eight are live; every client registers both parities, so only the ROLE
+    # is testable in-game - the venue-matched parity is correct behaviour, the
+    # other is merely tolerated.
+    0x03e0: quick_match_join_mode1
+    0x03e1: quick_match_join_mode0
+    0x03e2: quick_match_reject_mode1
+    0x03e3: quick_match_reject_mode0
+    0x03e4: quick_match_allow_mode1
+    0x03e5: quick_match_allow_mode0
+    0x03e6: quick_match_remove_mode1
+    0x03e7: quick_match_remove_mode0
     # NOT a session disconnect. That name came from the PC reference and was
     # wrong: GetTypeName in this binary returns
     # Frpg2RequestMessage.PushRequestNotifyRingBell, and it has been driven live

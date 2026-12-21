@@ -571,7 +571,7 @@ analysis of those files will change that.** Two independent blockers:
   only the auth server's address.
 
 The envelope decode is CONFIRMED working — all 4,773 client->server datagrams carry the same
-cleartext 8-byte auth token and the framing matches `dev/proto/pc/**/frpg2_game_*.ksy` — so the
+cleartext 8-byte auth token and the framing matches `docs/proto-kaitai/pc/**/frpg2_game_*.ksy` — so the
 transport read is right and only the payload is closed. 2.4 MB of ciphertext at 7.9999 bits/byte,
 zero `F5 02` magic, zero occurrences of the bell payload or either belfry map id.
 

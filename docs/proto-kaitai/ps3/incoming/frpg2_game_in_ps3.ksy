@@ -15,7 +15,7 @@ doc: |
 
   The opcode enum below is recovered by DECOMPILATION of the retail EBOOT, not
   from the PC reference, and it CONTRADICTS that reference in several places.
-  Where the two disagree, this file wins for PS3. See docs/protocol-map-ps3.md.
+  Where the two disagree, this file wins for PS3. See ../../../protocol-map-ps3.md.
 
   Four nested layers, peeled in order:
 
@@ -122,6 +122,14 @@ types:
         type: u1
       - id: fragment_length
         type: u2
+      - id: decompressed_length
+        type: u4be
+        if: "compress_flag != 0 && fragment_index == 0"
+        doc: |
+          Present only on fragment 0 of a compressed message: the decompressed
+          length of the whole reassembled payload, sitting between the 12-byte
+          header and the body. Matches the Go reassembler (internal/frpg/rudp/
+          message.go), which reads it at offset 12 under exactly this condition.
       - id: body
         size: fragment_length
 
@@ -155,7 +163,7 @@ types:
       - id: protobuf_body
         size-eos: true
         doc: |
-          Protobuf; Kaitai does not parse it. See docs/protocol-map-ps3.md.
+          Protobuf; Kaitai does not parse it. See ../../../protocol-map-ps3.md.
 
           The body starts at offset 12 for a request, and NEVER at 8 - offset 8
           is the msg_index above. Four bytes of index parse as valid protobuf
@@ -187,7 +195,10 @@ enums:
     0x36: fin_ack
     0x38: dat_frag_ack
 
-  # The PS3 opcode space: 0x0320 plus 0x0386-0x03F9 on the LAUNCH DISC.
+  # The PS3 opcode space: 0x0320 plus 0x0386-0x03F9 on the LAUNCH DISC. (This
+  # enum is the client->server request space; the server->client push space
+  # diverges in places - e.g. the 0x03EF bell-push registration is v1.10 - and
+  # lives in ../outgoing/frpg2_game_out_ps3.ksy.)
   #
   # CORRECTED 2026-08-07: 0x03FA DOES exist, in v1.10 only. `li r4,0x03fa`
   # occurs zero times in the v1.00 EBOOT and twice in the title update, and two

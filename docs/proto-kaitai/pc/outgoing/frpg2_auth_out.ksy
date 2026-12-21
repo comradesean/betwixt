@@ -40,19 +40,28 @@ seq:
 
 types:
   packet_header:
+    doc: |
+      Frpg2PacketHeader - the same framing on both services and both directions.
+      Field semantics as documented in frpg2_login_in.ksy.
     seq:
       - id: send_counter
         type: u2
+        doc: Per-connection outbound packet counter.
       - id: unknown_1
         type: u1
+        doc: Always 0 in every capture.
       - id: unknown_2
         type: u1
+        doc: Always 0 in every capture.
       - id: payload_length
         type: u4
+        doc: Body length, i.e. outer_len - 12.
       - id: unknown_3
         type: u2
+        doc: Always 0 in every capture.
       - id: payload_length_short
         type: u2
+        doc: The same length again as a u2. Must equal payload_length.
 
   cwc_envelope:
     doc: See frpg2_auth_in.ksy for the full cipher notes; the framing is identical.
@@ -102,12 +111,16 @@ types:
     seq:
       - id: unknown_0
         type: u4
+        doc: Always 0.
       - id: unknown_1
         type: u4
+        doc: Always 1.
       - id: unknown_2
         type: u4
+        doc: Always 0.
       - id: unknown_3
         type: u4
+        doc: Always 0.
 
   handshake_reply_blob:
     doc: |
@@ -151,7 +164,7 @@ types:
       address, port and socket buffer sizes at zero - so it binds 0.0.0.0:0 and never
       sends a datagram.
 
-      See dev/proto/ps3/ for the PS3 struct. Do NOT use this one for PS3.
+      See ../../ps3/ for the PS3 struct. Do NOT use this one for PS3.
     seq:
       - id: auth_token
         size: 8
@@ -174,7 +187,12 @@ types:
           server writing an uninitialised buffer rather than a real protocol field.
       - id: game_port
         type: u2
-        doc: UDP game service port, big-endian (50010).
+        doc: |
+          UDP game service port, big-endian. 50010 is the PS3 value
+          (console-confirmed) and the default of the external PC reference
+          implementation, which this server follows (internal/config GamePort).
+          Live PC sessions were observed on 50000/50001, varying per session - do
+          not hardcode. See ../../../ps3-vs-pc.md.
       - id: padding
         type: u2
         doc: Zero.

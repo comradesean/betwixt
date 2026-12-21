@@ -11,9 +11,16 @@ doc: |
 
   *** CONFIRMED AGAINST LIVE PC TRAFFIC (2026-08-07). *** Nine sessions against
   FromSoftware's own servers were decrypted with keys pulled from the running client
-  (see tasks/pc-capture-decryption.md): ~4,700 messages, 28 opcodes, zero decryption
-  failures. Every layer here was read off real datagrams. The PS3 game service is
-  still unobserved; the layers are believed shared but only PC has been seen.
+  (see ../../../../tasks/pc-capture-decryption.md). The corpus has since grown to
+  25,851 messages in 49 buckets across three capture batches and 79 captures, with
+  zero decryption failures (an earlier "~4,700 messages, 28 opcodes" was an estimate
+  and is superseded; see ../../../../tasks/live-capture-corpus.md). Every layer here
+  was read off real datagrams.
+
+  PS3 note: the PS3 game service is separately CONFIRMED on console (2026-08-05:
+  retail disassembly plus traffic from a real BLUS41045 driven against our own
+  server - not FromSoftware live traffic). See ../../ps3/. This spec is the PC
+  live-traffic verification; the layers are believed shared.
 
   Two things this direction does that the spec previously understated:
 
@@ -22,8 +29,9 @@ doc: |
       The compression uses a 4 KB window, so streams begin 58 c3 rather than the
       familiar 78 9c -- valid zlib, but it does not look like it.
     * RESPONSES carry msg_type 0 and are matched to their request by msg_index. The
-      protobuf starts at offset 28, not 12: sixteen unidentified bytes sit between
-      msg_index and the body.
+      protobuf starts at offset 28, not 12: sixteen bytes of response header
+      `{0, 1, 0, 0}` (LE) sit between msg_index and the body. IDENTIFIED
+      2026-08-07; modeled as response_header below.
 
   The server->client datagram is MUCH simpler than the inbound one: no auth token, no
   packet-type byte, and the AAD is just the IV. The server already knows which session
@@ -86,7 +94,7 @@ types:
         size-eos: true
         doc: |
           For SYN_ACK the fixed 8 bytes 12 10 20 20 00 01 00 00 (note this differs from
-          the client's SYN payload only in bytes 5-6).
+          the client's SYN payload only in offsets 5-6, 0-based).
           For DAT / DAT_ACK a `fragment`. For ACK / HBT usually empty.
 
   fragment:
@@ -110,6 +118,14 @@ types:
         type: u1
       - id: fragment_length
         type: u2
+      - id: decompressed_length
+        type: u4be
+        if: "compress_flag != 0 && fragment_index == 0"
+        doc: |
+          Present only on fragment 0 of a compressed message: the decompressed
+          length of the whole reassembled payload, sitting between the 12-byte
+          header and the body. Matches the Go reassembler (internal/frpg/rudp/
+          message.go).
       - id: body
         size: fragment_length
 
@@ -124,6 +140,11 @@ types:
                 identity lives in the FIRST PROTOBUF FIELD (PushMessageId), not in
                 msg_type. So every push looks identical at this layer.
 
+      PS3 CAVEAT: the push opcode space diverges - a PS3 client registers BreakIn
+      handlers at 0x03B9-0x03C8 and knows no 0x03FB/0x03FC/0x03FD/0x03FF/0x0400.
+      See ../../ps3/ (console-confirmed) and
+      ../../../../tasks/wire-critical-flags.md #3.
+
       This is why 0x0320 appears to collide: client->server it is
       RequestSendMessageToPlayers; server->client it means "this is a push".
     seq:
@@ -132,9 +153,9 @@ types:
         doc: |
           12 on every message observed. NOTE: on server->client RESPONSES the protobuf
           does not begin at offset 12 -- an extra 16 bytes sit between msg_index and the
-          protobuf, so the body starts at 28. Those 16 bytes are UNIDENTIFIED; dsotool corpus
-          finds the boundary by trial-parsing rather than assuming one. Requests do start
-          at 12.
+          protobuf, so the body starts at 28. Those 16 bytes are IDENTIFIED (2026-08-07):
+          the response header {0, 1, 0, 0} written LITTLE-endian, modeled as
+          response_header below. Requests do start at 12.
       - id: msg_type
         type: u4
         doc: 0 for a reply, 0x0320 for a push.
@@ -150,7 +171,7 @@ types:
         size-eos: true
         doc: |
           Protobuf. For a push, field 1 is the PushMessageId identifying which push
-          this is. See docs/protocol-map.md.
+          this is. See ../../../protocol-map.md.
 
   response_header:
     doc: |
@@ -160,13 +181,16 @@ types:
     seq:
       - id: unknown_0
         type: u4le
+        doc: Always 0.
       - id: unknown_1
         type: u4le
         doc: Always 1.
       - id: unknown_2
         type: u4le
+        doc: Always 0.
       - id: unknown_3
         type: u4le
+        doc: Always 0.
 
 enums:
   opcode:

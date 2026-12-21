@@ -10,10 +10,17 @@ doc: |
 
   *** CONFIRMED AGAINST LIVE PC TRAFFIC (2026-08-07). ***
   Nine sessions against FromSoftware's own servers were decrypted with keys pulled
-  from the running client (see tasks/pc-capture-decryption.md), giving ~4,700
-  messages across 28 opcodes with zero decryption failures. Every layer below was
-  read off real datagrams. The PS3 game service remains unverified; the layers are
-  believed shared but only the PC side has been observed.
+  from the running client (see ../../../../tasks/pc-capture-decryption.md). The
+  corpus has since grown to 25,851 messages in 49 buckets across three capture
+  batches and 79 captures, with 3 failed datagrams in the whole set (an earlier
+  "~4,700 messages, 28 opcodes" was an estimate and is superseded; see
+  ../../../../tasks/live-capture-corpus.md). Every layer below was read off real
+  datagrams.
+
+  PS3 note: the PS3 game service is separately CONFIRMED on console (2026-08-05:
+  retail disassembly plus traffic from a real BLUS41045 driven against our own
+  server - not FromSoftware live traffic). See ../../ps3/. This spec is the PC
+  live-traffic verification; the layers below are believed shared.
 
   PORT: the live game service runs on **UDP 50000 or 50001**, varying per session --
   NOT 50010. Do not hardcode it.
@@ -144,6 +151,14 @@ types:
       - id: fragment_length
         type: u2
         doc: Length of this fragment's body.
+      - id: decompressed_length
+        type: u4be
+        if: "compress_flag != 0 && fragment_index == 0"
+        doc: |
+          Present only on fragment 0 of a compressed message: the decompressed
+          length of the whole reassembled payload, sitting between the 12-byte
+          header and the body. Matches the Go reassembler (internal/frpg/rudp/
+          message.go), which reads it at offset 12 under exactly this condition.
       - id: body
         size: fragment_length
         doc: |
@@ -176,12 +191,18 @@ types:
       - id: msg_type
         type: u4
         doc: |
-          The game-service opcode. CONFIRMED on PC: all 28 opcodes observed live land
-          exactly where docs/protocol-map.md places them, so DS2 SOTFS on PC shares the
-          numbering mapped from the PS3 binary.
+          The game-service opcode. CONFIRMED on PC: every opcode observed live lands
+          exactly where ../../../protocol-map.md places them, so DS2 SOTFS on PC shares
+          the numbering mapped from the PS3 binary.
+
+          PS3 CAVEAT: that numbering does NOT carry over wholesale. The PS3 client
+          does not know 0x03FB/0x03FC/0x03FD/0x03FF/0x0400 at all, and BreakIn
+          pushes live at 0x03B9-0x03C8 there, not 0x03FB. See ../../ps3/
+          (console-confirmed) and ../../../../tasks/wire-critical-flags.md #3
+          before trusting this table for a PS3 target.
 
           RESPONSES CARRY msg_type 0. They are matched to their request by msg_index,
-          not by an echoed opcode -- 7,739 of the 15,573-message corpus are these, and
+          not by an echoed opcode -- 7,739 messages in the corpus are these, and
           every one was successfully attributed to a request that way.
 
           The protobuf body may contain GROUPS (wire types 3/4), the deprecated
@@ -206,7 +227,7 @@ types:
       - id: protobuf_body
         size-eos: true
         doc: |
-          Protobuf; see docs/protocol-map.md for the per-opcode message. The first
+          Protobuf; see ../../../protocol-map.md for the per-opcode message. The first
           message a client sends is RequestWaitForUserLogin (0x0386), whose reply
           carries the assigned player_id.
 

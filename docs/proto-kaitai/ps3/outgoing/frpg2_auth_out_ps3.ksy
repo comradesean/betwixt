@@ -10,7 +10,7 @@ doc: |
   parses it.
 
   DERIVED BY DECOMPILATION of the retail EBOOT, not from the PC reference. Where this
-  disagrees with dev/proto/pc/outgoing/frpg2_auth_out.ksy, this file wins for PS3.
+  disagrees with ../../pc/outgoing/frpg2_auth_out.ksy, this file wins for PS3.
 
   The framing around this payload (packet header, message header, response header,
   CWC envelope) is unchanged from the PC spec - only this struct differs. Parse the

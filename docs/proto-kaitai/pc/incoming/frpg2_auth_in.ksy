@@ -39,24 +39,37 @@ seq:
   - id: body
     size: outer_len - 12
     doc: |
-      Stage 1: RSA (OAEP) ciphertext.
-      Stages 2-4: `cwc_envelope` (defined below).
+      In every stage the first 12 bytes are a PLAINTEXT message header
+      (header_size, msg_type, msg_index - the message layer parses it before
+      decrypting anything; see internal/frpg/message). What follows:
+      Stage 1: the RSA (OAEP) block, which holds only the protobuf - the
+        282-byte stage-1 request is 2 + 12 + 12 + 256 on the wire.
+      Stages 2-4: `cwc_envelope` (defined below), wrapping the protobuf.
 
 types:
   packet_header:
+    doc: |
+      Frpg2PacketHeader - the same framing on both services and both directions.
+      Field semantics as documented in frpg2_login_in.ksy.
     seq:
       - id: send_counter
         type: u2
+        doc: Per-connection outbound packet counter.
       - id: unknown_1
         type: u1
+        doc: Always 0 in every capture.
       - id: unknown_2
         type: u1
+        doc: Always 0 in every capture.
       - id: payload_length
         type: u4
+        doc: Body length, i.e. outer_len - 12.
       - id: unknown_3
         type: u2
+        doc: Always 0 in every capture.
       - id: payload_length_short
         type: u2
+        doc: The same length again as a u2. Must equal payload_length.
 
   cwc_envelope:
     doc: |

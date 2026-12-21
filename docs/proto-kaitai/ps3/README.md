@@ -1,11 +1,11 @@
 # Kaitai Struct definitions — PS3 / original Dark Souls 2 (BLUS41045)
 
 Decompilation-derived and live-confirmed specs for what a real PS3 client actually
-speaks. Written 2026-08-05.
+speaks. Written 2026-08-05; updated 2026-12-20.
 
 ## Why this exists separately from `../pc/`
 
-`dev/proto/pc/` was derived from the DS3OS reference, which targets **PC / Scholar
+`../pc/` was derived from the DS3OS reference, which targets **PC / Scholar
 of the First Sin**. Our client is **PS3 / original Dark Souls 2**, differing on both
 platform and edition — and the two genuinely diverge.
 
@@ -73,21 +73,27 @@ opcodes than DS3 uses (`0x03B5`, `0x03B7`).
 
 Opcodes marked **LIVE** in the enums were driven end to end by a real BLUS41045
 client against this server: `0x0386`, `0x03A8`, `0x03B2`, `0x03B6`, `0x03B8`,
-`0x03EC`. Everything else is decomp-derived at the confidence levels recorded in
-`docs/protocol-map-ps3.md`.
+`0x03EC`. Outgoing pushes confirmed live the same way: `0x0389` (banner),
+`0x038B` (regulation update), `0x03EF` (bell toll). Everything else is
+decomp-derived at the confidence levels recorded in `../../protocol-map-ps3.md`.
 
-Two things are explicitly **unresolved** and marked as such in the specs rather
-than guessed:
+What this section used to list as **unresolved** is now settled, and the specs
+have been updated to match:
 
-- Which alias within each push block maps to which message type. A single live
-  invasion, visit or arena capture would settle it.
-- Whether pushes really use transport opcode `0x0320` with `msg_index 0xFFFFFFFF`
-  as on PC. The client's dispatcher keys on a value that static analysis could not
-  trace to either the header or a protobuf field.
+- **The alias mapping is SOLVED.** `../../protocol-map-ps3.md` §5.2 (2026-08-05)
+  gives exact formulas for all 33 push aliases -- BreakIn `0x03B9 + 4*mode +
+  role`, Visitor `0x03C9 + 3*mode + role`, QuickMatch `0x03E0 + 2*role +
+  (1-mode)` -- cross-checked by a live invasion capture on 2026-08-08. The names
+  in `outgoing/frpg2_game_out_ps3.ksy` encode the resolved role and mode.
+- **The push model is the PC model** -- resolved 2026-08-07, see "What a live
+  capture corpus added" above.
+
+What genuinely remains open is small: the four opcodes `0x0387`, `0x0388`,
+`0x038A` and `0x0390` are still unidentified in the incoming enum.
 
 ## See also
 
-- `docs/protocol-map-ps3.md` — the full decompilation report, with addresses,
+- `../../protocol-map-ps3.md` — the full decompilation report, with addresses,
   disassembly evidence and per-finding confidence.
-- `docs/protocol-map.md` — the PC/SOTFS map. Broader on message *payloads*, but
+- `../../protocol-map.md` — the PC/SOTFS map. Broader on message *payloads*, but
   actively misleading on PS3 opcodes past auth. Cross-reference before trusting it.

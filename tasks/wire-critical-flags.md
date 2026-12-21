@@ -154,14 +154,36 @@ The PushMessageId enum carries PC values, but live PS3 traffic shows different i
 
 ---
 
+## 8. PS3 app_version: decimal/hex pair inconsistent, no evidence
+
+**Location**: `proto/Shared_Frpg2RequestMessage.proto` comment (behind `internal/proto/sharedpb/Shared_Frpg2RequestMessage.pb.go`), `docs/ps3-vs-pc.md`, `docs/protocol-map.md`, `docs/proto-kaitai/pc/incoming/frpg2_login_in.ksy`  
+**Audit**: Kaitai spec review 2026-12-20 (tmp/kaitai-review-pc.md finding 4)  
+**Evidence tier**: **none** — no decomp or capture evidence for either number
+
+**Discrepancy**:
+- Every location stated "PS3 DS2 sends 16912640 (0x1020000)"
+- 0x1020000 = 16,908,288, NOT 16,912,640; 16,912,640 = 0x1021100
+- `docs/protocol-map-ps3.md` (the PS3 decompilation report) never mentions app_version at all
+- The Go server does not hardcode a value: it reads the client's app_version and gates it against a configurable range (`DSO_AUTH_APP_VERSION_MIN`/`MAX`)
+- PC value 17039619 (0x1040103) is arithmetically consistent — only the PS3 pair is broken
+
+**Status**: **Documented, do not pick a value.** Marked inconsistent-and-unverified in all five locations; neither number changed. Which half (if either) is correct requires ground truth from a real PS3 client.
+
+**Resolution path**: live test with an actual PS3 client (BLUS41045) — observe the app_version the client sends at auth, then correct the pair (or both halves) against that evidence.
+
+**References**: tmp/kaitai-review-pc.md finding 4
+
+---
+
 ## Summary
 
-All seven flags represent potential wire-format discrepancies discovered during the proto audit. None have been implemented. Each requires PS3-specific verification before any schema changes:
+All eight flags represent potential wire-format discrepancies discovered during the proto audit. None have been implemented. Each requires PS3-specific verification before any schema changes:
 
 - **Flags 1-3**: PS3-decomp vs PC-corpus conflicts
 - **Flags 4-5**: PS3-binary vs reference conflicts (empty schema vs full R/R pairs)
 - **Flag 6**: Schema-vs-corpus disagreement (undeclared field)
 - **Flag 7**: Misnomer (already corrected in commit ccffa89)
+- **Flag 8**: Unsupported claim (inconsistent decimal/hex pair, no evidence either way)
 
 **Do NOT implement any of these changes without**:
 1. PS3-specific evidence (decompilation or binary analysis)
@@ -176,4 +198,5 @@ All seven flags represent potential wire-format discrepancies discovered during 
 - [ ] Obtain PS3-specific corpus or live capture to verify PushMessageId enum values
 - [ ] PS3 decompilation of ServerPing/benchmark/bandwidth payload shapes
 - [ ] Investigate MatchingParameter field 13 presence in RequestGetVisitorList
+- [ ] Live test with a real PS3 client to settle the app_version pair (flag 8)
 - [ ] All flags remain documented-only until PS3-specific verification is available

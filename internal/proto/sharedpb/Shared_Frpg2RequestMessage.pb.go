@@ -35,7 +35,7 @@ type RequestQueryLoginServerInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PsnId         *string                `protobuf:"bytes,1,req,name=psn_id,json=psnId" json:"psn_id,omitempty"`
 	F2            *string                `protobuf:"bytes,2,opt,name=f2" json:"f2,omitempty"`
-	AppVersion    *uint64                `protobuf:"varint,3,req,name=app_version,json=appVersion" json:"app_version,omitempty"` // PS3 DS2 sends 16912640 (0x1020000); PC SOTFS sends 17039619 (0x1040103)
+	AppVersion    *uint64                `protobuf:"varint,3,req,name=app_version,json=appVersion" json:"app_version,omitempty"` // PC SOTFS sends 17039619 (0x1040103); PS3 DS2 previously recorded as 16912640 (0x1020000) - pair is arithmetically inconsistent (0x1020000 = 16908288; 16912640 = 0x1021100), true PS3 value unverified pending ground truth; tracked as flag 8 in tasks/wire-critical-flags.md
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -283,7 +283,7 @@ type GetServiceStatus struct {
 	Id            *int64                 `protobuf:"varint,1,req,name=id" json:"id,omitempty"`
 	PsnId         *string                `protobuf:"bytes,2,req,name=psn_id,json=psnId" json:"psn_id,omitempty"`
 	Unknown_1     *string                `protobuf:"bytes,3,opt,name=unknown_1,json=unknown1" json:"unknown_1,omitempty"`
-	AppVersion    *int64                 `protobuf:"varint,4,req,name=app_version,json=appVersion" json:"app_version,omitempty"` // PS3 DS2 sends 16912640 (0x1020000); PC SOTFS sends 17039619 (0x1040103)
+	AppVersion    *int64                 `protobuf:"varint,4,req,name=app_version,json=appVersion" json:"app_version,omitempty"` // PC SOTFS sends 17039619 (0x1040103); PS3 DS2 previously recorded as 16912640 (0x1020000) - pair is arithmetically inconsistent (0x1020000 = 16908288; 16912640 = 0x1021100), true PS3 value unverified pending ground truth; tracked as flag 8 in tasks/wire-critical-flags.md
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

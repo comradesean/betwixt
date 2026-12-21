@@ -16,8 +16,11 @@ doc: |
   the inbound direction. That asymmetry is why this spec is separate from
   frpg2_login_in.ksy rather than shared.
 
-  Kaitai cannot decrypt, so `body` is ciphertext. Decrypt it, then parse the
-  plaintext as `login_reply_message`.
+  Kaitai cannot decrypt, so `body` is a plaintext prefix followed by ciphertext:
+  the 12-byte message header and the 16-byte response header stay cleartext, and
+  only the protobuf sits inside the RSA block (verified in both directions against
+  internal/frpg/message Send/Recv). Decrypt the block, then parse the plaintext as
+  `login_reply_message`.
 
   VERIFIED: byte-confirmed against a real DS2 PS3 client (BLUS41045), 2026-08-04.
   A real reply measured 298 bytes on the wire.
@@ -31,7 +34,10 @@ seq:
   - id: body
     size: outer_len - 12
     doc: |
-      RSA (X9.31) ciphertext. Decrypt, then parse as `login_reply_message`.
+      A 12-byte plaintext message header, then a 16-byte plaintext response header
+      {0,1,0,0} big-endian (this is always a Reply), then the RSA (X9.31)
+      ciphertext. The real reply measured 298 bytes on the wire: 2 + 12 + 12 + 16
+      + 256, where 256 is the RSA-2048 block holding the protobuf.
 
 types:
   packet_header:
@@ -80,7 +86,19 @@ types:
         doc: |
           Protobuf `RequestQueryLoginServerInfoResponse`:
             required int64  port      = 1;   // auth service port (50000)
-            required string server_ip = 2;   // auth service address
+            required string server_ip = 2;   // auth service address (PC form)
+
+          PS3 WARNING - field 2 DIVERGES: the PS3 decompilation
+          (../../../protocol-map-ps3.md §10, parser 0x15E0370) shows field 2 as a
+          32-bit VARINT (wire type 0, tag 0x10) holding the packed IPv4
+          ((a<<24)|(b<<16)|(c<<8)|d), not a length-delimited string, and its parser
+          gates every field arm on WIRETYPE_VARINT. A PC-style string (tag 0x12)
+          therefore falls to SkipField, the member stays 0, and the PS3 client
+          dials 0.0.0.0 - sending this PC form to a PS3 client breaks login. The
+          Go server bypasses the PC schema via encodeServerInfoPS3
+          (internal/server/login/serverinfo.go). See
+          ../../../../tasks/wire-critical-flags.md #1 and ../../../ps3-vs-pc.md.
+
           The reference substitutes a private IP when the peer is on a private subnet,
           which matters on a LAN. Kaitai does not parse protobuf.
 

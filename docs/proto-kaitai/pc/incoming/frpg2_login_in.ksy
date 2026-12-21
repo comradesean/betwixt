@@ -14,13 +14,17 @@ doc: |
 
   Ports: 50011 on PS3 (BLUS41045), 50050 on PC.
 
-  CRYPTO: the whole message body is RSA encrypted. The server decrypts inbound with
+  CRYPTO: everything after the 12-byte packet header is RSA-encrypted, EXCEPT the
+  12-byte message header inside it, which stays plaintext as a prefix (verified
+  against internal/frpg/message: Recv() parses header_size/msg_type/msg_index from
+  cleartext, then decrypts only what follows). The server decrypts inbound with
   RSA/PKCS#1 **OAEP** and encrypts its replies with RSA **X9.31** - the padding differs
   by direction, so this is not symmetric with frpg2_login_out.ksy.
 
-  Because Kaitai cannot decrypt, `body` below is the RSA ciphertext. Decoding is a
-  two-pass job: parse this envelope, OAEP-decrypt `body`, then parse the plaintext as
-  `login_message` (defined here) and finally the protobuf inside it.
+  Because Kaitai cannot decrypt, `body` below is a 12-byte plaintext message header
+  followed by RSA ciphertext. Decoding is a two-pass job: parse this envelope, split
+  `body` into that plaintext header and the RSA block, OAEP-decrypt the block, then
+  parse the protobuf inside it.
 
   VERIFIED: this framing is byte-confirmed against a real DS2 PS3 client (BLUS41045),
   captured 2026-08-04.
@@ -36,18 +40,19 @@ seq:
   - id: body
     size: outer_len - 12
     doc: |
-      RSA (OAEP) ciphertext. Decrypt, then parse the plaintext as `login_message`.
-      Observed 282 bytes on the wire for a real PS3 login: 2 + 12 + 268, where the
-      268-byte body is a 256-byte RSA-2048 block plus the 12-byte message header
-      that shares the encrypted region.
+      A 12-byte plaintext message header followed by RSA (OAEP) ciphertext - not all
+      of it is encrypted. Observed 282 bytes on the wire for a real PS3 login:
+      2 + 12 + 268, where 268 = 12 (plaintext message header: header_size, msg_type,
+      msg_index) + 256 (the RSA-2048 block, which holds the protobuf).
 
 types:
   packet_header:
     doc: |
       Frpg2PacketHeader. All fields big-endian. Note that the payload length is
-      carried TWICE, as a u4 and again as a u2; our implementation validates that
-      both agree with the outer length and rejects the packet otherwise, which is a
-      cheap way to catch a desynchronised stream.
+      carried TWICE, as a u4 and again as a u2. Our implementation validates the
+      u4 against the outer length and rejects the packet on mismatch, which is a
+      cheap way to catch a desynchronised stream; the u2 copy is written but not
+      re-checked on read.
     seq:
       - id: send_counter
         type: u2
@@ -94,8 +99,13 @@ types:
           Protobuf `RequestQueryLoginServerInfo`:
             required string steam_id    = 1;  // on PS3 this carries the PSN online ID
             optional string f2          = 2;
-            required uint64 app_version = 3;  // PS3 DS2 = 16912640 (0x1020000)
-                                              // PC SOTFS = 17039619
+            required uint64 app_version = 3;  // PC SOTFS = 17039619 (0x1040103)
+            // PS3 DS2 = 16912640 (0x1020000) as previously recorded - NOTE: that
+            // decimal/hex pair is arithmetically inconsistent (0x1020000 =
+            // 16,908,288; 16,912,640 = 0x1021100) and no decomp or capture
+            // evidence backs either number. True PS3 value UNVERIFIED pending
+            // ground-truth evidence; do not trust either half. Tracked as flag
+            // 8 in ../../../../tasks/wire-critical-flags.md.
           Despite the field name, `steam_id` is a generic platform account id. Kaitai
           does not parse protobuf; use the .proto definitions.
 
