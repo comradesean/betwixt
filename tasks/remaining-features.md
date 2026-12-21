@@ -5,7 +5,7 @@
 > is the reference.
 
 Derived from `docs/protocol-map-ps3.md` (decompilation-derived, authoritative for BLUS41045)
-cross-referenced against `ref/ds3os`, and against what `internal/server/game/boot.go` actually
+cross-referenced against the reference checkout, and against what `internal/server/game/boot.go` actually
 dispatches.
 
 **66 opcodes are dispatched, plus the push blocks we emit.** Everything below is present in the
@@ -26,8 +26,8 @@ Ordering below is roughly by value-for-effort.
 | `0x038F` | `RequestMeasureDownloadBandwidth` | R/R |
 | `0x03B7` | `RequestBenchmarkThroughput` | R/R |
 
-Implemented in `internal/server/game/connection.go`. **ds3os does not implement any of these for
-DS2**, so there was no reference to copy — but all eight messages involved (request and response)
+Implemented in `internal/server/game/connection.go`. **The PC reference does not implement any of
+these for DS2**, so there was nothing to copy — but all eight messages involved (request and response)
 are defined with no fields at all, so an empty reply is the complete answer rather than a stub.
 
 An unanswered `ServerPing` remains a plausible cause of the periodic disconnects that have never

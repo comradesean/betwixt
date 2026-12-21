@@ -15,7 +15,7 @@ import "math/big"
 // is what gets encrypted into the tag. A full `mod p` here yields a different
 // tag for the same input, so this must mirror the reference step for step.
 //
-// Conventions, all verified against cwc.c built from ref/ds3so:
+// Conventions, all verified against cwc.c built from the reference checkout:
 //   - Z is the 16-byte AES output read big-endian, with the top bit cleared.
 //     (The reference bswap32s it, which on a little-endian host is exactly a
 //     plain big-endian read of the AES output bytes.)

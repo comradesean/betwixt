@@ -1,6 +1,6 @@
-# DS2 PS3 vs. the ds3os reference (PC / SOTFS)
+# DS2 PS3 vs. the PC reference (SOTFS)
 
-The reference in `ref/ds3so` targets **Dark Souls 2: Scholar of the First Sin on PC
+The PC reference targets **Dark Souls 2: Scholar of the First Sin on PC
 (Steam app 335300)**. Our M1 target is **BLUS41045 — original Dark Souls 2 on PS3**. Two axes of
 difference at once: platform (PS3/PSN vs PC/Steam) and edition (vanilla vs SOTFS).
 
@@ -9,7 +9,7 @@ supporting both later is a matter of filling in a table rather than re-deriving 
 
 Evidence levels used below:
 - **Confirmed** — observed against a real BLUS41045 client under RPCS3, with bytes on record.
-- **Reference** — documented by ds3os for PC; not yet checked on PS3.
+- **Reference** — documented by the PC reference; not yet checked on PS3.
 - **Assumed** — inferred, not verified. Treat as a hypothesis.
 
 ---
@@ -21,11 +21,11 @@ real time.
 
 | Thing | Evidence |
 |---|---|
-| **AES-CWC-128 tag algorithm** | Building ds3os's `aes_modes/cwc.c` (PC-derived) and feeding it a captured PS3 exchange reproduces the console's tag **byte-for-byte**. The tag bug we hit was our own byte-order bug, *not* a platform difference. See `internal/crypto/cwc` and `TestConsoleCapture`. |
+| **AES-CWC-128 tag algorithm** | Building the reference's `aes_modes/cwc.c` (PC-derived) and feeding it a captured PS3 exchange reproduces the console's tag **byte-for-byte**. The tag bug we hit was our own byte-order bug, *not* a platform difference. See `internal/crypto/cwc` and `TestConsoleCapture`. |
 | **AES-CTR keystream** | Counter block `0x80 \|\| IV(11) \|\| be32 counter`, first data block uses counter 1. Ciphertext matched the console exactly even while our tag was wrong. |
 | **TCP cipher framing** | `IV(11) \|\| tag(16) \|\| ciphertext`, with the IV also used as the authenticated header. Identical to `CWCCipher::Decrypt`. |
-| **Handshake key-exchange blob** | 27 bytes = 11 random + 16 zero. ds3os calls this "not sure what's going on with this payload"; it is simply `IV length (11) + tag length (16)`. |
-| **Login RSA public key** | The PS3 login key at `0x17FB338` is **byte-identical** to the key ds3os searches for and patches on PC (`DS2_ReplaceServerAddressHook.cpp`). Same key ships on both platforms. |
+| **Handshake key-exchange blob** | 27 bytes = 11 random + 16 zero. The reference's comments call this "not sure what's going on with this payload"; it is simply `IV length (11) + tag length (16)`. |
+| **Login RSA public key** | The PS3 login key at `0x17FB338` is **byte-identical** to the key the PC reference searches for and patches on PC (`DS2_ReplaceServerAddressHook.cpp`). Same key ships on both platforms. |
 | **Auth stage sequence** | RequestHandshake → GetServiceStatus → KeyMaterial → ticket. Matches `AuthClient.cpp`'s state machine. |
 
 ---
@@ -37,7 +37,7 @@ real time.
 | **`app_version`** | 17039619 (`0x1040103`) | **16912640 (`0x1020000`)** — recorded pair is arithmetically inconsistent (`0x1020000` = 16,908,288; 16,912,640 = `0x1021100`); true PS3 value unverified pending ground-truth evidence; tracked as flag 8 in `tasks/wire-critical-flags.md` |
 | **Identity** | Steam ID | **PSN online ID.** The proto field named `steam_id` carries it verbatim (observed: `comradesean`). The field is generic; only the naming is Steam-flavored. |
 | **Ticket validation** | Steam `BeginAuthSession` | **PSN NP ticket.** Needs a different validator; the plan already scopes this as pluggable. |
-| **Embedded RSA keys** | ds3os searches for one key string | **Two** distinct 2048-bit e=3 PEMs, 426 bytes each: `0x17FB338` (login, = PC's key) and `0x189AB48` (not the login key; patching it breaks the flow). |
+| **Embedded RSA keys** | The reference searches for one key string | **Two** distinct 2048-bit e=3 PEMs, 426 bytes each: `0x17FB338` (login, = PC's key) and `0x189AB48` (not the login key; patching it breaks the flow). |
 | **Client redirection** | DLL injection; `memcpy` over the key found in process memory | **RPCS3 `patch.yml`** (`utf8` entries at both vaddrs) or an EBOOT patch on real hardware. See `tools/rpcs3/dso.yml`. |
 | **Login port** | 50050 | **50011** |
 | **Login hostname** | Steam-side host | `frpg2-ps3-ope.fromsoftware.jp` |

@@ -16,10 +16,10 @@ import (
 // will not open other online UI while one is outstanding, which is how several
 // "broken menu" symptoms were eventually explained.
 //
-// ds3os does not implement any of these for DS2, so there is no reference
-// behaviour to copy — but every one of the four messages, request and response
-// alike, is defined with no fields at all. An empty message is therefore the
-// complete and only possible reply, not a stub.
+// The PC reference does not implement any of these for DS2, so there is no
+// reference behaviour to copy — but every one of the four messages, request
+// and response alike, is defined with no fields at all. An empty message is
+// therefore the complete and only possible reply, not a stub.
 const (
 	opServerPing                     Opcode = 0x038D
 	opRequestMeasureUploadBandwidth  Opcode = 0x038E

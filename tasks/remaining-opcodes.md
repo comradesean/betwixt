@@ -2,7 +2,7 @@
 
 Computed from `docs/protocol-map-ps3.md` (decompilation-derived, authoritative for BLUS41045)
 against what `internal/server/game/` actually dispatches or sends. Not from the PC map, and not
-from `ref/ds3os` — both describe messages this client does not contain.
+from the reference checkout — both describe messages this client does not contain.
 
 **66 opcodes are dispatched, plus the push blocks we emit** (`0x0389`, `0x038B`, `0x03AA`, `0x03EF`,
 and the BreakIn / Visitor / QuickMatch alias blocks based at `0x03B9`, `0x03C9`, `0x03E0`).

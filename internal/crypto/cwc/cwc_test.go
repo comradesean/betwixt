@@ -88,7 +88,7 @@ func TestVectors(t *testing.T) {
 			//
 			// cwc.1's TAG column comes from a different CWC variant than the
 			// one FromSoftware's clients speak, so it is NOT a valid oracle for
-			// the tag: building ref/ds3so's aes_modes/cwc.c and running these
+			// the tag: building the reference's aes_modes/cwc.c and running these
 			// same inputs through it reproduces the CTX column but yields
 			// different tags — and that C build matches a real DS2 PS3 client
 			// byte-for-byte. Tags are pinned by TestGameVectors (generated from
@@ -150,7 +150,7 @@ func TestRoundTripLengths(t *testing.T) {
 //
 // This is the authoritative oracle for the tag. testdata/cwc.1's TAG values
 // come from a different CWC variant and do NOT match what the game speaks:
-// building ref/ds3so's aes_modes/cwc.c and running vector 1 through it yields
+// building the reference's aes_modes/cwc.c and running vector 1 through it yields
 // the vector's ciphertext but a different tag. Both that C build and this
 // package reproduce the bytes below, which were captured off the wire during
 // the auth stage-2 GetServiceStatus exchange.
@@ -193,7 +193,7 @@ func TestConsoleCapture(t *testing.T) {
 }
 
 // TestGameVectors validates tags against testdata/cwc-game.txt, generated from
-// ref/ds3so's aes_modes/cwc.c — the implementation that reproduces a real DS2
+// the reference's aes_modes/cwc.c — the implementation that reproduces a real DS2
 // PS3 client's tag. This is the authoritative tag oracle for this package;
 // cwc.1's TAG column is a different variant. See TestConsoleCapture.
 func TestGameVectors(t *testing.T) {

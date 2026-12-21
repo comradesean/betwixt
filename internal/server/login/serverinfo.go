@@ -10,7 +10,7 @@ import (
 // encodeServerInfoPS3 builds RequestQueryLoginServerInfoResponse the way the
 // DARK SOULS 2 PS3 client (BLUS41045) actually parses it.
 //
-// The PC/DS3OS schema declares:
+// The PC reference schema declares:
 //
 //	required int64  port      = 1;
 //	required string server_ip = 2;

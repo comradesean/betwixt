@@ -18,7 +18,7 @@
 
 1. **The decompilation wins.** Player behaviour comes from the wikis; opcode facts come from
    `docs/protocol-map-ps3.md`. A wiki claim never promotes an opcode guess to a fact.
-2. **`docs/protocol-map.md` (PC/SOTFS, DS3OS-derived) is not a source here.** It is wrong for PS3 in
+2. **`docs/protocol-map.md` (PC/SOTFS, reference-derived) is not a source here.** It is wrong for PS3 in
    fourteen places, and five opcodes it lists — `0x03FB`–`0x03FD`, `0x03FF`, `0x0400` — have no code
    at all in this binary. (`0x03FA` also appears in the PC map; on PS3 it exists from v1.10 on —
    see `versions.go` — and is routed.)
@@ -26,7 +26,7 @@
    a wiki fact and an opcode fact. Neither source states it outright.
 4. **Enum member names are PC-derived.** Message *class* names (`RequestCreateSign`) were recovered
    from the PS3 binary's own vtables. Enum *members* (`SignType_SmallWhiteSoapstone`,
-   `VisitorType_BellKeepers`) were not — they come from the DS3OS protos in
+   `VisitorType_BellKeepers`) were not — they come from the PC reference protos in
    `proto/DS2_Frpg2RequestMessage.proto`, several carrying "guessing, needs validation" comments from
    their original author. The wire *values* are real, because the client sends them. The *labels* are
    borrowed.
@@ -976,7 +976,7 @@ rebroadcasts the toll as `0x03EF` to the other connected clients.
   having rung the bells in both belfries**, while wiki.gg lists only the 100 kills. **The sources
   conflict.** Even on Fextralife's reading it is a flag on your own save, not a server event — but if
   a capture ever shows the server *replying* to `0x03EE`, this is the mechanic to look at.
-- Corroborating detail on why the message name misleads: the DS3OS schema comment on
+- Corroborating detail on why the message name misleads: the reference schema comment on
   `RequestNotifyRingBell` reads *"Bells, this is for archdragon peak I believe"* — a **DS3** guess
   (DS3's Archdragon Peak bell summons a phantom). DS2 has no Archdragon Peak. The message name is
   shared across both games' schemas, so that comment says nothing about DS2.
@@ -1014,8 +1014,8 @@ rebroadcasts the toll as `0x03EF` to the other connected clients.
 **Notes**
 
 - **The PC map calls all four of the first group DS3-only.** They are present in DS2 on PS3, at the
-  same numbers, as full request/response pairs. ds3os implements none of them for DS2, so there was
-  no reference to copy — but every one of the eight messages involved is defined with **no fields at
+  same numbers, as full request/response pairs. The PC reference implements none of them for DS2, so
+  there was nothing to copy — but every one of the eight messages involved is defined with **no fields at
   all**, so an empty reply is the complete answer rather than a stub.
 - An unanswered `ServerPing` was a plausible cause of the periodic disconnects nobody had
   investigated. Now that it is answered, the hypothesis is testable by leaving a client connected.
@@ -1333,5 +1333,4 @@ Player-facing behaviour only. Nothing here overrides `docs/protocol-map-ps3.md`.
 - [PS3/360 server shutdown — Video Games Chronicle](https://www.videogameschronicle.com/news/dark-souls-2-ps3-and-xbox-360-servers-are-shutting-down-in-march-2024/)
 
 **Protocol context (background, not authority)**
-- [Reverse engineering Dark Souls 3 networking — Tim Leonard](https://timleonard.uk/2022/06/18/reverse-engineering-dark-souls-3-networking-part-5)
 - [Blue Acolyte / announcement-message abuse — LukeYui](https://www.patreon.com/LukeYui/posts/info-blue-and-of-148777896)

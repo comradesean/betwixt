@@ -1,10 +1,10 @@
 # DS2 PS3 (BLUS41045) — Game-Service Protocol, Recovered From the Binary
 
 > **Provenance: DECOMPILATION.** Everything in this document was derived by static analysis of the
-> **BLUS41045 `EBOOT.elf`** itself — *not* from DS3OS, and not from `docs/protocol-map.md`.
+> **BLUS41045 `EBOOT.elf`** itself — *not* from the PC reference, and not from `docs/protocol-map.md`.
 > Produced **2026-08-05**.
 >
-> `docs/protocol-map.md` is derived from the **DS3OS** C++ reference implementation, which targets
+> `docs/protocol-map.md` is derived from the **PC** C++ reference implementation, which targets
 > **Dark Souls 2: Scholar of the First Sin on PC (Steam)**. This document targets **original Dark
 > Souls 2 on PS3**. The two differ on platform *and* edition.
 >
@@ -58,7 +58,7 @@ I recovered the game-service opcode table **from the binary**, not from a switch
 
 **Result: 105 opcodes**, spanning `0x0320` and `0x0386`–`0x03F9`. Nothing above `0x03F9`. The PC/SOTFS reference's `0x03FA`, `0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400` **do not exist in this binary**.
 
-Headline contradictions vs. the DS3OS-derived map:
+Headline contradictions vs. the PC-derived map:
 
 1. **BreakIn push opcodes are completely different.** Reference says `0x03FB/0x03FC/0x03FD`; PS3 registers a 16-opcode block at **`0x03B9`–`0x03C8`**. `0x03FB`–`0x03FD` appear nowhere.
 2. **Three PC-only "DS2 extras" are absent on PS3:** `0x03FA RequestGetRightMatchingArea`, `0x03FF RequestGetAreaBloodMessageList`, `0x0400 RequestGetAreaBloodstainList`. Strongly suggests these are SOTFS additions.
@@ -498,7 +498,7 @@ role from the opcode it is handed**. The mapping was never in the registration s
 in the one shared callback. **Do not stop at the registration site — always follow the callback.**
 
 The reference explicitly notes DS3's QuickMatch pushes have "7 further aliases", so the alias
-mechanism is real and known — but the **DS2 alias values on PS3 do not match the DS3OS DS2 `.inc`**.
+mechanism is real and known — but the **DS2 alias values on PS3 do not match the PC reference's DS2 `.inc`**.
 
 #### 5.2.7 What the client tunnels through `0x0320` — **exhaustive** (v1.10)
 
@@ -641,9 +641,9 @@ Since `Frpg2GameServerInfo` carries **ten trailing u32 transport params from off
 
 ---
 
-## 8. Comparison against `docs/protocol-map.md` (PC/SOTFS, DS3OS-derived)
+## 8. Comparison against `docs/protocol-map.md` (PC/SOTFS, reference-derived)
 
-### 8.1 Confirmed (binary agrees with the DS3OS-derived map)
+### 8.1 Confirmed (binary agrees with the PC-derived map)
 
 - **Auth message types** `0=Reply, 1=KeyMaterial, 2=GetServiceStatus, 3=ticket, 5=RequestQueryLoginServerInfo, 6=RequestHandshake` — six-for-six (§2). **High.**
 - **`0x0320 = RequestSendMessageToPlayers`, client→server.** Confirmed at two sites (`0x1575DFC`, `0x1597DA4`). **High.**
@@ -705,7 +705,7 @@ Since `Frpg2GameServerInfo` carries **ten trailing u32 transport params from off
 
 **This is a hard contradiction of the PC/SOTFS proto and it breaks LAN play if you follow the PC map.**
 
-The PC/DS3OS proto (`Shared_Frpg2RequestMessage.proto:29`) declares:
+The PC reference proto (`Shared_Frpg2RequestMessage.proto:29`) declares:
 
 ```
 required int64  port      = 1;

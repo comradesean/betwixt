@@ -31,7 +31,7 @@ const gameServerInfoSize = 56
 //
 // These are the PS3 client's own defaults, recovered from the default-constructed
 // transport config at 0x165f894-0x165f92c. They differ from the PC/SOTFS values
-// that the ds3os reference sends: the two buffer-size classes are halved on PS3
+// that the PC reference sends: the two buffer-size classes are halved on PS3
 // (0x8000 -> 0x4000 and 0xA000 -> 0x5000). Sending the client's own defaults
 // avoids having to understand what each one configures.
 //

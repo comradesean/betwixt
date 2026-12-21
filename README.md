@@ -1,9 +1,8 @@
 # Lands Betwixt Reborn
 
-Lands Betwixt Reborn is a modern, clean-room game server for FromSoftware's
-"Frpg2" online titles (Dark Souls 2 and Dark Souls 3), written in Go and
-designed to run easily in a container. A single binary hosts any supported
-game, selected by an environment toggle (`DSO_GAME`).
+Lands Betwixt Reborn is a modern, clean-room game server for **Dark Souls 2**
+(the PS3 release, BLUS41045), written in Go and designed to run easily in
+a container.
 
 The protocol/packet definitions are derived from community reverse-engineering
 work; only wire-format knowledge is reused here — no third-party server code is
@@ -55,7 +54,7 @@ Two independent axes of pluggability:
 | `tasks/` | Working notes, including theories that were tried and refuted. |
 
 The wire format is described twice on purpose. `proto/` holds protobuf messages
-derived from the DS3OS reference, which targets **PC / Scholar of the First Sin**;
+derived from community reverse-engineering work on **PC / Scholar of the First Sin**;
 `docs/proto-kaitai/` holds Kaitai specs for the framing itself. Our client is **PS3 /
 original Dark Souls 2**, and the two genuinely diverge — **where they disagree,
 `docs/proto-kaitai/ps3/` wins**, because it comes from retail disassembly and live console

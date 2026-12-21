@@ -5,7 +5,7 @@ speaks. Written 2026-08-05; updated 2026-12-20.
 
 ## Why this exists separately from `../pc/`
 
-`../pc/` was derived from the DS3OS reference, which targets **PC / Scholar
+`../pc/` was derived from the community PC reference, which targets **PC / Scholar
 of the First Sin**. Our client is **PS3 / original Dark Souls 2**, differing on both
 platform and edition — and the two genuinely diverge.
 

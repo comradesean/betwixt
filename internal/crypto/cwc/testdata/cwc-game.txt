@@ -1,5 +1,5 @@
 # CWC golden vectors for the variant FromSoftware's Frpg2 clients speak.
-# Generated from ref/ds3so Source/ThirdParty/aes_modes/cwc.c (USE_LONGS path),
+# Generated from the reference checkout's Source/ThirdParty/aes_modes/cwc.c (USE_LONGS path),
 # which reproduces a real DS2 PS3 client's tag byte-for-byte.
 # NOTE: testdata/cwc.1's TAG column is a DIFFERENT variant and must not be
 # used to validate tags. Its CTX column is correct.

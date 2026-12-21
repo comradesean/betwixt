@@ -17,7 +17,7 @@ import (
 
 // The decompilation-derived PS3 map is the blueprint. docs/protocol-map.md is
 // PC/SOTFS-derived and lists opcodes this client does not contain, so anything
-// built from it — or from ref/ds3os, which targets the PC protocol — can end up
+// built from it — or from the reference checkout, which targets the PC protocol — can end up
 // implementing messages that will never arrive and sending pushes that will never
 // dispatch.
 const ps3MapPath = "../../../docs/protocol-map-ps3.md"
@@ -85,7 +85,7 @@ func TestNoForbiddenOpcodes(t *testing.T) {
 
 // TestDispatchedOpcodesAreInThePS3Map asserts every opcode we route was actually
 // found in the client's own binary, rather than inherited from the PC map or from
-// ref/ds3os.
+// the reference checkout.
 func TestDispatchedOpcodesAreInThePS3Map(t *testing.T) {
 	doc, err := os.ReadFile(ps3MapPath)
 	if err != nil {
@@ -118,7 +118,7 @@ func TestDispatchedOpcodesAreInThePS3Map(t *testing.T) {
 		if !present[op] {
 			t.Errorf("%s is routed but is not listed as present in %s. "+
 				"Either the opcode does not exist on PS3, or the map needs updating — "+
-				"do not assume the PC map or ds3os is right about it.",
+				"do not assume the PC map or the reference is right about it.",
 				op, ps3MapPath)
 		}
 	}

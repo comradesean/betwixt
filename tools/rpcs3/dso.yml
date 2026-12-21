@@ -63,8 +63,8 @@ PPU-efd8e00902c586ebf88f5c97dcbdfe27bdce3bcc:
     Patch Version: "1.0"
     Notes: |
       THIS IS THE ONE YOU WANT on v1.00. Replaces the RSA public key at vaddr
-      0x17FB338 (file 0x17EB338), byte-identical to the key ds3os searches for
-      and overwrites on PC DS2 -- i.e. their login key.
+      0x17FB338 (file 0x17EB338), byte-identical to the key the PC reference
+      searches for and overwrites on PC DS2 -- i.e. their login key.
 
       Enabling this alone was observed to break the calibration step, which
       suggests the same key also verifies the calibration/regulation payloads.

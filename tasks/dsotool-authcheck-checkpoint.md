@@ -29,8 +29,8 @@ The server log shows the full handshake sequence: login → service-status → a
 
 ## Why
 
-- The repo targets **PS3 / original Dark Souls 2** (our client), not PC / DS3OS.
-- `internal/config/config.go:248` sets login port 50011 as the PS3 default; 50050 is the PC/DS3OS
+- The repo targets **PS3 / original Dark Souls 2** (our client), not PC.
+- `internal/config/config.go:248` sets login port 50011 as the PS3 default; 50050 is the PC reference default
   port (`docs/ps3-vs-pc.md:42`).
 
 ## Every phase

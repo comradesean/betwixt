@@ -57,7 +57,7 @@ it. One capture set had the local client on `:50000` and the VM on `:50001`. Che
 ## The key, and how to get it (CONFIRMED from disassembly)
 
 `DarkSoulsII.exe`, 28,200,992 bytes, PE x86-64, **ImageBase `0x140000000`**. SteamStub-wrapped, but
-`.text` is plaintext on disk, and the build matches the one ds3os targeted.
+`.text` is plaintext on disk, and the build matches the one the PC reference targeted.
 
 **Every CWC key the client installs passes through one function:**
 
@@ -83,7 +83,7 @@ Identified as Brian Gladman's `cwc_init_and_key` from `aes_modes/cwc.c` — the 
 ```
 
 `hdr_cnt`/`txt_ccnt`/`txt_acnt` land at `ctx+0x154/+0x158/+0x15C`, matching the `+340/344/348` the
-ds3os cheat tables read. Neighbours: `aes_encrypt_key` `0x1406B9D10`, `aes_encrypt` `0x1406BABD0`.
+reference cheat tables read. Neighbours: `aes_encrypt_key` `0x1406B9D10`, `aes_encrypt` `0x1406BABD0`.
 
 ### Runtime signature (survives ASLR)
 
@@ -251,7 +251,7 @@ would have been debugged live with a correct key in hand:
 - RSA public key: file `0x10D3940`, VA `0x1400D4B40`, 2048-bit, `e=3`
 - Login host: `frpg2-steam64-ope-login.fromsoftware-game.net` (UTF-16) at file `0x10D38B0`
 
-Neither is obfuscated; ds3os's DS2 injector finds both by literal string search.
+Neither is obfuscated; the reference's DS2 injector finds both by literal string search.
 
 ## Not done
 

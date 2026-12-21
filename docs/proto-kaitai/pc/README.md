@@ -5,9 +5,9 @@ servers. Written 2026-08-05; updated 2026-12-20.
 
 ## Provenance — read this first
 
-Everything in this directory is derived from the **DS3OS** C++ reference implementation
-(`ref/ds3so`, gitignored) plus our own Go implementation — both of which target
-**PC / Scholar of the First Sin**. Hence `pc/`.
+Everything in this directory is derived from the community **PC reference**
+implementation (a gitignored local checkout) plus our own Go implementation —
+both of which target **PC / Scholar of the First Sin**. Hence `pc/`.
 
 Our actual target is **PS3 / original Dark Souls 2 (BLUS41045)**, which differs on two
 axes at once: platform *and* edition. The sibling `../ps3/` directory is populated from
