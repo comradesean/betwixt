@@ -32,7 +32,7 @@
   },
 
   "obelisk": {
-    "_note": "One text serves all clients; the PT-only 2014 anomaly line is deliberately not seeded (docs/worn-writing.md). No matching state = the stock worn-letters default. A pushed text persists in client memory until a full game restart. A per-state 'language' field is reserved but unused.",
+    "_note": "One text serves all clients; No matching state = the stock worn-letters default. A pushed text persists in client memory until a full game restart. A per-state 'language' field is reserved but unused.",
     "states": [
       {"start": "2014-07-22T00:00:00+09:00", "end": "2014-08-26T00:00:00+09:00",
        "text": "Seek the land of an ancient king,\nin the Black Gulch, deep below",
