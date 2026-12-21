@@ -12,6 +12,7 @@ Evidence labels used throughout: **CONFIRMED (bytes)** = reproduced from the arc
 evidence but not directly witnessed; **SPECULATION** = plausible, untested.
 
 Related: `docs/STATUS.md` (the working delivery loop), `tasks/calibration-reverse-engineering.md`,
+[`regulation-push.md`](regulation-push.md) (how to add a new patchable resource over `0x038B`),
 memory `dso-ds2-calibration-capture`.
 
 ---
@@ -49,6 +50,19 @@ Addresses, dates, sizes and SHA-1s for all twenty files are in
 All ten manifests are exactly 377 plaintext bytes — the only variable-length text is the DIGEST
 (fixed 40 hex chars), the version in the URL (fixed 4 digits) and the two sizes (all 6 digits).
 **CONFIRMED (bytes)**
+
+**No calibration→build mapping exists, and none can be derived.** Nothing in any doc — or in the
+files themselves — connects a calibration number (0101..0114) to a game build (1.01..1.15). The
+only per-calibration version data is the BND4 `+0x18` version string (§7) — disc `00010000`,
+0101/0104 `00010100`, 0107 `00010600`, 0110 `00010810`, 0114 `01001500` — and **five of the ten
+have never been read** (0108, 0109, 0111, 0112, 0113; see `calibration-urls.md`). The manifest's
+`Version` field is 1 in every published calibration and carries no information. Two consequences
+for regulation work: the version a `0x038B` push must target is the client's version, which only
+a debugger read of the holder at `0x1E1D388` produces — see [`regulation-push.md`](regulation-push.md)
+(the task doc's "Unresolved tensions" section notes that whether this is the build number or the
+loaded regulation's version is not fully adjudicated); and the choice of calibration to serve and
+the choice of version gate are **independent knobs** — nothing about a calibration tells you what
+version number its clients will hold.
 
 ---
 
@@ -420,8 +434,16 @@ A scalar constants table, `row id -> u32`. 15 rows through 0112; 0113 added row 
 
 ### 8.5 ONLINE_EVENT_PARAM (16 bytes)
 
-**One row, id 0, all sixteen bytes zero, in every single calibration.** It is a placeholder and
-was never used. Rule it out. **CONFIRMED (bytes)**
+**One row, id 0, all sixteen bytes zero, in every single calibration.** The zeros are not a
+placeholder and this file is not ruled out: row 0's `u16` at `+2` is the **Majula event chest's
+arm threshold**. The chest refuses to arm while its per-object claim counter is `>=` the
+threshold, so `0 >= 0` held forever in every published regulation and the chest could never open.
+Raising that `u16` at runtime over `0x038B` is the settled chest solution — confirmed live
+2026-08-06, the chest visibly reset and paid out. The server builds a modified copy of this file
+in code (`internal/server/game/eventchestparam.go`, layout pinned by
+`TestBuildOnlineEventParamLayout`); see `docs/STATUS.md` ("The event-item chest — SOLVED") and
+`tasks/majula-event-chest.md`. The weekly rotation never needed to ship in a calibration because
+it rides the push channel. **CONFIRMED (bytes) + live 2026-08-06**
 
 ---
 
@@ -611,20 +633,26 @@ attempted here.
 
 - `EventFlagListParam.param` — the six consecutive changes over 0108–0113 are DLC map flag
   registration (§10), not an event surface. It was the top-ranked candidate; it is now bottom.
-- `OnlineEventParam.param` — one row, sixteen zero bytes, never changed in any calibration (§8.5).
+- ~~`OnlineEventParam.param`~~ — **correction (2026-12-21): wrongly ruled out here.** One row,
+  sixteen zero bytes, never changed in any calibration — but row 0's `u16` at `+2` is the chest's
+  arm threshold, and pushing a modified copy over `0x038B` is the settled chest solution (§8.5,
+  confirmed live 2026-08-06). It never changed in a calibration because the rotation rides the
+  push channel, not the download channel.
 - `NpcEventParam.param` — byte-identical in all ten calibrations.
 - *(already ruled out elsewhere)* `RequestNotifyRingBell` `0x03EE`.
 
 **Still standing, and now the only serious candidate:**
 
-- **`0x038B RegulationFileUpdatePushMessage`.** Handler at `0x158B150`, `ParseFromArray` at
-  `0x1655F68`. The handler is large (~0x900 bytes, running past `0x158BE50`), allocates and
-  builds `std::string`s in a loop over the repeated field, and calls a 10-argument routine at
-  `0x17DE1E4` with an immediate `2000`. That is consistent with it doing real work rather than
-  being a stub, but it is **not proof that it applies a regulation** — that remains unproven, as
-  before. Its `RegulationFileDiffData` carries `start_at`/`end_at`, which matches the shape of
-  dated event windows. **CONFIRMED (EBOOT 0x158B150) that it parses and loops; the effect is
-  still open.**
+- **`0x038B RegulationFileUpdatePushMessage` — CONFIRMED WORKING END TO END (2026-08-06/07).**
+  Handler at `0x158B150`, `ParseFromArray` at `0x1655F68`; the handler parses the repeated field
+  and the applier replaces one whole resource file in the running client. Proven live twice: a
+  pushed `OnlineEventParam.param` armed and paid out the chest (2026-08-06), and a pushed
+  `regulation.fmg` changed the obelisk text on screen (2026-08-07). An earlier revision of this
+  section called the effect "still open" — that is retired; the full record is
+  `tasks/regulation-push-038b.md`, and the procedure for adding a new patchable resource is
+  [`regulation-push.md`](regulation-push.md). Its `RegulationFileDiffData` carries
+  `start_at`/`end_at`, which matches the shape of dated event windows.
+  **CONFIRMED (EBOOT 0x158B150) that it parses and loops; CONFIRMED (live) that it applies.**
 - `0x038C PlayerInfoUploadConfigPushMessage` (handler `0x1588218`) — never sent by us.
 
 **New angle worth trying first, because it is cheap:** now that we can author signed
@@ -634,6 +662,10 @@ chest fill. In particular, 0114 bound its new lots to four rows (1100, 1200, 130
 had never had a lot before — try instead **binding a new lot to a row that is already known to
 fire**, e.g. row 2200 (lot 11000) or row 1400 (lot 11010). If those fill the chest and 0114's
 rows do not, the gate is per-row and the answer is in the map/event data, not the server.
+
+**Superseded (2026-12-21):** this angle died with the §11 CORRECTION — the chest is not
+`ResultEventParam`-gated at all, and the settled solution is the `OnlineEventParam` threshold
+pushed over `0x038B` (§8.5). Kept as the record of the search.
 
 ---
 
@@ -668,5 +700,9 @@ time on it.
 - **Author a new one**, byte-exact in structure, given a key the client trusts (§9).
 - Edit any param and re-pack: change item lots, event flags, constants, FMG text.
 
-The last remaining blocker for the event chest is not the file format. It is knowing what makes
-a `RESULT_EVENT_PARAM` row fire.
+The event chest is **solved** (2026-08-06): it was never a `RESULT_EVENT_PARAM` question — that
+hypothesis was retracted by §11's own CORRECTION. The gate is the `u16` threshold in
+`OnlineEventParam` row 0 (§8.5), the server arms the chest by pushing a modified copy of that
+file over `0x038B`, and the rotation is schedule-driven. What remains open on the push side is
+recorded in `tasks/regulation-push-038b.md` (§§"OPEN", "Unresolved tensions") and
+[`regulation-push.md`](regulation-push.md).

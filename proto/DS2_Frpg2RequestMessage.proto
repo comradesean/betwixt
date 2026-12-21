@@ -1155,8 +1155,20 @@ message RequestGetRegulationFileResponse {
 //     client's new regulation version; version_required (field 2) must equal the
 //     version it already holds. They form a chain, not a priority. version_new
 //     must be <= 999999.
-//   - path is normalised, and if the extension is not .fmg the client prepends
-//     L"param:/" itself, so send the bare file name.
+//   - path is the key the resource is REGISTERED under in the client's resource
+//     repository — a bare file name for both routes (OnlineEventParam.param,
+//     regulation.fmg), but NOT the BND4 entry name (regulationEnglish.fmg) and
+//     NOT the load-path template (text:/Text/English/regulation.fmg is how the
+//     file was found at boot, not how it is keyed; that confusion cost one live
+//     test). For a .param the client prepends L"param:/" itself. For a .fmg
+//     nothing is prepended: the string must equal the registered key exactly.
+//   - DANGER: a wrong .fmg path that HITS is memory corruption. The 1024-byte
+//     cap gates the payload, not the destination (0x76A0F0 / 0x76BB30 memcpy
+//     with no destination-size check), and a hit overwrites the loaded resource
+//     in place — the client dies at the next load. Never sweep candidate .fmg
+//     paths; params are safe to probe (exact-size rule), FMGs are not.
+//     See tasks/regulation-push-038b.md ("SOLVED — the obelisk key", "HAZARD")
+//     and docs/regulation-push.md.
 //
 // start_at/end_at: no reader was found anywhere in the holder/applier module,
 // but do NOT treat them as dead. The handler spends cellRtc calls defaulting

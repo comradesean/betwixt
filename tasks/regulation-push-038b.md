@@ -703,8 +703,9 @@ env knobs:
 - `DSO_REGULATION_PUSH_FILE` — the payload file (field 4, `diff_data`).
 - `DSO_REGULATION_PUSH_PATH` — comma-separated candidate `path` values (field 3), sent as
   separate pushes; empty fell back to the payload's base name.
-- `DSO_REGULATION_PUSH_VERSION_REQUIRED` / `DSO_REGULATION_PUSH_VERSION_NEW` — kept; every push
-  from every source is stamped with them by `regulationPushEntries`.
+- `DSO_REGULATION_PUSH_VERSION_REQUIRED` — kept; every push from every source is stamped with it
+  by `regulationPushEntries`. `DSO_REGULATION_PUSH_VERSION_NEW` is code-only now (no env read;
+  defaults to `VERSION_REQUIRED` in code).
 
 (At the time, `DSO_REGULATION_PUSH_DELAY_SECONDS` / `_GAP_SECONDS` were env knobs too; the
 spacing is now fixed in code — `RegulationPushGapSeconds`, default 2 s.)

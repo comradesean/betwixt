@@ -334,9 +334,18 @@ inline. Do not implement it.
 
 ## The per-account limit (resolved: per-character latch, held client/save-side)
 
-`PlayerStatus` carries a **`regulation_version`** field, reported to us in `RequestUpdatePlayerStatus`
-(`0x03B8`) — exactly what a server needs to decide whether to push a diff, and matching
-`target_regulation_version` in the message.
+**OPEN QUESTION (2026-12-21): the `regulation_version`-on-the-wire claim is unverified.** An
+earlier revision of this section stated that `PlayerStatus` carries a **`regulation_version`**
+field, reported to us in `RequestUpdatePlayerStatus` (`0x03B8`) — "exactly what a server needs to
+decide whether to push a diff." No PS3 wire analysis supports it, and the PC corpus contradicts
+the obvious candidate: `PlayerStatus` field 18 (formerly `play_time_seconds`) reads `20200` in
+169/169 captures across two characters and 15 hours, and `20200` is `MatchingParameter.calibration_version`,
+not a regulation version (`tasks/live-capture-corpus.md`, `tasks/unknown-fields.md` §5.1,
+`tasks/wire-critical-flags.md` §7; the proto now comments it `calibration_version_copy`). Whether
+field 18 is the calibration copy or an unidentified second field exists is open; the server's
+actual version source is the holder, read at `11500` and hardcoded as
+`DSO_REGULATION_PUSH_VERSION_REQUIRED`. See the open question in `tasks/regulation-push-038b.md`
+§"What to send".
 
 Beyond that, **no message carries "already claimed"** — and none needs to. The latch is the
 per-object counter in the save (THE GATE above), so "once per account" is community shorthand for
@@ -362,6 +371,10 @@ Then open the chest.
 - **Chest gives Rubbish or a Soul Vessel** → a runtime gate exists, and `0x038B` is next: its payload
   is now fully known, so set `start_at` in the past, `end_at` in the future, and
   `target_regulation_version` to whatever the client reports in `PlayerStatus`.
+  **[Correction 2026-12-21: the `PlayerStatus` recipe is wrong — field 18 is the
+  `calibration_version` copy (`20200`), not the regulation version, and the applier silently
+  rejects a mismatch. Send the holder's build version (`11500`, read with the debugger); see the
+  open question in `tasks/regulation-push-038b.md` §"What to send".]**
 
 Two practical notes for the live test:
 
