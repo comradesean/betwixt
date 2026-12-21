@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -121,7 +122,12 @@ func TestSessionScopedCounts(t *testing.T) {
 	mk("0x0397_RequestGetSignList", "SESSB_c2s_0003.txt", reqFile("SESSB", 202))
 	mk("0x0000_unknown", "SESSB_s2c_0004.txt", respFile("SESSB", 202))
 
-	bin := filepath.Join(t.TempDir(), "dsotool")
+	// Windows only runs an executable that carries the .exe suffix.
+	name := "dsotool"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	bin := filepath.Join(t.TempDir(), name)
 	build := exec.Command(goBin, "build", "-o", bin, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
