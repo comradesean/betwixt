@@ -157,9 +157,9 @@ func TestBloodMessageAreaAndCellFiltering(t *testing.T) {
 	}
 }
 
-// TestBloodMessageSelfEvaluationIgnored covers the one place we deliberately
-// differ from the reference: it disconnects a client that rates its own message,
-// we simply decline to count it.
+// TestBloodMessageSelfEvaluationIgnored covers the one place DSO deliberately
+// differs from the reference: it disconnects a client that rates its own message,
+// DSO simply declines to count it.
 func TestBloodMessageSelfEvaluationIgnored(t *testing.T) {
 	svc, log, cs := testService(t)
 

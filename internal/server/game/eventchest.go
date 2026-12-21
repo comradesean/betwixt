@@ -10,7 +10,7 @@ import (
 
 // The Majula event chest.
 //
-// SOLVED AND REPRODUCED LIVE 2026-08-06 — see tasks/majula-event-chest.md for the
+// Reproduced live 2026-08-06; see tasks/majula-event-chest.md for the
 // full chain. The short version:
 //
 //   - Majula holds two chest objects at identical coordinates. 10045500 is the
@@ -83,7 +83,7 @@ const (
 // Two pushes, never two entries in one. The applier accepts at most ONE entry
 // per pass: 0x770438 rejects anything not strictly greater than the best
 // accepted so far, and 0x770454 recomputes that comparison after each accept, so
-// two entries carrying the same version means the second is dropped. We send the
+// two entries carrying the same version means the second is dropped. The server sends the
 // same version every time deliberately, so bundling would guarantee the loss.
 //
 // The caller spaces them apart in time for the same reason — see
@@ -110,7 +110,7 @@ func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 	}
 	period := cfg.Schedule.Chest.Periods[ordinal]
 
-	// The threshold only has to exceed the client's stored counter, and we cannot
+	// The threshold only has to exceed the client's stored counter, and the server cannot
 	// read that. Making it climb with the period keeps it ahead of any counter a
 	// previous period wrote, and the lockout-counter base covers thresholds
 	// already spent before the schedule was switched on.

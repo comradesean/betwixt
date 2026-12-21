@@ -14,7 +14,7 @@ import (
 // that "in no covenant" (0) cannot be confused with "not told yet".
 func cov(v uint32) *uint32 { return &v }
 
-// TestProfileFromStatusRoundTrip proves we read the AllStatus blob the way the
+// TestProfileFromStatusRoundTrip proves the server reads the AllStatus blob the way the
 // client writes it. Every field here drives a filter decision, so a silently
 // wrong field number would show up as "matchmaking mysteriously offers nobody".
 func TestProfileFromStatusRoundTrip(t *testing.T) {
@@ -55,7 +55,7 @@ func TestProfileFromStatusRoundTrip(t *testing.T) {
 }
 
 // TestUnparseableStatusIsUnmatchableNotFatal — the blob is client-supplied, so a
-// malformed one must degrade to "we know nothing", never take the session down.
+// malformed one must degrade to "nothing known", never take the session down.
 func TestUnparseableStatusIsUnmatchableNotFatal(t *testing.T) {
 	var p matchProfile
 	p.applyStatus([]byte{0xFF, 0xFF, 0xFF, 0xFF})
@@ -146,7 +146,7 @@ func TestMatchingParameterFillsSoulMemoryGap(t *testing.T) {
 }
 
 // TestChangedFieldsReportsOnlyMovement — this drives a diagnostic log used to
-// hunt gates we do not model, so a diff that reports noise (or misses a change)
+// hunt gates the server does not model, so a diff that reports noise (or misses a change)
 // costs a live test cycle to discover.
 func TestChangedFieldsReportsOnlyMovement(t *testing.T) {
 	before := map[string]uint32{"a": 1, "b": 2, "c": 3}
@@ -213,7 +213,7 @@ func TestStatusFieldsSurviveDeltas(t *testing.T) {
 }
 
 // TestRatPoolIsInverted is the rule that is easiest to get backwards, and did
-// mislead this project: you are rat-summonable because you are NOT a rat.
+// mislead this project: a player is rat-summonable because they are NOT a rat.
 func TestRatPoolIsInverted(t *testing.T) {
 	prey := matchProfile{received: true, covenant: cov(covenantBellKeepers), onlineActivityArea: 103410}
 	if got := visitorPoolFor(prey); got != ds2pb.VisitorType_VisitorType_Rat {
@@ -278,7 +278,7 @@ func TestBellKeeperDefenderNeedsNoBelfry(t *testing.T) {
 // This test used to assert the opposite — that a request from outside the
 // hand-mapped cell list returned nobody. DO NOT RESTORE THAT. The client only
 // asks for this list when it enters a belfry, so it has already gated on
-// position using the game's own map data; our cell list is a hand-built subset
+// position using the game's own map data; the server's cell list is a hand-built subset
 // that can only ever subtract. It was missing two cells that appear in
 // FromSoftware's own captured traffic, and a player standing in either was
 // answered with an empty list and never invaded.
@@ -289,7 +289,7 @@ func TestBellKeeperUnmappedCellIsStillServed(t *testing.T) {
 	svc, log, host, summoner := signTestService(t)
 	inBellKeeperPool(host)
 
-	// A cell we have never mapped. The defender must still be offered.
+	// A cell that was never mapped. The defender must still be offered.
 	summoner.profile = matchProfile{received: true, onlineActivityArea: 102310}
 	replyRaw, err := svc.handleGetVisitorList(log, summoner, visitorListRequest(t, 5))
 	if err != nil {
@@ -320,7 +320,7 @@ func TestBellKeeperUnmappedCellIsStillServed(t *testing.T) {
 }
 
 // TestBellKeeperCellsCoverTheCapturedIds guards the allow-list itself. These
-// four are the cells actually seen carrying belfry traffic — two from our own
+// four are the cells actually seen carrying belfry traffic — two from DSO's own
 // PS3 sessions, two from FromSoftware's live PC captures. Losing one is how the
 // diagnostic goes quiet about a cell that matters.
 func TestBellKeeperCellsCoverTheCapturedIds(t *testing.T) {
@@ -364,10 +364,11 @@ func TestSoulMemoryTierBoundaries(t *testing.T) {
 	}
 }
 
-// TestRatTierWindow encodes the in-game covenant text verbatim: "up to 1 Soul
-// Memory tier lower or 3 tiers higher than your own". This window is the one
-// piece of matchmaking policy we have authoritative wording for, so it is worth
-// pinning against a future refactor that "tidies" the windows to symmetric.
+// TestRatTierWindow pins the Rat window at 1 tier below and 3 above. The
+// often-quoted "up to 1 Soul Memory tier lower or 3 tiers higher than your own"
+// is wiki text, not in-game item text (see visitorTierWindows); the figure rests
+// on testing. Pinned against a future refactor that "tidies" the windows to
+// symmetric.
 func TestRatTierWindow(t *testing.T) {
 	w := visitorTierWindows[ds2pb.VisitorType_VisitorType_Rat]
 	if w.below != 1 || w.above != 3 {

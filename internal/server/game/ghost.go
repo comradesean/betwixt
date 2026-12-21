@@ -53,7 +53,7 @@ type ghost struct {
 // ghostStore holds ghosts in memory.
 //
 // The reference keeps these memory-only by default rather than persisting them,
-// and they are inherently transient, so that is what we do too.
+// and they are inherently transient, so DSO does the same.
 type ghostStore struct {
 	mu     sync.Mutex
 	nextID uint32
@@ -199,11 +199,9 @@ func (s *Service) handleGetGhostDataList(log *slog.Logger, cs *clientSession, pa
 		"area_id", req.GetOnlineAreaId(),
 		"cells_requested", len(cells), "max", req.GetMaxGhosts(), "returned", len(items))
 
-	// `ghosts` is field 2. An earlier comment here asserted it was field 3 and
-	// that field 2 "would produce a message the client silently ignores" —
-	// precisely backwards, and it was the reason no ghost was ever seen in game.
-	// The client's parser tests only fields 1 and 2 and skips everything else,
-	// so every list we sent was discarded whole. See the proto for the addresses.
+	// `ghosts` is field 2. The client's parser tests only fields 1 and 2 and
+	// skips everything else, so a list written as field 3 is discarded whole
+	// and no ghost appears in game. See the proto for the addresses.
 	//
 	// online_area_id is `required` and is not decorative: the client stamps it
 	// into every ghost record it builds from this reply.

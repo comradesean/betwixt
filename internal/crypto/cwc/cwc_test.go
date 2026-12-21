@@ -97,7 +97,7 @@ func TestVectors(t *testing.T) {
 			if !bytes.Equal(ct, v.ctx) {
 				t.Errorf("ciphertext mismatch\n got %x\nwant %x", ct, v.ctx)
 			}
-			// Round-trip through our own tag, which must self-verify.
+			// Round-trip through the package's own tag, which must self-verify.
 			pt, ok := c.DecryptMessage(v.iv, v.hdr, ct, tag)
 			if !ok {
 				t.Fatalf("DecryptMessage: tag failed to verify")

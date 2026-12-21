@@ -24,7 +24,7 @@ import (
 // resource's and discards any mismatch without a word (0x770DE4).
 //
 // The builders allocate their own buffers, so the size can only change if the
-// layout constants do — but the console would not tell us. So the invariant is
+// layout constants do — but the console would not report it. So the invariant is
 // asserted here where it is loud: the lot file is exactly the stock 4420 bytes
 // and the online file exactly the stock 96, whatever the period carries and
 // whatever threshold rides in it.

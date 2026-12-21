@@ -120,7 +120,7 @@ func TestNotifyDeathSendsNoReply(t *testing.T) {
 //
 // A single PvP death produces two messages from two different consoles: the
 // victim's RequestNotifyDeath and the killer's RequestNotifyKillPlayer, ~55ms
-// apart in our capture. Counting both would double every PvP death in the world
+// apart in a DSO capture. Counting both would double every PvP death in the world
 // total, permanently, since the counter is persisted.
 func TestNotifyKillPlayerDoesNotCount(t *testing.T) {
 	svc, log, cs := testService(t)

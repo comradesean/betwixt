@@ -5,8 +5,8 @@
 //
 // Built because RPCS3's own memory-viewer search kept returning nothing, even for
 // strings that are certainly resident — which left every negative result
-// worthless, since we could not tell "not there" from "search not working". A
-// scanner we control has a positive control we can trust.
+// worthless, since "not there" could not be told from "search not working". A
+// purpose-built scanner has a trustworthy positive control.
 //
 // RPCS3 is an ordinary Windows process and the emulated PS3's memory lives inside
 // its address space, so this finds guest data as readily as host data.
@@ -31,12 +31,12 @@
 //
 // Guest PS3 addresses are not host addresses, but RPCS3 maps guest memory at a
 // fixed host base, so one known landmark converts every other pointer. -base takes
-// that offset and lets you pass guest addresses directly:
+// that offset so guest addresses can be passed directly:
 //
 //	memscan.exe -proc rpcs3.exe -base 0x300000000 -read 0x312883f0 -len 256
 //
-// To find the base, scan for a string whose guest vaddr you know from the EBOOT and
-// subtract. -words prints the dump as big-endian 32-bit words, which is how every
+// To find the base, scan for a string whose guest vaddr is known from the EBOOT
+// and subtract. -words prints the dump as big-endian 32-bit words, which is how every
 // pointer in this game is stored.
 package main
 
@@ -259,8 +259,8 @@ func parseAddr(s string) (uintptr, error) {
 }
 
 // dump prints a -read result. Addresses are labelled with the guest address the
-// caller asked for, not the host address we actually read, because every pointer
-// in the dump is a guest pointer and mixing the two is how you lose an afternoon.
+// caller asked for, not the host address actually read, because every pointer
+// in the dump is a guest pointer and mixing the two is an easy mistake.
 func dump(b []byte, addr, base uintptr, words bool) {
 	const perLine = 16
 	for i := 0; i < len(b); i += perLine {

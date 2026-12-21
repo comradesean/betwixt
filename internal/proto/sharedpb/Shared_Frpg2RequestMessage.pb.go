@@ -277,7 +277,7 @@ func (*RequestHandshakeResponse) Descriptor() ([]byte, []int) {
 }
 
 // Sent after handshake, all seemingly constant data (apart from the psn_id).
-// Presumably used for ensure we are connecting to a compatible server?
+// Presumably used to ensure the client is connecting to a compatible server?
 type GetServiceStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            *int64                 `protobuf:"varint,1,req,name=id" json:"id,omitempty"`
@@ -384,9 +384,9 @@ func (*GetServiceStatusForXboxOne) Descriptor() ([]byte, []int) {
 }
 
 // Response to GetServiceStatus, contains identical data to what is sent
-// with the exception of a blank psn_id. Presumably if we connected to a dev server
-// or something we would get different responses.
-// If we are on an older version of the game an empty response is sent back for this.
+// with the exception of a blank psn_id. Presumably a dev server or similar would
+// return different responses.
+// A client on an older version of the game gets an empty response for this.
 type GetServiceStatusResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            *int64                 `protobuf:"varint,1,opt,name=id" json:"id,omitempty"`

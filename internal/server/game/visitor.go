@@ -78,17 +78,17 @@ func visitorModeInRange(mode ds2pb.VisitorType) bool {
 
 // handleGetVisitorList offers candidate worlds to visit.
 //
-// As with break-in targets, every other online player is offered: the matchmaking
-// filters (soul memory band, covenant, area) live in the player status blob,
-// which nothing consumes yet. Correct for a small test server, obviously wrong
-// for a busy one.
+// Every other identified player is a candidate. When matchmakingEnabled(), each
+// is filtered by visitor pool (visitorPoolFor, from the status blob) and by the
+// covenant's soul memory window (visitorTierWindows); otherwise all are offered.
 //
-// This is more visible than it sounds. The covenant auto-summon is a CLIENT poll
-// on a fixed ~20.5s timer (measured 20.4-20.7s across 12 consecutive rat polls),
-// and it re-asks for as long as the crest is equipped. Because we filter on
-// nothing, we hand back the same target every poll — so an ineligible target is
+// The filter matters more than it sounds. The covenant auto-summon is a CLIENT
+// poll on a fixed ~20.5s timer (measured 20.4-20.7s across 12 consecutive rat
+// polls), and it re-asks for as long as the crest is equipped. Unfiltered, the
+// server hands back the same target every poll — so an ineligible target is
 // re-offered indefinitely and the visitor sees a refusal every 20 seconds. On
-// 2026-08-05 that produced 54 consecutive rejections before the target moved.
+// 2026-08-05, before filtering existed, that produced 54 consecutive rejections
+// before the target moved.
 //
 // The real server could not have known about the specific ineligibility below
 // (bonfire state is transient and there is no evidence the status blob carries
@@ -127,7 +127,7 @@ func (s *Service) handleGetVisitorList(log *slog.Logger, cs *clientSession, payl
 	//
 	// The client only asks for this list when it enters a belfry — that is the
 	// covenant's whole trigger. So the client has ALREADY gated on position,
-	// using the game's own map data. Our cell check is a second gate built by
+	// using the game's own map data. The server's cell check is a second gate built by
 	// hand from play, and a hand-built list can only ever be a subset of what the
 	// client already knows. It cannot add correctness. It can only subtract, by
 	// being incomplete — and it was: two cells from FromSoftware's own captured
@@ -153,7 +153,7 @@ func (s *Service) handleGetVisitorList(log *slog.Logger, cs *clientSession, payl
 		}
 		if filtering {
 			// The target must be standing in the pool being asked for. This is
-			// the filter that matters: it is what stops us offering someone who
+			// the filter that matters: it is what stops the server offering someone who
 			// is at a bonfire, in the wrong area, or not carrying the seal.
 			if visitorPoolFor(other.profile) != req.GetType() {
 				skippedPool++

@@ -22,9 +22,8 @@ import (
 // or that is still sitting idle when its read deadline expires, is routine and
 // belongs at Debug. Anything else reaching the same code path — a failed CWC tag
 // check, a malformed packet, an unexpected message type — is a real failure that
-// should be visible at the default log level. Logging both at Debug once hid a
-// tag-verification failure behind an info-level run, which cost a debugging
-// round to find.
+// should be visible at the default log level. Logging both at Debug hides a
+// tag-verification failure behind an info-level run.
 func IsBenignDisconnect(err error) bool {
 	if err == nil {
 		return true

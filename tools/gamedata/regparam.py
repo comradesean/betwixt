@@ -55,7 +55,7 @@ def param_info(data):
 
     Row size is not stored; it is derived from the gap between the first row's
     data and the string block, then validated -- a mismatch means the file is
-    not what we think it is.
+    not what it was assumed to be.
     """
     strings_off = struct.unpack(">I", data[0x00:0x04])[0]
     row_count = struct.unpack(">H", data[0x0A:0x0C])[0]

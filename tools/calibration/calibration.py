@@ -6,7 +6,7 @@ calibrations: unpacking reproduces every plaintext, and packing reproduces
 FromSoftware's own SizeOrg / SizeEnc / DIGEST values byte for byte.
 
 Reading needs only the public key (the client's, at EBOOT vaddr 0x189AB48).
-Writing needs a private key, which means the client must be patched to trust ours.
+Writing needs a private key, which means the client must be patched to trust DSO's key.
 
     python3 calibration.py unpack contents_0114.bin out.txt
     python3 calibration.py unpack regulation_0114.bin out.bnd     # also inflates

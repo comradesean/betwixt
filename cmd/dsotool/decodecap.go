@@ -2,8 +2,8 @@
 // layer underneath.
 //
 // Input is whatever tools/pcap/udpdump.py emits with --tagged: one datagram per
-// line as "<c2s|s2c> <hex>". The key comes from tools/keydump; dsotool verifykey tells
-// you which of the dumped keys is the game one.
+// line as "<c2s|s2c> <hex>". The key comes from tools/keydump; dsotool verifykey
+// identifies which of the dumped keys is the game one.
 //
 //	python3 tools/pcap/udpdump.py cap.pcapng --port 50000 --tagged \
 //	  | go run ./cmd/dsotool decodecap -key <hex>
@@ -123,7 +123,7 @@ func describe(dir string, pt []byte, synPrefix, showAll bool) {
 	fmt.Printf("%s  type=%#02x  %d bytes%s\n", dir, ptype, len(body), tag)
 
 	// Message payloads carry a big-endian opcode a little way in. Print the
-	// leading bytes rather than claiming to parse a structure we have not
+	// leading bytes rather than claiming to parse a structure not yet
 	// verified for the PC build.
 	n := len(body)
 	if n > 64 && !showAll {

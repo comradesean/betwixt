@@ -14,8 +14,8 @@ import (
 // window is same-tier-only.
 //
 // Tests have to do this explicitly now. A session with no status blob is
-// deliberately unmatchable — we should never offer a player we know nothing
-// about — so before this existed every visitor test was passing against a list
+// deliberately unmatchable — the server should never offer a player it knows
+// nothing about — so before this existed every visitor test was passing against a list
 // that had simply not been filtered at all.
 func inBellKeeperPool(cs *clientSession) {
 	cs.profile = matchProfile{

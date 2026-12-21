@@ -15,8 +15,8 @@ import (
 // All of these are "M" opcodes: the client sends them through its
 // no-response-callback path (EBOOT 0x1587DE8) and never retransmits, so none get
 // a reply. They must still be registered in the opcode registry with silent
-// set, or they land in the "no handler" log alongside opcodes we genuinely have
-// not built — and that log is the main signal for finding the next thing to
+// set, or they land in the "no handler" log alongside opcodes that genuinely have
+// no handler — and that log is the main signal for finding the next thing to
 // implement.
 //
 // The bell broadcast subsystem is not here despite sharing an opcode family: its
@@ -183,9 +183,9 @@ func (s *Service) handleNotifyBuyItem(log *slog.Logger, cs *clientSession, paylo
 
 // handleNotifyDisconnectSession records the client announcing a session teardown.
 //
-// This is the client telling us it is going away, which is a chance to clean up
+// This is the client announcing it is going away, which is a chance to clean up
 // immediately rather than waiting out the 60s idle timeout. It is not acted on
-// yet: the message carries a session identifier we do not track, and dropping the
+// yet: the message carries a session identifier the server does not track, and dropping the
 // wrong session would be worse than reaping it late.
 func (s *Service) handleNotifyDisconnectSession(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyDisconnectSession

@@ -15,13 +15,12 @@ import (
 // Power-stone ranking opcodes — the Champion's Tablet.
 //
 // No item called a "Power Stone" exists in DS2; the protocol name is
-// FromSoftware's. In game this is the Victor's Stone in the Undead Purgatory
-// area, whose tablet lists the TOP 100 players by Awestones offered, with names.
+// FromSoftware's. In game this is the Victor's Stone in Majula, whose tablet lists the TOP 100 players by Awestones offered, with names.
 // That top-100 cap is why the client pages (offset/count) and asks for a record
 // count separately, and why submissions carry an increment rather than a total.
 //
-// The displayed name almost certainly rides in the opaque `data` blob, which we
-// store and echo without interpreting.
+// The displayed name almost certainly rides in the opaque `data` blob, which the
+// server stores and echoes without interpreting.
 //
 // All four are request/response and must be answered. The board is persisted:
 // a leaderboard that resets whenever the server restarts is not a leaderboard.
@@ -57,12 +56,12 @@ const maxRankingPage = 100
 //
 // All three are unimplemented stubs, so the completion handler never runs and
 // the spinner never clears. The adjacent "Confirm" option, which shows Player
-// Info from the record we serve, works fine.
+// Info from the record the server serves, works fine.
 //
-// Worth recording because it cost a decompilation pass. That pass verified every
-// message in this cluster against the binary and found our shapes correct, which
-// was useful, but the answer was never on the wire: the client had already
-// finished talking to us before the spinner appeared.
+// A decompilation pass verified every message in this cluster against the
+// binary and found the server's shapes correct; the cause is not on the wire:
+// the client has already finished talking to the server before the spinner
+// appears.
 //
 // powerStoneBlobLen is the size of a real record's opaque blob, measured from
 // live submissions (56 bytes, carrying a couple of counters and the player's
@@ -195,7 +194,7 @@ func (s *Service) handleGetPowerStoneMyRanking(log *slog.Logger, cs *clientSessi
 		// which is a plausible cause of the RPCS3 access violation seen while a
 		// player was browsing this very screen.
 		//
-		// A real record carries 56 bytes, so that is what we send: the same
+		// A real record carries 56 bytes, so that is what the server sends: the same
 		// shape, all zeroes. Costs nothing and removes the hazard whether or not
 		// it was the crash.
 		data = &ds2pb.PowerStoneRankingData{

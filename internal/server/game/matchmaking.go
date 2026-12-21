@@ -19,16 +19,16 @@ import (
 // thing the server knew about anyone was their id. The data to do better has
 // been arriving all along in RequestUpdatePlayerStatus (0x03B8): the AllStatus
 // blob is ordinary protobuf, not an opaque payload, and it carries soul memory,
-// covenant, current activity area and the covenant seals. We simply never parsed
-// it. matchProfile is that blob reduced to the fields matching actually needs.
+// covenant, current activity area and the covenant seals. It was simply never
+// parsed. matchProfile is that blob reduced to the fields matching actually needs.
 //
 // WHY THIS IS WORTH DOING, from a live session on 2026-08-05: a Rat King summon
-// was refused 15 times in a row and then succeeded, with no change on our side.
+// was refused 15 times in a row and then succeeded, with no change on the server side.
 // The client polls on a fixed ~20.5s timer for as long as the crest is equipped,
-// and because we returned the same ineligible target every poll, the player saw
+// and because the server returned the same ineligible target every poll, the player saw
 // "summoning failed" every 20 seconds for five minutes. The client is the final
-// authority on whether it can be summoned and correctly refused each time. Our
-// job is to not offer targets that are going to refuse.
+// authority on whether it can be summoned and correctly refused each time. The
+// server's job is to not offer targets that are going to refuse.
 
 // matchProfile is what the server knows about a player for matching purposes.
 // The zero value means "no status received yet", which every filter treats as
@@ -66,7 +66,7 @@ type matchProfile struct {
 
 	// humanEffigyBurnt is DS2's deliberate opt-out of invasion: burn an effigy at
 	// a bonfire and nobody can break into that world. Nothing else in the profile
-	// reflects it, so without reading it we would keep offering a player who has
+	// reflects it, so without reading it the server would keep offering a player who has
 	// explicitly bought their way out of being invaded.
 	humanEffigyBurnt bool
 
@@ -88,7 +88,7 @@ type matchProfile struct {
 	sinnerPoints uint32
 	// statsSeen records whether StatsInfo has ever arrived for this player, so
 	// "no sin" can be told from "no data yet". Without it, gating on sin would
-	// silently exclude everyone whose StatsInfo we have not received.
+	// silently exclude everyone whose StatsInfo has not been received.
 	statsSeen bool
 
 	// Mirrors of the same two values from MatchingParameter, used only until the
@@ -99,7 +99,7 @@ type matchProfile struct {
 	mpSeen       bool
 
 	// statusFields is a diagnostic mirror of every scalar in the status blob,
-	// including the ones we do not model. It exists to answer "which field
+	// including the ones not modelled. It exists to answer "which field
 	// changed when the client's behaviour changed", which is how
 	// online_activity_area_id was identified in the first place.
 	//
@@ -119,8 +119,9 @@ func (p *matchProfile) setField(name string, v uint32) {
 // changedFields returns "name=old->new" for every field that differs, plus any
 // that are newly present. Sorted, so successive log lines are comparable by eye.
 //
-// play_time_seconds is deliberately excluded by the caller: it changes on every
-// single update and would bury everything else.
+// PlayerStatus field 18, calibration_version_copy, is not in the caller's field
+// list: it holds a constant copy of MatchingParameter.calibration_version
+// (proto/DS2_Frpg2PlayerData.proto), so it carries no signal.
 func changedFields(before, after map[string]uint32) []string {
 	var out []string
 	for k, nv := range after {
@@ -139,11 +140,11 @@ func changedFields(before, after map[string]uint32) []string {
 //
 // THE CLIENT SENDS PARTIAL UPDATES. Measured live: an occasional full blob of
 // ~1336 bytes, and a steady stream of 28-52 byte deltas carrying only what
-// changed. An earlier version of this rebuilt the profile from each message, so
-// every delta that omitted PlayerLocation reset the activity area to 0 and every
-// one that omitted PlayerStatus reset covenant and soul memory. The visible
-// effect was a player flickering in and out of their visitor pool several times
-// a minute and never being offered to anyone — which looked exactly like the
+// changed. Rebuilding the profile from each message would make every delta that
+// omitted PlayerLocation reset the activity area to 0 and every one that
+// omitted PlayerStatus reset covenant and soul memory. The visible effect is a
+// player flickering in and out of their visitor pool several times
+// a minute and never being offered to anyone — which looks exactly like the
 // filter being too strict, rather than the filter being fed zeroes.
 //
 // Merging is per FIELD, not per sub-message, because the sub-messages are
@@ -200,7 +201,7 @@ func (p *matchProfile) applyStatus(blob []byte) {
 
 	// Diagnostic capture of everything scalar, modelled or not. The unknown_N
 	// fields are the point: one of them is expected to hold whatever the client
-	// consults when it refuses an invasion we thought was legal.
+	// consults when it refuses an invasion the server judged legal.
 	if st := all.GetPlayerStatus(); st != nil {
 		type f struct {
 			name string
@@ -227,7 +228,7 @@ func (p *matchProfile) applyStatus(blob []byte) {
 			}
 		}
 		// Presence alone is the signal here — it is a timestamp, so its value
-		// would change constantly and tell us nothing.
+		// would change constantly and say nothing.
 		if st.PhantomLeaveAt != nil {
 			p.setField("ps.phantom_leave_at_present", 1)
 		}
@@ -372,7 +373,7 @@ const (
 //
 // These are online_activity_area_id values, NOT online_area_id — the activity
 // area is a cell-level id. Belfry Luna and Doors of Pharros are corroborated by
-// live captures (101640 appears in our own visitor traffic, and 103410 is the
+// live captures (101640 appears in DSO's own PS3 visitor traffic, and 103410 is the
 // cell every rat poll carried). The others are reference-derived and unverified,
 // so an unrecognised cell is logged rather than silently dropped.
 var (
@@ -395,15 +396,15 @@ var (
 	// Overridable at runtime with DSO_BELL_KEEPER_CELLS — a comma-separated list
 	// REPLACING this set — so a cell can be added from play without a rebuild.
 	// Same idea as DSO_BELL_REGION_<mapid> for the toll broadcast, which is a
-	// different filter on different ids; see bellRegions in telemetry.go.
+	// different filter on different ids; see bellRegions in bell.go.
 	bellKeeperCells = map[uint32]bool{
-		// Ours, PS3, from a Bell Keeper summon that worked.
+		// DSO PS3 capture, from a Bell Keeper summon that worked.
 		101640: true, // Belfry Luna zone
 		101950: true, // Belfry Sol zone — see below
 
 		// FromSoftware's own live traffic, from the PC capture corpus: their
 		// PushRequestVisit carried these at a belfry, and a Bell Keeper's
-		// PlayerStatus put area 10160000 with cell 101630. Same maps as ours
+		// PlayerStatus put area 10160000 with cell 101630. Same maps as the PS3 cells
 		// (1016 Luna, 1019 Sol) but different cells within them — so the two
 		// sets corroborate each other rather than conflicting, and the old gate
 		// had been rejecting these since it was written.
@@ -457,19 +458,17 @@ var (
 
 		// Having both settles a labelling conflict rather than just adding a
 		// constant. The reference server carries only 103410 and calls it Doors
-		// of Pharros; our capture puts Pharros at 103320 and pairs 103410 with
+		// of Pharros; a DSO capture puts Pharros at 103320 and pairs 103410 with
 		// area id 10340000 = m10_34 = Grave of Saints. The reference's label is
 		// wrong. Its VALUE was right, which is why nothing broke.
 		//
-		// An earlier version of this map also guessed 103130 for the second
-		// zone. That was wrong -- the 1031 prefix is m10_31, Heide's Tower of
-		// Flame -- and it is a good illustration of why these are only added
-		// from captures now.
+		// 103130 is NOT a rat zone: the 1031 prefix is m10_31, Heide's Tower of
+		// Flame. Entries here are added only from captures.
 	}
 )
 
 // The 6-digit activity-area ids decompose as mmmmbb: the first four digits are
-// the map (m10_16 -> 1016) and the last two a block within it. Our own captures
+// the map (m10_16 -> 1016) and the last two a block within it. DSO's captures
 // fit that exactly -- activity area 103410 arrived alongside area id 10340000 --
 // which is worth stating because no public documentation of this id space could
 // be found, so the wire is the only source.
@@ -477,10 +476,10 @@ var (
 // visitorPoolFor returns which auto-summon pool a player is currently AVAILABLE
 // TO BE PULLED INTO, which is not the same as the covenant they belong to.
 //
-// This distinction cost real debugging time, so it is worth stating plainly.
+// This distinction is easy to invert.
 // The pool is a property of the *target*, and for the Rat King it is inverted:
-// you are rat-summonable precisely because you are NOT a rat and are standing in
-// a rat area. The in-game covenant text says so outright — "you will not be
+// a player is rat-summonable precisely because they are NOT a rat and are
+// standing in a rat area. The in-game covenant text says so outright — "you will not be
 // pulled into other people's worlds while you are in the covenant".
 //
 // Bell Keepers and Blue Sentinels go the other way: the covenant member is the
@@ -606,16 +605,14 @@ type tierWindow struct{ below, above int }
 //
 // Direction matters and is easy to invert. The window is built around the player
 // using the covenant item — the one holding the crest or seal, which is always
-// our requester — and it selects who they may be connected to. The reference
+// the requester — and it selects who they may be connected to. The reference
 // server builds its window around the other party instead, which for invasions
 // yields "you invade people at or below you", the opposite of DS2's documented
-// anti-twink rule. We take its constants but not its argument order.
+// anti-twink rule. DSO takes its constants but not its argument order.
 //
-// An earlier version of this comment called the Rat window authoritative on the
-// grounds that the covenant item says so in game. It does not: the item text
-// carries no numbers, and the sentence quoted was wiki boilerplate repeated
-// across several unrelated items. The value is still well-supported by testing —
-// just not by that.
+// The Rat window is not stated in game: the covenant item text carries no
+// numbers, and the commonly quoted sentence is wiki boilerplate repeated across
+// several unrelated items. The value is well-supported by testing.
 //
 // Bell Keepers was same-tier-only here, which was simply too strict and is the
 // kind of over-tightening that reads in game as "the covenant is broken".
@@ -627,7 +624,8 @@ var visitorTierWindows = map[ds2pb.VisitorType]tierWindow{
 	// DISPUTED: sources split between 5/4 and 7/6, and the wider figure has no
 	// published test behind it. The narrower one is the majority, and being a
 	// little too strict here shows up as "found nobody", which is far easier to
-	// recognise than being too loose. Blue Sentinels is still untested live.
+	// recognise than being too loose. Blue Sentinel summons are confirmed live
+	// (2026-08-06); the 5/4 window against 7/6 is not.
 	ds2pb.VisitorType_VisitorType_BlueSentinels: {below: 5, above: 4},
 }
 
@@ -637,7 +635,7 @@ var visitorTierWindows = map[ds2pb.VisitorType]tierWindow{
 // distance in map units, not only the soul memory window above. Neither the
 // threshold nor the mechanism is known, and it has never been tested here — but
 // it is recorded rather than dismissed, because the data for it is on the wire
-// and we discard it.
+// and the server discards it.
 //
 // PlayerLocation carries `position` as a Vector of three floats, in every status
 // heartbeat, and applyStatus reads only online_area_id and

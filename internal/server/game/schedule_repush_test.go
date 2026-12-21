@@ -16,7 +16,7 @@ import (
 
 // The boundary re-push (C5): a client connected across a schedule boundary
 // sees the new world without relogging, and the re-push can never overlap an
-// in-flight push run for the same session (review B2).
+// in-flight push run for the same session.
 //
 // The boundary tests cross schedule boundaries with an injected clock rather
 // than short-lived real-time entries: the key is a pure function of (config,

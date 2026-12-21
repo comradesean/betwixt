@@ -7,10 +7,10 @@ package game
 // launch disc**, and is accurate for it — but the v1.10 title update adds
 // opcodes the launch build genuinely does not contain.
 //
-// This cost real debugging time once already. `0x03FA` was listed as "absent,
-// do not implement" on the strength of the v1.00 scan; two live v1.10 clients
-// then sent it at boot, and it went unanswered for months of session time. The
-// evidence is unambiguous once you look at the right binary — the `li r4,imm`
+// `0x03FA` was once listed as "absent, do not implement" on the strength of the
+// v1.00 scan; live v1.10 clients send it at boot, and it went unanswered for
+// months of session time. The
+// evidence is unambiguous in the right binary — the `li r4,imm`
 // encoding `38 80 iiii` appears 0 times in the v1.00 EBOOT and twice in v1.10.
 //
 // So: "absent" is always absent *from a particular build*. Record which.
@@ -24,7 +24,7 @@ const (
 	// PPU-efd8e00902c586ebf88f5c97dcbdfe27bdce3bcc.
 	VersionV100 GameVersion = "1.00"
 	// VersionV110 is the title update. EBOOT 31,301,872 bytes, PPU hash
-	// PPU-e2da49d8c8b32cdddd8639ca215b6b5c00ff64b0. This is what our test clients
+	// PPU-e2da49d8c8b32cdddd8639ca215b6b5c00ff64b0. This is what the test clients
 	// run, so where the builds differ, this is the one live behaviour follows.
 	VersionV110 GameVersion = "1.10"
 )
@@ -37,7 +37,7 @@ const (
 // share almost the entire opcode set.
 //
 // Serving an opcode a client cannot dispatch is harmless (it is simply never
-// sent to us), so entries here are documentation and test input rather than a
+// sent to the server), so entries here are documentation and test input rather than a
 // runtime gate. There is no need to refuse to answer a 1.10 opcode on a 1.00
 // client, because a 1.00 client will never ask.
 var opcodeIntroducedIn = map[Opcode]GameVersion{

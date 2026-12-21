@@ -4,7 +4,7 @@ Version: 1.2
 #
 # The client encrypts its login/auth stream with an RSA public key embedded in
 # the EBOOT, and only the matching private key can decrypt it. That private key
-# is FromSoftware's, so the public key is replaced with one we generated
+# is FromSoftware's, so the public key is replaced with a generated one
 # (2048-bit, e=3) whose private half the server holds.
 #
 # WHY THESE ARE PER-VERSION
@@ -22,7 +22,7 @@ Version: 1.2
 #
 # Blocks for different versions coexist safely: RPCS3 applies only the one
 # matching the executable actually running, so every version can stay enabled
-# and you can switch title updates freely.
+# and title updates can be switched freely.
 #
 # The keys themselves did NOT change between 1.00 and 1.10 -- both versions
 # embed the same two, byte for byte (verified by hashing the 426-byte fields).
@@ -47,7 +47,7 @@ Version: 1.2
 #        login key       sha1 defce3e3a6b14ebd...
 #        calibration key sha1 c7b123785a6d7ec9...
 #
-# The field is 426 bytes and our PEM is exactly 426, so every patch here is a
+# The field is 426 bytes and the DSO PEM is exactly 426, so every patch here is a
 # byte-for-byte swap that cannot shift anything around it.
 
 # =============================================================================
@@ -88,8 +88,10 @@ PPU-efd8e00902c586ebf88f5c97dcbdfe27bdce3bcc:
 
       LEAVE THIS OFF unless deliberately experimenting with self-authored
       calibrations. Replacing it breaks verification of FromSoftware's real
-      payloads, and we cannot yet author replacements -- the 256-byte RSA header
-      that carries the AES IV is not solved.
+      payloads. The 256-byte RSA header that carries the AES IV is solved
+      (plaintext is n - (header^3 mod n); docs/regulation-format.md), and
+      tools/calibration/calibration.py packs calibrations signed with the
+      private half of the key this patch installs.
     Patch:
       - [ utf8, 0x189AB48, "-----BEGIN RSA PUBLIC KEY-----\nMIIBCAKCAQEA0XntyKjMSs7toA2mb6xRr5BxII66LtrwDwbNr4bWk1JFH5xpriHv\ng80stuo+7Uqr6H7SbWfxVWM9dLZ64Lr6YZXJUIbXR/9c92SIcgE+tOo3S1tpEwIL\nXWmoiijJ/uwOn0coHKp2Q3WHTWwDhL1TXiA22TETli6X3qdMWlscZmRHOrexAzf7\nimGWETUbqqdNd/NupSt5OgPmgRVJKRXRmWjVIZfIfuaqAnUDJa00GnXBfrCoE/B+\nvSiARL1Yff/yw7ks1rhBpVfEFLV0QnSTjDVsv4143nPR7ngbLMEdhbsI78rsBALM\nVgPb3LzxzMW/pSIVcWYZ8+sbjWpKn0v7sQIBAw==\n-----END RSA PUBLIC KEY-----\n" ]
 

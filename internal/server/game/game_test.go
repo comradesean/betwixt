@@ -65,7 +65,7 @@ func newTestService(t *testing.T) (authtoken.Token, []byte, *net.UDPAddr) {
 // waitForListener blocks until something is bound to addr. A UDP write cannot
 // be used as the probe: it succeeds locally even when nothing is listening, so
 // it would return before Serve's ListenPacket had run and the first real
-// datagram would be dropped. Instead, try to bind the port ourselves — that
+// datagram would be dropped. Instead, try to bind the port directly — that
 // fails precisely while the service holds it.
 func waitForListener(t *testing.T, addr *net.UDPAddr) {
 	t.Helper()

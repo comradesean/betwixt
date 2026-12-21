@@ -29,7 +29,7 @@ const (
 
 // handleServerPing answers the client's liveness probe.
 //
-// Despite the name this is client->server: the client pings us. Leaving it
+// Despite the name this is client->server: the client pings the server. Leaving it
 // unanswered is a candidate cause of the unexplained periodic disconnects, since
 // a client that believes the server is gone has no reason to keep the session.
 func (s *Service) handleServerPing(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {

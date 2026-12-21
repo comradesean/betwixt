@@ -59,7 +59,7 @@ message RequestHandshakeResponse {
 }
 
 // Sent after handshake, all seemingly constant data (apart from the psn_id). 
-// Presumably used for ensure we are connecting to a compatible server?
+// Presumably used to ensure the client is connecting to a compatible server?
 message GetServiceStatus {
     required int64 id = 1;              
     required string psn_id = 2;
@@ -72,9 +72,9 @@ message GetServiceStatusForXboxOne {
 }
 
 // Response to GetServiceStatus, contains identical data to what is sent
-// with the exception of a blank psn_id. Presumably if we connected to a dev server
-// or something we would get different responses.
-// If we are on an older version of the game an empty response is sent back for this.
+// with the exception of a blank psn_id. Presumably a dev server or similar would
+// return different responses.
+// A client on an older version of the game gets an empty response for this.
 message GetServiceStatusResponse {
     optional int64 id = 1;
     optional string psn_id = 2;

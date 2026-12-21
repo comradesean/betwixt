@@ -24,9 +24,9 @@ import (
 // keeps state, where visitor.go and breakin.go do not.
 //
 // Map selection never crosses this server. Each arena has three statues that pick
-// the map, and nothing the client sends us carries the choice: five captured
+// the map, and nothing the client sends the server carries the choice: five captured
 // RequestRegisterQuickMatch payloads from different statues are byte-identical,
-// MatchingParameter included. The one client-to-client channel we relay
+// MatchingParameter included. The one client-to-client channel the server relays
 // (0x0320, see relay.go) carries only a NexusRevolution2 join handshake —
 // signature, version, the sender's PSN id twice, a session id — with no map field.
 // That library exchanges "session properties" directly peer-to-peer once the P2P
@@ -161,8 +161,8 @@ func (q *quickMatchStore) remove(playerID uint32) (*quickMatch, bool) {
 //
 // Each arena has THREE STATUES, and praying at one is a vote for a different map
 // — on the Brotherhood side a bridge over a lethal drop, a two-level labyrinth,
-// and a circular scaffolded stage. The documented behaviour is that you are
-// matched at your own map when someone is queued there, and paired across maps
+// and a circular scaffolded stage. The documented behaviour is that a player is
+// matched at their own map when someone is queued there, and paired across maps
 // when nobody is, with the higher covenant rank deciding which map is used.
 //
 // So the match is on area and mode (the venue), with the cell ordered first
@@ -179,12 +179,12 @@ func (q *quickMatchStore) remove(playerID uint32) (*quickMatch, bool) {
 // cell_id does NOT carry the statue either. Registering at the left and
 // middle statues of Undead Purgatory both logged cell_id=102350, so the cell is
 // fixed per venue and the map choice rides elsewhere — almost certainly inside the
-// opaque MatchingParameter, which we store and hand over without interpreting.
+// opaque MatchingParameter, which the server stores and hands over without interpreting.
 //
 // That makes this ordering a no-op in practice rather than a wrong answer, and it
-// is kept because it costs nothing and is correct if the map ever does reach us.
+// is kept because it costs nothing and is correct if the map ever does reach the server.
 // Map selection demonstrably works in game regardless, so whatever channel
-// carries it does not need us.
+// carries it does not need the server.
 //
 // KNOWN ROUGH EDGE: if both players register and neither searches, both sit
 // advertising and no match forms — observed live as a ~23-second stall that broke

@@ -12,7 +12,7 @@
 //
 // See tasks/pc-capture-decryption.md for the full derivation. The short version:
 //
-//	cwc_init_and_key   (Brian Gladman's aes_modes/cwc.c, the same code our own
+//	cwc_init_and_key   (Brian Gladman's aes_modes/cwc.c, the same code
 //	                    internal/crypto/cwc descends from)
 //	  RCX = key pointer   RDX = key length (16)   R8 = cwc_ctx*
 //
@@ -94,7 +94,7 @@ const (
 
 	// rearmDelay is how long the breakpoint stays removed after a hit, so the
 	// thread that hit it can clear the instruction before it comes back. The two
-	// keys we care about arrive about a second apart, so this is comfortably
+	// target keys arrive about a second apart, so this is comfortably
 	// inside that.
 	rearmDelay = 150 * time.Millisecond
 )
@@ -160,7 +160,7 @@ func run(pid uint32, sink *os.File, wantKeys int) error {
 	//
 	// The whole Windows debug API is thread-affine. WaitForDebugEvent and
 	// ContinueDebugEvent are supposed to come from the thread that called
-	// DebugActiveProcess, and — the part that actually bit us —
+	// DebugActiveProcess, and — the part that matters here —
 	// DebugSetProcessKillOnExit sets its flag on the debug object belonging to
 	// the CALLING THREAD. Go migrates goroutines between OS threads freely, so
 	// without the lock that call can land on a thread owning no debug object,
@@ -182,8 +182,8 @@ func run(pid uint32, sink *os.File, wantKeys int) error {
 		return fmt.Errorf("DebugActiveProcess(%d): %v (run as Administrator, and make sure no other debugger is attached)", pid, err)
 	}
 
-	// Without this the game dies when we detach or exit — which is exactly what
-	// happened, because this used to be called BEFORE DebugActiveProcess.
+	// Without this the game dies when the tool detaches or exits — which is what
+	// happens if this is called BEFORE DebugActiveProcess.
 	//
 	// DebugSetProcessKillOnExit sets the flag on the debug object belonging to
 	// the CALLING THREAD, and until DebugActiveProcess succeeds there is no such
@@ -210,7 +210,7 @@ func run(pid uint32, sink *os.File, wantKeys int) error {
 	)
 
 	// Ctrl-C must not leave an INT3 planted. Go runs no deferred functions on
-	// SIGINT, and DebugSetProcessKillOnExit(0) means the game survives us — so
+	// SIGINT, and DebugSetProcessKillOnExit(0) means the game survives the tool — so
 	// without this it keeps running with a breakpoint byte in its code and dies
 	// the next time that function is called, long after the debugger is gone.
 	sigc := make(chan os.Signal, 1)
@@ -317,7 +317,7 @@ func run(pid uint32, sink *os.File, wantKeys int) error {
 				// Instead: restore the byte, rewind RIP, and let the thread run
 				// normally. Re-arm from the event loop a moment later. Nothing
 				// is left half-done, and the only cost is a blind window — which
-				// is fine, since the two keys we want arrive about a second
+				// is fine, since the two target keys arrive about a second
 				// apart and the window is a fraction of that.
 				if err := writeBytes(hProcess, bpAddr, []byte{origByte}); err != nil {
 					return fmt.Errorf("restore byte: %w", err)
@@ -344,7 +344,7 @@ func run(pid uint32, sink *os.File, wantKeys int) error {
 				rearmAt = time.Now().Add(rearmDelay)
 
 			case exCode == exceptionBreakpoint || exCode == exceptionSingleStep:
-				// Not ours, but still ours to swallow. Includes the initial
+				// Not the tool's breakpoint, but still the tool's to swallow. Includes the initial
 				// attach breakpoint, and any stray single-step.
 				//
 				// Windows raises an initial breakpoint from an injected thread
@@ -361,7 +361,7 @@ func run(pid uint32, sink *os.File, wantKeys int) error {
 			default:
 				// Everything else — access violations, C++ exceptions, the
 				// game's own structured handling — must go back to the game, or
-				// we break error handling it relies on.
+				// the tool breaks error handling it relies on.
 				if verbose {
 					fmt.Printf("  (passing %#x at %#x back to the game)\n", exCode, exAddr)
 				}
@@ -397,7 +397,7 @@ func run(pid uint32, sink *os.File, wantKeys int) error {
 	}
 }
 
-// drainAndDetach lets the debuggee settle before we let go of it.
+// drainAndDetach lets the debuggee settle before detaching from it.
 //
 // DebugActiveProcessStop immediately after continuing the last event races
 // whatever else is already in flight — other threads stopped on their own debug
@@ -488,7 +488,7 @@ func scanForSignature(hProcess, base uintptr) (uintptr, error) {
 // thread, then the 16 key bytes.
 //
 // RDX is the key length and should be 16; it is checked rather than assumed,
-// because a 24- or 32-byte key would mean this is not the call we think it is.
+// because a 24- or 32-byte key would mean this is not the expected call.
 func readKeyAt(hProcess uintptr, tid uint32) ([]byte, uintptr, error) {
 	hThread, err := openThread(tid)
 	if err != nil {

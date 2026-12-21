@@ -51,7 +51,7 @@ func TestBellReachesRegion(t *testing.T) {
 //
 // (Iron Keep's map id IS established — it is 10190000, the same id that carries
 // Belfry Sol, confirmed by a player at the Threshold Bridge bonfire reporting it.
-// An earlier note here said otherwise. What remains incomplete is how far each
+// What remains incomplete is how far each
 // belfry's region extends beyond its own map, which is untested in both
 // directions.)
 func TestBellRegionOverride(t *testing.T) {

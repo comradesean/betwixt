@@ -10,8 +10,8 @@
 //
 // Message handling is registry-driven. Every opcode the server answers is one
 // entry in the routes map (built by newRoutes in boot.go): the handler
-// function that answers it, plus a silent flag for the opcodes we deliberately
-// answer with no reply, so they are not mistaken for unimplemented ones. The
+// function that answers it, plus a silent flag for the opcodes deliberately
+// answered with no reply, so they are not mistaken for unimplemented ones. The
 // registry routes 66 opcodes, and adding one is a single entry plus its
 // handler — there is no second structure to keep in step. Messages no route
 // claims are logged with their payload rather than answered: the client
@@ -74,12 +74,14 @@ type Service struct {
 	ghosts      *ghostStore
 	bloodstains *bloodstainStore
 	signs       *signStore
-	// mirrorKnight holds Belfry Sol arena signs. A separate store from signs
-	// because the two are listed by different rules — arena signs have no area or
-	// cell to filter on — and its ids come from a disjoint range so the client
+	// mirrorKnight holds the Looking Glass Knight summon-sign pool (King's
+	// Passage, Drangleic Castle). A separate store from signs because the two
+	// are listed by different rules — these signs have no area or cell to
+	// filter on — and its ids come from a disjoint range so the client
 	// cannot confuse one system's sign id for the other's.
 	mirrorKnight *signStore
-	// quickMatch holds Undead Match arena registrations. Unlike the brokered
+	// quickMatch holds arena registrations for DS2's 1v1 duels at its two
+	// venues, the Cathedral of Blue and Undead Purgatory. Unlike the brokered
 	// modes this one is advertised and therefore stateful.
 	quickMatch *quickMatchStore
 
@@ -126,12 +128,12 @@ type clientSession struct {
 	// characterID is the slot assigned by RequestUpdateLoginPlayerCharacter.
 	characterID uint32
 	// status is the latest AllStatus blob from RequestUpdatePlayerStatus, kept
-	// verbatim because we decode only a fraction of it.
+	// verbatim because only a fraction of it is decoded.
 	status []byte
 	// profile is that blob reduced to the fields matchmaking needs, refreshed on
 	// every status update. Zero until the first one arrives, which is why the
 	// filters treat an unknown profile as unmatchable rather than as a wildcard:
-	// a player we know nothing about is exactly who we should not be offering.
+	// a player the server knows nothing about is exactly who it should not offer.
 	profile matchProfile
 
 	// areaID is where the player currently is; see rememberArea.
@@ -151,7 +153,7 @@ type clientSession struct {
 	done     chan struct{}
 	doneOnce sync.Once
 
-	// The resource-push run guard (review B2). A push run is spaced seconds
+	// The resource-push run guard. A push run is spaced seconds
 	// apart on purpose; two runs overlapping on one session collapse that
 	// spacing and the client silently discards whatever lands in the same frame
 	// (see sendResourcePushes). lastPushedKey records the schedule key the
@@ -250,8 +252,8 @@ func (cs *clientSession) rememberBreakInType(breakInType ds2pb.BreakInType) {
 	cs.breakInType = breakInType
 }
 
-// updateStatus records the latest AllStatus blob: kept verbatim, because we
-// decode only a fraction of it, and decoded into the profile that matchmaking
+// updateStatus records the latest AllStatus blob: kept verbatim, because only a
+// fraction of it is decoded, and decoded into the profile that matchmaking
 // filters on. Callers that need to report what changed must snapshot the
 // profile before calling — applyStatus mutates its maps in place.
 //
@@ -727,11 +729,11 @@ func nextScheduleBoundary(sc *config.Schedule, mode config.ScheduleMode, replayS
 //
 // The sweep runs every tick rather than only when the key changes: a session
 // skipped because a run was in flight keeps its stale recorded key, and a
-// later tick is what converges it (review B2 — gating the sweep on the change
-// alone would lose exactly those re-pushes). The service-level key field only
+// later tick is what converges it (gating the sweep on the change alone would
+// lose exactly those re-pushes). The service-level key field only
 // drives the boundary-crossing log line.
 //
-// Caveat — client-side, unfixable server-side (research note 6): the chest's
+// Caveat — client-side, unfixable server-side: the chest's
 // arm method may only fire when the object registers at map load, so even a
 // fresh push does not refresh a player already standing in the room; they must
 // leave and return.
@@ -866,7 +868,7 @@ func pushRunSpan(cfg config.Config, n int) time.Duration {
 // in other players' worlds and summoning it fails in a way that looks like a
 // server bug rather than a player who logged off. Caller holds s.mu.
 func (s *Service) dropSession(key string, cs *clientSession) {
-	// Tell the client before we forget it. Dropping silently leaves the two
+	// Tell the client before forgetting it. Dropping silently leaves the two
 	// sides disagreeing: the client keeps transmitting into a server that has no
 	// session for it, and since it believes it is connected it never re-SYNs.
 	// Live on 2026-08-05 that cost 52 seconds of a client shouting at a session

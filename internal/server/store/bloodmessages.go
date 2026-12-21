@@ -28,7 +28,7 @@ type BloodMessage struct {
 //
 // AUTOINCREMENT (as opposed to a plain INTEGER PRIMARY KEY) guarantees ids are
 // never reused within this database even after deletes. Starting well above the
-// small ids any earlier in-memory run handed out keeps us clear of what existing
+// small ids any earlier in-memory run handed out keeps new ids clear of what existing
 // clients already remember.
 const firstMessageID = 100000
 

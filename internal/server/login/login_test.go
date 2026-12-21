@@ -41,7 +41,7 @@ func TestLoginCheckpoint1(t *testing.T) {
 	cfg.LoginPort = port
 	cfg.AuthPort = 50000
 	cfg.AdvertiseAddress = "203.0.113.9"         // public
-	cfg.AdvertisePrivateAddress = "192.168.1.50" // used for our loopback client
+	cfg.AdvertisePrivateAddress = "192.168.1.50" // used for the loopback client
 	cfg.KeyDir = dir
 
 	svc := New(cfg, logging.New("error", "text"), priv)

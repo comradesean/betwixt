@@ -205,10 +205,10 @@ message StatsInfo {
 	// capture seam. A worked run: 05:17:39 -> 05:18:00 -> 05:18:20 -> 05:18:40 ->
 	// 05:19:00 gives deltas 20, 20, 20, 20 against elapsed 21, 20, 20, 20.
 	//
-	// NOTE this means PlayerStatus field 18, currently named play_time_seconds, is
-	// NOT play time: it is 20200 in 169 of 169 across two characters and 15 hours,
-	// and 20200 is exactly MatchingParameter.calibration_version. That rename is
-	// out of scope here; see tasks/unknown-fields.md.
+	// PlayerStatus field 18 (calibration_version_copy) is therefore NOT play
+	// time: it is 20200 in 169 of 169 across two characters and 15 hours, and
+	// 20200 is exactly MatchingParameter.calibration_version. See
+	// tasks/unknown-fields.md.
 	optional uint32 unknown_18 = 18;
 	repeated uint32 unlocked_bonfires = 19;
 	optional uint32 unknown_20 = 20;

@@ -23,7 +23,7 @@ import (
 // change — but the struct is never copied, so the game server address, port and
 // every transport parameter stay zero. The client then "connects" to 0.0.0.0:0
 // with zero-sized socket buffers and silently never sends a datagram. That
-// silent-skip is exactly the symptom we chased: auth completing, the client
+// silent-skip is exactly the observed symptom: auth completing, the client
 // binding a UDP socket, and then never using it.
 const gameServerInfoSize = 56
 

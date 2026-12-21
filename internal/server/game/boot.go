@@ -12,11 +12,11 @@ import (
 
 // Game-service message opcodes.
 //
-// CONFIRMED ON PS3: RequestWaitForUserLogin (0x0386) was observed from a real
-// BLUS41045 client on 2026-08-05 as the first message after the reliable-UDP
-// session established, carrying exactly the expected protobuf. That is the first
-// evidence that PS3 shares the PC/SOTFS opcode numbering; the rest of the table in
-// docs/protocol-map.md is still reference-derived and unverified.
+// PS3 shares the PC/SOTFS opcode numbering. RequestWaitForUserLogin (0x0386) was
+// the first opcode observed from a real BLUS41045 client (2026-08-05), arriving
+// as the first message after the reliable-UDP session established. The registry
+// built by newRoutes routes 66 opcodes; the PS3 opcode map is
+// docs/protocol-map-ps3.md and live-confirmed feature status is docs/STATUS.md.
 const (
 	opRequestWaitForUserLogin       Opcode = 0x0386
 	opRequestGetAnnounceMessageList Opcode = 0x03EC
@@ -28,7 +28,7 @@ const (
 // opcode was handled at all, and any error. The handled flag matters for
 // diagnosis: several opcodes are deliberately answered with silence because the
 // client registers no response callback for them, and without this they would be
-// logged identically to opcodes we simply have not implemented — which is exactly
+// logged identically to opcodes that simply have no handler yet — which is exactly
 // the signal used to find the next thing to build.
 //
 // Genuinely unhandled messages are logged with their payload rather than
@@ -68,7 +68,7 @@ type route struct {
 	// shape every dispatch case had.
 	handle func(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error)
 
-	// silent marks opcodes we deliberately answer with no reply, so they are
+	// silent marks opcodes deliberately answered with no reply, so they are
 	// not mistaken for unimplemented ones. (Formerly the handledOpcodes map.)
 	silent bool
 }
@@ -202,7 +202,7 @@ func (s *Service) handleWaitForUserLogin(log *slog.Logger, cs *clientSession, pa
 		return nil, fmt.Errorf("parse RequestWaitForUserLogin: %w", err)
 	}
 
-	// FromSoftware named this field steam_id in the PC protos; we have renamed it
+	// FromSoftware named this field steam_id in the PC protos; it is renamed
 	// psn_id since this server targets PS3, where it carries the PSN online ID.
 	// The wire format is unchanged - only the name.
 	accountID := req.GetPsnId()
@@ -232,7 +232,7 @@ func (s *Service) handleWaitForUserLogin(log *slog.Logger, cs *clientSession, pa
 	s.sendManagementText(log, cs)
 
 	// The resource pushes go through the same guarded helper the boundary
-	// re-push uses (review B2): a re-push can never overlap this run, and the
+	// re-push uses: a re-push can never overlap this run, and the
 	// run records the schedule key its state matches, so the sweep knows what
 	// this session's client is known to be receiving.
 	pushKey, keyErr := s.currentScheduleKey()

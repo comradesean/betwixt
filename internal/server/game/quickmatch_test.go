@@ -84,9 +84,8 @@ func TestArenaSearchFindsRegisteredOpponent(t *testing.T) {
 //
 // The cell is deliberately NOT a filter. It selects the map (one of three statues
 // per arena), and the documented behaviour is to pair across maps when nobody is
-// queued at yours. An earlier version of this test asserted the opposite and was
-// encoding a bug: two players at different statues could see each other and never
-// meet.
+// queued at the player's own. Filtering on cell would be a bug: two players at
+// different statues could see each other and never meet.
 func TestArenaSearchFiltersByVenueNotByMap(t *testing.T) {
 	svc, log, host, joiner := signTestService(t)
 	registerArena(t, svc, log, host, ds2pb.QuickMatchGameMode_QuickMatchGameMode_Brotherhood)
@@ -155,10 +154,9 @@ func TestUnregisterRemoves(t *testing.T) {
 	}
 }
 
-// The former TestJoinPushUsesTheOddAliasGroup asserted the PC enum's four odd
-// values were correct because they matched "the group registered first". That
-// theory is superseded: the aliases are two per role, one per venue, so those
-// four are simply mode 1. TestPushAliasFormulas below replaces it.
+// The PC enum's four odd QuickMatch push values are mode 1 of the alias block
+// (two aliases per role, one per venue), not a separately registered group.
+// TestPushAliasFormulas below covers the full formula.
 
 // TestJoinBrokersToHost is the feature: a joiner asks, the host is pushed.
 func TestJoinBrokersToHost(t *testing.T) {
@@ -299,8 +297,8 @@ func TestEveryAliasIsWithinItsBlock(t *testing.T) {
 
 // TestArenaPrefersOwnMapButStillPairsAcross covers the three-statue behaviour.
 //
-// Each arena has three statues, each a vote for a different map. You are matched
-// at your own map when someone is queued there, and paired across maps when
+// Each arena has three statues, each a vote for a different map. A player is matched
+// at their own map when someone is queued there, and paired across maps when
 // nobody is. A strict cell filter would leave two players queued at different
 // statues waiting forever while each was visible to the other.
 func TestArenaPrefersOwnMapButStillPairsAcross(t *testing.T) {

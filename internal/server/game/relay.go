@@ -30,7 +30,7 @@ const maxRelayRecipients = 6
 // itself and tunnels them through here. Scanning the v1.10 EBOOT's whole .text for
 // this opcode as the send helper's argument finds two sites and no more —
 // 0x16040FC building PushRequestAllowBreakInTarget, and 0x15DF124 building
-// PushRequestAllowQuickMatch. Everything else the client expects from us.
+// PushRequestAllowQuickMatch. Everything else the client expects from the server.
 // PushRequestAllowBreakInTarget is the one that matters most — an invasion
 // completes only when the host's "allow" reaches the invader through this path,
 // which is why invasions timed out while this went unhandled even though the
@@ -60,7 +60,7 @@ func (s *Service) handleSendMessageToPlayers(log *slog.Logger, cs *clientSession
 	delivered, offline := 0, 0
 	for _, id := range ids {
 		if id == cs.playerID {
-			// Relaying to yourself is meaningless and is the shape a loop would
+			// Relaying to the sender itself is meaningless and is the shape a loop would
 			// take, so drop it.
 			continue
 		}

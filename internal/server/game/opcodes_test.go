@@ -83,7 +83,7 @@ func TestNoForbiddenOpcodes(t *testing.T) {
 	}
 }
 
-// TestDispatchedOpcodesAreInThePS3Map asserts every opcode we route was actually
+// TestDispatchedOpcodesAreInThePS3Map asserts every routed opcode was actually
 // found in the client's own binary, rather than inherited from the PC map or from
 // the reference checkout.
 func TestDispatchedOpcodesAreInThePS3Map(t *testing.T) {
@@ -137,8 +137,8 @@ func TestVersionSpecificOpcodesAreNotForbidden(t *testing.T) {
 }
 
 // TestVersionSpecificOpcodesAreDispatched — recording that an opcode exists is
-// only useful if we answer it. Every entry in the version map should be routed,
-// since we know a real client sends it.
+// only useful if the server answers it. Every entry in the version map should be
+// routed, since a real client is known to send it.
 func TestVersionSpecificOpcodesAreDispatched(t *testing.T) {
 	dispatched := dispatchedOpcodes(t)
 	for op, ver := range opcodeIntroducedIn {

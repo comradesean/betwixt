@@ -8,7 +8,7 @@ import (
 	"github.com/sstreight/dso/internal/proto/ds2pb"
 )
 
-// TestManagementTextDisabledByDefault pins that we send nothing unless it is
+// TestManagementTextDisabledByDefault pins that the server sends nothing unless it is
 // configured. The push goes out on every login, so a default-on version would
 // put an unrequested message in front of every player.
 func TestManagementTextDisabledByDefault(t *testing.T) {
@@ -21,7 +21,7 @@ func TestManagementTextDisabledByDefault(t *testing.T) {
 	svc.sendManagementText(log, cs)
 }
 
-// TestManagementTextWireFormat checks the exact bytes we put on the wire.
+// TestManagementTextWireFormat checks the exact bytes put on the wire.
 //
 // Every one of the five fields is `required`, and the client's IsInitialized
 // (EBOOT 0x162A6F8) masks the has-bits with 0x1F and demands all five, plus a

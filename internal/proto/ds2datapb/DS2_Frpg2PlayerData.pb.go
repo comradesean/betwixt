@@ -1361,10 +1361,10 @@ type StatsInfo struct {
 	// capture seam. A worked run: 05:17:39 -> 05:18:00 -> 05:18:20 -> 05:18:40 ->
 	// 05:19:00 gives deltas 20, 20, 20, 20 against elapsed 21, 20, 20, 20.
 	//
-	// NOTE this means PlayerStatus field 18, currently named play_time_seconds, is
-	// NOT play time: it is 20200 in 169 of 169 across two characters and 15 hours,
-	// and 20200 is exactly MatchingParameter.calibration_version. That rename is
-	// out of scope here; see tasks/unknown-fields.md.
+	// PlayerStatus field 18 (calibration_version_copy) is therefore NOT play
+	// time: it is 20200 in 169 of 169 across two characters and 15 hours, and
+	// 20200 is exactly MatchingParameter.calibration_version. See
+	// tasks/unknown-fields.md.
 	Unknown_18       *uint32  `protobuf:"varint,18,opt,name=unknown_18,json=unknown18" json:"unknown_18,omitempty"`
 	UnlockedBonfires []uint32 `protobuf:"varint,19,rep,name=unlocked_bonfires,json=unlockedBonfires" json:"unlocked_bonfires,omitempty"`
 	Unknown_20       *uint32  `protobuf:"varint,20,opt,name=unknown_20,json=unknown20" json:"unknown_20,omitempty"`

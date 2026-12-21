@@ -8,7 +8,7 @@
 //
 // The padding and the "use the numerically smaller of s and n-s" rule match
 // OpenSSL exactly so that a real game client (the interop reference) accepts
-// our output.
+// this package's output.
 package x931
 
 import (

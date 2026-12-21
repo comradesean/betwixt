@@ -40,7 +40,7 @@ done
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 go build -o "$tmp/dsotool" ./cmd/dsotool || exit 1
 
-# Every candidate key we can find, deduplicated.
+# Every candidate key found, deduplicated.
 { find "$root" -iname 'keys.txt' -exec cat {} \; ; cat tmp/keys.txt 2>/dev/null ; } \
     | grep -oE '\b[0-9a-f]{32}\b' | sort -u > "$tmp/keys"
 nkeys=$(wc -l < "$tmp/keys")

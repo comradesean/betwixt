@@ -47,7 +47,7 @@ var phRe = regexp.MustCompile(`^(unknown_[0-9]+|field_[0-9]+|f[0-9]+)$`)
 
 // identifiedFields are the (message.field) pairs tasks/unknown-fields.md
 // already rates IDENTIFIED from the 2026-08-07/08 corpus. The skip list is
-// that table's verdict rows; the cac7fb7 commit message says "39 identified"
+// that table's verdict rows; the 628855a commit message says "39 identified"
 // but the table it documents carries 24 IDENTIFIED rows, and the table is
 // the source of truth. Skipped by default; -show-identified includes them
 // with a tag.

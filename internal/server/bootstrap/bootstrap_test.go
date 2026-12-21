@@ -67,9 +67,9 @@ func TestServesManifestAndPayloadSeparately(t *testing.T) {
 	}
 }
 
-// TestUnknownPathIs404 pins that we do not invent a body. A wrong-length 200 is
+// TestUnknownPathIs404 pins that the server does not invent a body. A wrong-length 200 is
 // worse than a 404: it fails the client's DIGEST check in a way that looks like
-// corruption rather than a file we simply do not host.
+// corruption rather than a file the server simply does not host.
 func TestUnknownPathIs404(t *testing.T) {
 	s, _ := testService(t)
 	if code, _ := get(t, s, "/no_such_file.bin"); code != http.StatusNotFound {

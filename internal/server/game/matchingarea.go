@@ -22,7 +22,7 @@ import (
 //	RequestGetRightMatchingArea{matching_parameter}.
 //
 // See versions.go. The lesson generalises: "absent" from the decompilation means
-// absent from v1.00, not from every build we support.
+// absent from v1.00, not from every supported build.
 //
 // What it is FOR: the response is a list of (online_area_id, population) pairs.
 // Patch 1.10 added population hints to the bonfire warp screen — highlighting the
@@ -55,12 +55,12 @@ func (s *Service) handleGetRightMatchingArea(log *slog.Logger, cs *clientSession
 	// CONFIRMED LIVE 2026-08-06: this drives the orange glow on the bonfire
 	// travel screen, marking the area with the most activity. Worth recording
 	// because 0x03FA exists only in v1.10 — it is absent from the v1.00 binary,
-	// which briefly had us believing the opcode was not real.
+	// which briefly made the opcode look unreal.
 	//
 	// The requester is counted along with everyone else, so a player's own area
 	// always contributes at least one to its own glow. Whether the real server
 	// excluded the asker is unknown and it is plausible either way; a "where is
-	// everyone" display including you is not obviously wrong. It would only
+	// everyone" display including the asker is not obviously wrong. It would only
 	// become visible with players spread across several areas.
 	counts := make(map[uint32]uint32)
 	for _, other := range s.sessions {
@@ -74,11 +74,11 @@ func (s *Service) handleGetRightMatchingArea(log *slog.Logger, cs *clientSession
 	// Measured from their live server: 97 of 97 captured responses carry three
 	// entries, and 97 of 97 are in descending order (tasks/live-capture-corpus.md).
 	//
-	// Both halves matter and we had neither. Ranging over a Go map yields a
+	// Both halves matter and the code had neither. Ranging over a Go map yields a
 	// DELIBERATELY RANDOMISED order, so the client was handed a different
 	// ordering on every request — and if it renders these positionally, the
 	// highlighted area would move at random. Sending every area rather than three
-	// is also a guess about a client we cannot see; matching the observed shape
+	// is also a guess about client behaviour that cannot be observed; matching the observed shape
 	// costs nothing and removes the guess.
 	//
 	// Ties break on the lower area id so the result is fully deterministic.

@@ -16,7 +16,7 @@ import (
 //
 // Only 0x03F1 and 0x03F2 feed the total. 0x03ED is the KILLER's report of the
 // same death the victim already reported with 0x03F1 — counting it would double
-// every PvP death. Our own capture shows both arriving 55ms apart from two
+// every PvP death. A DSO capture shows both arriving 55ms apart from two
 // different consoles for a single kill.
 //
 // Only 0x03F0 gets a reply. The other three go through the client's
@@ -90,7 +90,7 @@ func (s *Service) handleNotifyOfflineDeathCount(log *slog.Logger, cs *clientSess
 //
 // Deliberately does NOT touch the death counter: the victim's client already
 // reported this same death with RequestNotifyDeath, so counting both would double
-// every PvP death. It is logged because it is the only record we get of who
+// every PvP death. It is logged because it is the only record the server gets of who
 // killed whom, which is useful for the invasion work.
 func (s *Service) handleNotifyKillPlayer(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestNotifyKillPlayer

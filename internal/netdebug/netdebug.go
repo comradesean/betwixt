@@ -1,7 +1,7 @@
 // Package netdebug wraps a net.Conn to hexdump everything read and written,
 // for reverse-engineering an unknown client's wire format. It makes no
 // assumptions about framing: it logs the raw bytes exactly as they arrive,
-// which is how we confirm empirically whether the PS3 client encrypts its
+// which is how to confirm empirically whether the PS3 client encrypts its
 // login handshake (a ~256-byte RSA block) or sends plaintext.
 package netdebug
 

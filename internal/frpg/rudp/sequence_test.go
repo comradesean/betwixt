@@ -62,7 +62,7 @@ func TestSequenceComparisonAcrossWrap(t *testing.T) {
 // index sits mid-range because an ack was lost, and the next one observed is past
 // the wrap. Under the old logic this was dropped and the session was doomed.
 func TestAckSurvivesALostAckAcrossTheWrap(t *testing.T) {
-	acked := uint32(3000) // we missed the acks for 3001..4095
+	acked := uint32(3000) // the acks for 3001..4095 were lost
 
 	// The peer, having wrapped, now acknowledges 5.
 	if !seqNewer(5, acked) {

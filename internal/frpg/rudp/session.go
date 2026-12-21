@@ -49,7 +49,7 @@ const (
 	// That killed a real session on 2026-08-05. Four RequestGetGhostDataList
 	// replies of ~10.7 KB arrived within 148 ms; at 900-byte fragments that is 13
 	// packets each, 54 in total, and they went out as one burst. The client
-	// NACKed 25 of them and never received 5. Its ack froze one packet short, we
+	// NACKed 25 of them and never received 5. Its ack froze one packet short, the server
 	// retransmitted that packet for the full 32-second budget, it was never
 	// accepted, and the session died.
 	//
@@ -264,11 +264,11 @@ func (s *Session) handleIncomingPacket(p packet) {
 	s.lastPacketReceived = s.now()
 
 	if p.opcode.isSequenced() {
-		// A sequenced packet while we are not established means the two sides
-		// disagree about whether a connection exists: the client is sending game
-		// data, we have no session for it. Tell it so.
+		// A sequenced packet while this side is not established means the two
+		// sides disagree about whether a connection exists: the client is sending
+		// game data, and the server has no session for it. Tell it so.
 		//
-		// Without this the disagreement is unresolvable. We answer with an ACK
+		// Without this the disagreement is unresolvable. Answering with an ACK
 		// for sequence 0, which is meaningless to a client waiting on an ack for
 		// 753, and it has no reason to re-SYN because as far as it knows it is
 		// connected. Observed live on 2026-08-05: 52 seconds of the client
@@ -277,9 +277,9 @@ func (s *Session) handleIncomingPacket(p packet) {
 		// second stall became a 4 minute outage.
 		//
 		// RST is what the client itself sends in this situation, and it makes the
-		// client tear down and reconnect promptly instead of waiting us out.
+		// client tear down and reconnect promptly instead of waiting the server out.
 		// Rate-limited on the same timer as the redundant ACK it replaces, so a
-		// retransmitting peer cannot make us flood.
+		// retransmitting peer cannot make the server flood.
 		if s.state == StateListening {
 			if s.now().Sub(s.lastAckSend) > minTimeBetweenResendAck {
 				s.sendRaw(packet{opcode: OpRST, local: 0, remote: s.remoteSequenceIndexAcked})
@@ -394,7 +394,7 @@ func (s *Session) handleDAT(p packet) {
 // total. Confirmed in the client at EBOOT 0xEA8684 (v1.10), where the pump emits
 // it whenever its rejected-bytes counter is non-zero and then zeroes both.
 //
-// It is the only NACK the protocol has, and it tells us exactly one thing: the
+// It is the only NACK the protocol has, and it says exactly one thing: the
 // client is missing the packet after the one it last acknowledged. That matters
 // enormously, because while a gap is open the client is STRUCTURALLY UNABLE to
 // acknowledge anything further — its ack scheduler only fires when its last-sent
@@ -432,9 +432,9 @@ func (s *Session) retransmitHole() bool {
 		s.retransmitTimer = s.now()
 		return true
 	}
-	// The peer wants a sequence we do not hold. That is a hole in our own
-	// numbering rather than a lost packet, and no amount of retransmitting will
-	// fix it — so it must be visible instead of silently consuming the budget.
+	// The peer wants a sequence this side does not hold. That is a hole in
+	// the server's own numbering rather than a lost packet, and no amount of
+	// retransmitting will fix it — so it must be visible instead of silently consuming the budget.
 	s.holeMisses++
 	return false
 }
@@ -616,10 +616,10 @@ type Diag struct {
 	// RACKs is how many rejected-packet reports the peer has sent. Each one means
 	// it discarded out-of-sequence packets and is waiting on a gap.
 	RACKs int
-	// HoleMisses counts times the peer asked for a sequence we do not hold — a
-	// hole in our own numbering rather than a lost packet.
+	// HoleMisses counts times the peer asked for a sequence this side does not
+	// hold — a hole in its own numbering rather than a lost packet.
 	HoleMisses int
-	// UnknownOpcodes counts packets we could not classify. Never fatal.
+	// UnknownOpcodes counts packets that could not be classified. Never fatal.
 	UnknownOpcodes int
 }
 

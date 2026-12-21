@@ -64,9 +64,8 @@ func LoadEnvFile(path string) error {
 		//
 		// Without this, `DSO_BELL_TEST_MAP=10190000  # Belfry Sol` sets the value
 		// to "10190000  # Belfry Sol", every numeric parse of it fails, and the
-		// code silently falls back to its default — which is exactly the kind of
-		// quiet wrong-value this project keeps paying for. It bit us once
-		// already, and only harmlessly because the default happened to match.
+		// code silently falls back to its default — a wrong value with no error
+		// anywhere.
 		//
 		// Quoted values are taken literally, so free text that really wants a #
 		// (an obelisk message, say) just needs quoting.

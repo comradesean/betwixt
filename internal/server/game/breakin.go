@@ -22,7 +22,7 @@ const (
 //
 // The gate first used "any sin at all", which was the loosest reading that meant
 // anything and was chosen while the field itself was still unverified. Ten is
-// the documented figure and it fits what we watched: the one player ever invaded
+// the documented figure and it fits what was observed: the one player ever invaded
 // this way was carrying exactly 10, and the Sentinel's kill took them to 9 —
 // which should now put them below the bar until they sin again.
 const minSinForBlueOrb = 10
@@ -53,7 +53,7 @@ const minSinForBlueOrb = 10
 // 1 and 10, and observed FALLING 10->9 at the moment the Sentinel killed the
 // sinner. That is the mechanic, not decay — being slain by a Blue Sentinel
 // absolves a point of sin, which closes the loop the covenant exists for. The
-// client owns that arithmetic; we only read the result.
+// client owns that arithmetic; the server only reads the result.
 //
 // The orb's other restriction — that only Blue Sentinels may use it — is NOT
 // enforced. Nothing has been seen violating it, and covenant membership is the
@@ -93,11 +93,11 @@ func (s *Service) handleGetBreakInTargetList(log *slog.Logger, cs *clientSession
 			// looks elsewhere, and the game says outright that "you will not
 			// necessarily invade in the area where you used the Orb". Applying
 			// the Red Eye Orb's locality to it is the same error as the cell
-			// filter that once broke Dark Chasm invasions — a restriction we
-			// invented rather than one the game has.
+			// filter that once broke Dark Chasm invasions — an invented
+			// restriction rather than one the game has.
 			//
 			// Observed live: a Blue Sentinel's orb returned nothing with
-			// skipped_location=1, i.e. we had a candidate and discarded them
+			// skipped_location=1, i.e. the server had a candidate and discarded them
 			// purely for being in another area.
 			if req.GetType() != ds2pb.BreakInType_BreakInType_BlueEyeOrb &&
 				other.profile.onlineArea != req.GetOnlineAreaId() {
@@ -110,7 +110,7 @@ func (s *Service) handleGetBreakInTargetList(log *slog.Logger, cs *clientSession
 				continue
 			}
 			// A Cracked Blue Eye Orb hunts SINNERS, and THE CLIENT DOES NOT
-			// ENFORCE THAT — we must.
+			// ENFORCE THAT — the server must.
 			//
 			// Proven live: a Blue Sentinel invaded a player with no sin at all,
 			// purely because they shared a zone. A gate was briefly left out of
@@ -120,8 +120,8 @@ func (s *Service) handleGetBreakInTargetList(log *slog.Logger, cs *clientSession
 			//
 			// Fails OPEN when StatsInfo has never arrived for that player, so an
 			// absent field cannot silently exclude everybody — the failure this
-			// project keeps producing by guessing strict. A player we have stats
-			// for and who has no sin is excluded; a player we know nothing about
+			// project keeps producing by guessing strict. A player with known stats
+			// and no sin is excluded; a player the server knows nothing about
 			// is still offered.
 			if req.GetType() == ds2pb.BreakInType_BreakInType_BlueEyeOrb &&
 				other.profile.statsSeen &&
@@ -139,7 +139,7 @@ func (s *Service) handleGetBreakInTargetList(log *slog.Logger, cs *clientSession
 			// retry until the cell they were assigned happened to match where
 			// the target stood.
 			//
-			// Cross-cell targets WERE being refused, but the cause was ours: the
+			// Cross-cell targets WERE being refused, but the cause was server-side: the
 			// push echoed the invader's requested cell, so a host in 400330 was
 			// told it was being invaded in 400310 and correctly refused a
 			// location it was not in. handleBreakInTarget now sends the host's
@@ -178,7 +178,7 @@ func (s *Service) handleGetBreakInTargetList(log *slog.Logger, cs *clientSession
 		"skipped_location", skippedLocation, "skipped_soul_memory", skippedSoul,
 		"skipped_no_sin", skippedNoSin,
 		// The decisive pair. "asked for 400320, hosts are at [400330]" over many
-		// queries tells us whether the client cycles cells at all, and whether it
+		// queries shows whether the client cycles cells at all, and whether it
 		// ever names its own — which is the thing still unexplained.
 		"available_cells", fmt.Sprint(availableCells))
 
@@ -227,7 +227,7 @@ func (s *Service) handleBreakInTarget(log *slog.Logger, cs *clientSession, paylo
 	// ~100ms — which the invader read as "unable to find a world to invade".
 	//
 	// The invader travels to the host, so the host's location is the correct
-	// one for both parties. Falls back to the request when we have no profile
+	// one for both parties. Falls back to the request when there is no profile
 	// for the host, which is only the case before their first status blob.
 	areaID, cellID := req.GetOnlineAreaId(), req.GetCellId()
 	if target.profile.onlineActivityArea != 0 {

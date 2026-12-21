@@ -243,7 +243,7 @@ func (s *Service) handleCreateSign(log *slog.Logger, cs *clientSession, payload 
 }
 
 // handleUpdateSign is the host's keepalive. The reference ignores it entirely and
-// so do we — signs live until explicitly removed or the host disconnects.
+// so does DSO — signs live until explicitly removed or the host disconnects.
 func (s *Service) handleUpdateSign(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestUpdateSign
 	if err := proto.Unmarshal(payload, &req); err != nil {
@@ -272,7 +272,7 @@ func (s *Service) handleGetSignList(log *slog.Logger, cs *clientSession, payload
 	}
 	cs.rememberArea(req.GetOnlineAreaId())
 
-	// The client tells us which signs it already holds, per cell. Those come back
+	// The client reports which signs it already holds, per cell. Those come back
 	// as bare SignInfo; anything new comes back as full SignData. Sending the full
 	// body for a sign the client already has would be wasted bandwidth.
 	cells := make(map[uint32]bool, len(req.GetSearchAreas()))

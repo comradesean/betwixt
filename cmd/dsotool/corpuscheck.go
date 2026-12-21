@@ -123,8 +123,8 @@ func cmdCorpusCheck(args []string) error {
 
 // schemaLookup maps every top-level message name across the three generated
 // schema files to its descriptor. Bucket directory names carry the schema
-// message name, and the mapping is exact (tmp/proto-corpus/00-coverage.md),
-// but names are matched here at run time so a renamed bucket cannot silently
+// message name, and the mapping is exact, but names are matched here at run
+// time so a renamed bucket cannot silently
 // check nothing.
 func schemaLookup() (map[string]protoreflect.MessageDescriptor, []string) {
 	files := []protoreflect.FileDescriptor{

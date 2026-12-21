@@ -102,9 +102,9 @@ func (s *Service) handleGetBloodMessageList(log *slog.Logger, cs *clientSession,
 }
 
 // handleReentryBloodMessage answers the client re-registering messages it still
-// holds locally. We reply with an empty body either way: the client remembers its
-// own messages across sessions but our store does not yet, so an unknown id is
-// expected rather than an error.
+// holds locally. The reply is an empty body either way: the client remembers its
+// own messages across sessions; an id the store no longer holds (removed, or
+// issued before messages were persisted) is expected rather than an error.
 func (s *Service) handleReentryBloodMessage(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestReentryBloodMessage
 	if err := proto.Unmarshal(payload, &req); err != nil {
@@ -133,8 +133,8 @@ func (s *Service) handleRemoveBloodMessage(log *slog.Logger, cs *clientSession, 
 
 // handleEvaluateBloodMessage records a "praise" on someone else's message.
 //
-// The reference disconnects a client that rates its own message. We only decline
-// to count it: a self-rate is more likely a quirk of our single-client test setup
+// The reference disconnects a client that rates its own message. DSO only declines
+// to count it: a self-rate is more likely a quirk of a single-client test setup
 // than an attack, and dropping the session would be a hostile response to
 // something harmless.
 func (s *Service) handleEvaluateBloodMessage(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {

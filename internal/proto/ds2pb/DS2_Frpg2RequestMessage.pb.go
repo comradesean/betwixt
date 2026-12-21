@@ -31,9 +31,8 @@ const (
 // Not sure why they do it in this manner when they already have a perfectly good
 // message-id system build into their transport layer. But whatever.
 //
-// The older note here said the reliable-UDP message-id is always 0x0320 with the first
-// field read to disambiguate the actual message. That matches the PC build's server
-// source; the capture corpus and the PS3 binary instead show s2c pushes on dedicated
+// The PC build's server source treats the reliable-UDP message-id as always 0x0320,
+// with the first field read to disambiguate the actual message. The capture corpus and the PS3 binary instead show s2c pushes on dedicated
 // opcodes (signs 0x039B-0x039D, info 0x038C, evaluate 0x03AA, ring bell 0x03EF;
 // break-in alias block 0x03B9-0x03C8, visitor alias block 0x03C9-0x03D1) with index
 // 0xFFFFFFFF. 0x0320 remains a real c2s message (RequestSendMessageToPlayers) that
@@ -61,8 +60,8 @@ const (
 	PushMessageId_PushID_PushRequestVisit                  PushMessageId = 975
 	PushMessageId_PushID_PushRequestRejectVisit            PushMessageId = 976
 	PushMessageId_PushID_PushRequestRemoveVisitor          PushMessageId = 977
-	// 0x03EF, NOT 0x03C9 as this said before. 0x03C9 is the visitor push block's
-	// base (Blue Sentinels visit), so the old value collided with an unrelated
+	// 0x03EF, NOT 0x03C9. 0x03C9 is the visitor push block's
+	// base (Blue Sentinels visit), so 0x03C9 would collide with an unrelated
 	// message. Read off GetTypeName in BLUS41045: registered at v1.10 0x15CFCD8
 	// (`li r4,0x3EF`), handler 0x15D0528, ctor 0x16418E4, vtable 0x1CE1AE0.
 	PushMessageId_PushID_PushRequestNotifyRingBell         PushMessageId = 1007
@@ -483,9 +482,9 @@ func (QuickMatchGameMode) EnumDescriptor() ([]byte, []int) {
 	return file_DS2_Frpg2RequestMessage_proto_rawDescGZIP(), []int{5}
 }
 
-// Special empty response, some requests expect an empty response but
-// no obvious response class existing in RTTI info, so we just use
-// this as a placeholder.
+// Special empty response: some requests expect an empty response but
+// no obvious response class exists in RTTI info, so this is used as a
+// placeholder.
 type EmptyResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -672,7 +671,7 @@ func (x *RequestWaitForUserLoginResponse) GetPlayerId() uint32 {
 // Carried by 0x038C PlayerInfoUploadConfigPushMessage, which is UPLOAD SCHEDULING
 // AND NOTHING ELSE — see the note on that message. Its handler applies only lower
 // bounds: upload_period >= 5, char_data >= 60, enemy_kill >= 5. There is no upper
-// clamp, contrary to an earlier note here.
+// clamp.
 type PlayerStatusUploadConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ElementIdList []uint32               `protobuf:"varint,1,rep,name=element_id_list,json=elementIdList" json:"element_id_list,omitempty"` // packed or unpacked, both accepted
@@ -3053,11 +3052,11 @@ func (*RequestNotifyBuyItemResponse) Descriptor() ([]byte, []int) {
 // field_3 SEPARATES THE TWO KINDS OF DEATH, now 54 of 54 across the whole
 // 2026-08-07/08 corpus (was 26 of 26 when this note was first written):
 //
-//	14 = we died as a PHANTOM inside someone else's session
-//	 0 = we died in our OWN world
+//	14 = the reporting client died as a PHANTOM inside someone else's session
+//	 0 = the reporting client died in its OWN world
 //
 // Cross-checked against the role derived independently from the join messages
-// (0x03E8 guest-joined-us vs 0x03EA we-joined-them); they agreed every time,
+// (0x03E8 guest joined the reporter vs 0x03EA reporter joined another world); they agreed every time,
 // with zero mismatches. See tasks/unknown-fields.md.
 //
 // A death with field_4 = 1 and field_5 = <six-digit id> is PvE, the enemy id.
@@ -3296,17 +3295,17 @@ func (*RequestNotifyDisconnectSessionResponse) Descriptor() ([]byte, []int) {
 //	14  BellKeepers visit   preceded by RequestVisit / PushRequestVisit type 1
 //	 5  break-in, type 0    preceded by PushRequestBreakInTarget type=0, 6 of 6
 //	 6  break-in, type 4    preceded by PushRequestBreakInTarget type=4, 1 of 1
-//	10  guest summoned from their sign into our world -- we sent
-//	    RequestSummonSign for that player 11 s earlier
-//	(2 = we were summoned via OUR OWN sign; seen only on 0x03EA, see there)
+//	10  guest summoned from their sign into the reporter's world -- the
+//	    reporter sent RequestSummonSign for that player 11 s earlier
+//	(2 = the reporter was summoned via ITS OWN sign; seen only on 0x03EA, see there)
 //
 // So kind 5 and kind 6 ARE break-ins, of BreakInType 0 and 4 respectively.
 type RequestNotifyJoinGuestPlayer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The GUEST's player id. 31 of 31 name a player who had just been invited by
 	// this machine (RequestVisit), had just appeared in a PushRequestBreakInTarget
-	// to it, or whose sign it had just summoned. Six of the 31 name our own VM at
-	// moments when the VM simultaneously emitted 0x03EA naming our LOCAL -- the
+	// to it, or whose sign it had just summoned. Six of the 31 name the capture VM at
+	// moments when the VM simultaneously emitted 0x03EA naming the LOCAL machine -- the
 	// six self-invasions, both ends captured.
 	Field_1 *int64 `protobuf:"varint,1,req,name=field_1,json=field1" json:"field_1,omitempty"`
 	// Join kind. Corpus: 14 (23), 5 (6), 6 (1), 10 (1). See the table above.
@@ -3474,13 +3473,13 @@ func (*RequestNotifyJoinGuestPlayerResponse) Descriptor() ([]byte, []int) {
 // 2026-08-07/08 corpus; see tasks/unknown-fields.md.
 type RequestNotifyJoinSession struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The HOST's player id. Six of the 66 name our own LOCAL and were sent by the
+	// The HOST's player id. Six of the 66 name the LOCAL machine and were sent by the
 	// VM at the same moments LOCAL emitted 0x03E8 naming the VM: the six
 	// self-invasions, seen from the other side.
 	Field_1 *int64 `protobuf:"varint,1,req,name=field_1,json=field1" json:"field_1,omitempty"`
 	// Join kind, the same scale as RequestNotifyJoinGuestPlayer.field_2. Corpus:
-	// 14 (65) and 2 (1). The single 2 is the one session we entered as a summoned
-	// white phantom -- a PushRequestSummonSign for OUR sign arrived 21 s earlier.
+	// 14 (65) and 2 (1). The single 2 is the one session the capturing client entered as
+	// a summoned white phantom -- a PushRequestSummonSign for ITS OWN sign arrived 21 s earlier.
 	Field_2       *int64 `protobuf:"varint,2,req,name=field_2,json=field2" json:"field_2,omitempty"`
 	Field_3       *int64 `protobuf:"varint,3,req,name=field_3,json=field3" json:"field_3,omitempty"` // 0 in 66 of 66; meaning unknown
 	Field_4       *int64 `protobuf:"varint,4,req,name=field_4,json=field4" json:"field_4,omitempty"` // 0 in 66 of 66; meaning unknown
@@ -3680,18 +3679,17 @@ func (*RequestNotifyKillEnemyResponse) Descriptor() ([]byte, []int) {
 // Note the PC capture comments retained below disagree on placement -- they show
 // 14/0/5 in field_1 and 0/10/13 in field_3, i.e. the session-kind-looking values
 // in the OTHER field. Either the layout differs on PS3 or those samples were
-// read wrongly. The PS3 wire above is what we follow.
+// read wrongly. The PS3 wire above is what DSO follows.
 // Fields 1 and 3 are NOT consistent between the two records below, and the
 // difference has never been explained. The full 2026-08-07/08 corpus of 18 kills
-// from live PC traffic has field_1 = 14 and field_3 = 0 in ALL 18 (this said 14
-// of 14 before the corpus was completed), which is the opposite placement from
+// from live PC traffic has field_1 = 14 and field_3 = 0 in ALL 18, which is the opposite placement from
 // the PS3 live capture noted here. It does NOT resolve the disagreement, and it
 // cannot: every kill in the corpus happened inside a kind-14 session, so
 // "field_1 is the session kind" and "field_1 is the constant 14" are
 // indistinguishable there.
 //
-// field_2 gained a both-ended confirmation on PC: at 18:21:33 our VM sent
-// field_2 = 2910025 and our LOCAL sent RequestNotifyDeath in the same second
+// field_2 gained a both-ended confirmation on PC: at 18:21:33 the capture VM sent
+// field_2 = 2910025 and the LOCAL machine sent RequestNotifyDeath in the same second
 // with field_3 = 0 (died in its own world). See tasks/unknown-fields.md.
 //
 // Only field_2 is safe to rely on: it is the victim, agreed by both, and every
@@ -4196,7 +4194,7 @@ type MatchingParameter struct {
 	DisableCrossRegionPlay *uint32 `protobuf:"varint,8,req,name=disable_cross_region_play,json=disableCrossRegionPlay" json:"disable_cross_region_play,omitempty"` // 1
 	Unknown_9              *uint32 `protobuf:"varint,9,req,name=unknown_9,json=unknown9" json:"unknown_9,omitempty"`                                               // 1            region?
 	// SET WHILE A MULTIPLAYER SESSION IS LIVE. Across all 2,685 MatchingParameters
-	// our two clients sent to FromSoftware on 2026-08-07/08, with host/phantom role
+	// the two capture clients sent to FromSoftware on 2026-08-07/08, with host/phantom role
 	// reconstructed independently from the join and leave notifies:
 	//
 	//   unknown_10 = 0 : 2533, and ZERO of them during a session
@@ -4324,7 +4322,7 @@ func (x *MatchingParameter) GetSoulMemory() uint32 {
 
 // CONFIRMED field-for-field against FromSoftware's own push, 2026-08-08:
 // {923, player [redacted], sign [redacted], 65-byte struct, psn}. Note their sign ids
-// run around 194 million; ours start at 100000.
+// run around 194 million; DSO's start at 100000.
 type PushRequestSummonSign struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PushMessageId *PushMessageId         `protobuf:"varint,1,req,name=push_message_id,json=pushMessageId,enum=DS2_Frpg2RequestMessage.PushMessageId" json:"push_message_id,omitempty"`
@@ -7418,7 +7416,7 @@ func (x *RequestGetVisitorListResponse) GetTargetData() []*VisitorData {
 }
 
 // CONFIRMED field-for-field against 23 live pushes, 2026-08-08:
-// {974, player, psn, type 1}. We deliberately never send this one.
+// {974, player, psn, type 1}. DSO deliberately never sends this one.
 type PushRequestRemoveVisitor struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PushMessageId *PushMessageId         `protobuf:"varint,1,req,name=push_message_id,json=pushMessageId,enum=DS2_Frpg2RequestMessage.PushMessageId" json:"push_message_id,omitempty"`
@@ -7892,16 +7890,15 @@ func (x *PushRequestVisit) GetCellId() int64 {
 //
 // FIELDS 2-4 ARE SETTLED, against 27 of FromSoftware's own tolls in the
 // 2026-08-07/08 corpus (`corpus/PUSH_0x03ef_.../`, every instance, both
-// machines). An earlier comment here had field 2 as the map id and field 3 as
-// "unknown, sent as 0"; that was a guess made before any capture existed and it
-// was wrong. See tasks/bell-broadcast.md and tasks/unknown-fields.md.
+// machines). Field 2 is NOT the map id, and field 3 is not a constant 0. See
+// tasks/bell-broadcast.md and tasks/unknown-fields.md.
 //
 // These meanings are about being faithful to FromSoftware's wire, NOT about
 // driving the client: the PS3 client never reads this body at all. Its handler
 // sets a boolean latch and the loaded map's own script asks IsBellRung(). See
-// internal/server/game/telemetry.go, which already sends the values below.
+// internal/server/game/bell.go (broadcastBellToll), which sends the values below.
 //
-// All four are declared required so we cannot forget one. The client's
+// All four are declared required so none can be omitted. The client's
 // IsInitialized would drop the whole message over a missing field, and that
 // failure is silent.
 type PushRequestNotifyRingBell struct {
@@ -7910,7 +7907,7 @@ type PushRequestNotifyRingBell struct {
 	// The REPORTING HOST's player id -- the player whose client emitted the
 	// 0x03EE, i.e. the invaded host who died, NOT the invader who pulled the
 	// lever and NOT the recipient. 27/27 carry a value in the live player-id
-	// range; in four captured ring/toll pairs where both ends were ours it is
+	// range; in four captured ring/toll pairs where both ends were capture machines it is
 	// exactly the id of the machine that sent the 0x03EE, ~95 ms earlier.
 	Field_2 *uint32 `protobuf:"varint,2,req,name=field_2,json=field2" json:"field_2,omitempty"`
 	// Map id of the belfry that was rung, matching field 1 of the 0x03EE that
@@ -7982,8 +7979,9 @@ func (x *PushRequestNotifyRingBell) GetField_4() []byte {
 	return nil
 }
 
-// Client -> server, sent when a covenant defender pulls a belfry lever after
-// defeating the host. See internal/server/game/telemetry.go for the full chain.
+// Client -> server, sent by the host's client when a covenant defender, having
+// defeated the host, rings the belfry bell. See internal/server/game/bell.go
+// for the full chain.
 //
 // CONFIRMED on the wire 2026-08-06: `08 80 8f ec 04 12 00`, which is
 // field_1 = 10160000 (Belfry Luna) and an empty field_2 — exactly the shape
@@ -8174,8 +8172,20 @@ func (*RequestGetRegulationFileResponse) Descriptor() ([]byte, []int) {
 //     client's new regulation version; version_required (field 2) must equal the
 //     version it already holds. They form a chain, not a priority. version_new
 //     must be <= 999999.
-//   - path is normalised, and if the extension is not .fmg the client prepends
-//     L"param:/" itself, so send the bare file name.
+//   - path is the key the resource is REGISTERED under in the client's resource
+//     repository — a bare file name for both routes (OnlineEventParam.param,
+//     regulation.fmg), but NOT the BND4 entry name (regulationEnglish.fmg) and
+//     NOT the load-path template (text:/Text/English/regulation.fmg is how the
+//     file was found at boot, not how it is keyed; that confusion cost one live
+//     test). For a .param the client prepends L"param:/" itself. For a .fmg
+//     nothing is prepended: the string must equal the registered key exactly.
+//   - DANGER: a wrong .fmg path that HITS is memory corruption. The 1024-byte
+//     cap gates the payload, not the destination (0x76A0F0 / 0x76BB30 memcpy
+//     with no destination-size check), and a hit overwrites the loaded resource
+//     in place — the client dies at the next load. Never sweep candidate .fmg
+//     paths; params are safe to probe (exact-size rule), FMGs are not.
+//     See tasks/regulation-push-038b.md ("The obelisk key is `regulation.fmg`, bare", "HAZARD")
+//     and docs/regulation-push.md.
 //
 // start_at/end_at: no reader was found anywhere in the holder/applier module,
 // but do NOT treat them as dead. The handler spends cellRtc calls defaulting

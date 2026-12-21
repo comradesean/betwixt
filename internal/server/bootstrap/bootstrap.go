@@ -1,7 +1,7 @@
 // Package bootstrap serves the HTTP preflight that the Dark Souls 2 PS3 client
 // performs before it will go online. Pressing "Go Online" makes the game GET
 // http://frpg2-ps3-internal.s3-website-us-west-2.amazonaws.com/contents_0101.bin;
-// if that fails it drops to offline mode. We redirect that host to this server
+// if that fails it drops to offline mode. DSO redirects that host to this server
 // (DNS, or the RPCS3 IP/Hosts switch) and answer here.
 //
 // contents_0101.bin is NOT a calibration blob or a server-address bootstrap. It
@@ -16,7 +16,7 @@
 //	Patch.List.File0.DIGEST  = 6D817AB1...
 //
 // So a single request is never the whole story: the client follows the manifest
-// and asks us for regulation_0101.bin next. Serving one file for every path (as
+// and asks this server for regulation_0101.bin next. Serving one file for every path (as
 // this once did) hands the client 640 bytes where the manifest promised 674992,
 // which decrypts to garbage. Requests are therefore routed by path.
 //
@@ -104,7 +104,7 @@ func (s *Service) Serve(ctx context.Context) error {
 
 func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 	log := s.log.With("service", "bootstrap", "peer", r.RemoteAddr)
-	// Log the request in full — this is our reverse-engineering surface.
+	// Log the request in full — this is the reverse-engineering surface.
 	headers := make([]any, 0, len(r.Header)*2+8)
 	headers = append(headers, "method", r.Method, "host", r.Host, "url", r.URL.String(), "proto", r.Proto)
 	for k, v := range r.Header {
@@ -127,7 +127,7 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 			//	touch -d '2014-01-26 02:00:01 UTC' data/regulation_0101.bin
 			//
 			// Nothing is known to depend on this, but a 2026 date on a payload frozen
-			// since before the game shipped is a lie we would rather not tell.
+			// since before the game shipped would be false.
 			if fi, err := os.Stat(filePath); err == nil {
 				w.Header().Set("Last-Modified", fi.ModTime().UTC().Format(http.TimeFormat))
 			}

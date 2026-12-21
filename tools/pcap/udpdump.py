@@ -2,7 +2,7 @@
 """Extract UDP payloads from a pcapng capture.
 
 Written because there is no tshark or scapy on this box, and because the Frpg2
-game service is plain UDP: once you have the payload bytes you can hand them
+game service is plain UDP: the extracted payload bytes can go
 straight to `go run ./cmd/dsotool verifykey` or to a decoder.
 
 pcapng is simple enough to read directly — a stream of length-prefixed blocks,

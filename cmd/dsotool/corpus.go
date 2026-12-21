@@ -5,7 +5,7 @@
 // It does what decodecap does not: reassembles fragmented messages and inflates
 // the compressed ones. That matters more than it sounds. Server replies of any
 // size arrive compressed, so a per-datagram view shows almost no server opcodes
-// at all — which is exactly the misleading picture we had before this existed.
+// at all, which is a misleading picture of the protocol.
 //
 // Message framing inside the reliable-UDP body, confirmed against captures and
 // matching internal/frpg/rudp/message.go:
@@ -63,7 +63,7 @@ type message struct {
 	//
 	// Both, not one, because a message is reassembled from datagrams and the
 	// spread between them is itself data — a 1660-byte reply arriving as two
-	// fragments tells you something about the link that a single number hides.
+	// fragments says something about the link that a single number hides.
 	// For rate questions (the ~20.5s auto-summon poll, whether 0x038C's periods
 	// drive anything, how long the server took to turn a trigger into a push)
 	// tsLast is the moment the message actually existed.
@@ -122,13 +122,13 @@ const (
 // own size (12), [4:8] the opcode, [8:12] the message index. A reply carries
 // msgRespHeaderSize more bytes and is identifiable by a zero opcode.
 //
-// This used to probe candidate offsets starting at 8 and take the first that
-// parsed cleanly. Offset 8 is the INDEX field, and four bytes of index parse as
-// valid protobuf often enough that the probe accepted them: 6,515 of 15,573
-// files in the corpus were written with the index prepended to their payload and
-// a decoded tree built from it — 42% of the corpus, silently wrong. Verified
-// after the fact: for every one of those files the first four payload bytes read
-// as a little-endian uint32 equal the file's own index header, 6,515/6,515.
+// Probing candidate offsets from 8 and taking the first that parses cleanly is
+// wrong: offset 8 is the INDEX field, and four bytes of index parse as valid
+// protobuf often enough that such a probe accepts them. A probe of that kind
+// wrote 6,515 of 15,573 corpus files (42%) with the index prepended to their
+// payload and a decoded tree built from it; for every one of those files the
+// first four payload bytes, read as a little-endian uint32, equal the file's
+// own index header (6,515/6,515).
 //
 // So: derive the offset, and only fall back to probing if the derived one does
 // not parse — and never probe 8.
@@ -491,8 +491,8 @@ func cmdCorpus(args []string) error {
 // describeProto renders a protobuf message without a schema.
 //
 // Deliberately structural: it reports field numbers, wire types and values, and
-// does not try to name anything. Naming is what we are trying to CHECK against
-// our schema, so inventing it here would defeat the purpose.
+// does not try to name anything. Naming is what the corpus is used to CHECK
+// against the schema, so inventing it here would defeat the purpose.
 func describeProto(b []byte, indent string) string {
 	var sb strings.Builder
 	i := 0
@@ -667,7 +667,7 @@ func uvarint(b []byte) (uint64, int) {
 //
 // CONFIRMED against live PC traffic: a captured session showed 0x0397, 0x0392,
 // 0x03AE, 0x03B2 and 0x03B8 exactly where that column says they should be, so
-// DS2 SOTFS on PC shares the numbering we mapped from PS3. That is why the bell
+// DS2 SOTFS on PC shares the numbering mapped from PS3. That is why the bell
 // pair 0x03EE / 0x03EF is expected to be the bell here too.
 var opcodeNames = map[uint32]string{
 	0x0320: "RequestSendMessageToPlayers",

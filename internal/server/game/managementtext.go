@@ -17,7 +17,7 @@ import (
 // red-black-tree lookup — 0x0389 -> 0x1587F60, 0x038B -> 0x158B150, 0x038C ->
 // 0x1588218. Handler 0x1587F60 builds an object whose GetTypeName returns
 // "Frpg2RequestMessage.ManagementTextMessage". So unlike the BreakIn push ids,
-// which sit in alias blocks we had to guess at, there is no ambiguity here.
+// which sit in alias blocks that had to be guessed at, there is no ambiguity here.
 const opPushManagementText = 0x0389
 
 // managementTextTimestamp returns the timestamp sent with every management
@@ -51,7 +51,7 @@ func managementTextTimestamp() *ds2datapb.DateTime {
 // could not settle this — the listener is stored at manager+72 but the code
 // installing it was never found — and only a real console answered it.
 //
-// The obelisk turned out to be a different mechanism entirely: its text is string
+// The obelisk is a different mechanism entirely: its text is string
 // id 100 in regulation<Language>.fmg inside the regulation archive, changed by
 // shipping a new regulation rather than by any push. See docs/STATUS.md.
 //

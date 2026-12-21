@@ -54,9 +54,8 @@ import (
 // byte-identical, so which one runs cannot be told apart without an EzState
 // decompiler.
 //
-// An earlier note here said a scan of the archive "would not settle it either
-// way, since the entries are compressed". That was wrong and nothing had checked
-// the header — the index is plaintext and carries every filename.
+// A scan of the archive does settle it, although the entries are compressed:
+// the index is plaintext and carries every filename.
 //
 // OBSERVED LIVE 2026-08-06, the first and so far only time in this project:
 //
@@ -101,7 +100,7 @@ import (
 // and the bell object's action prompt is disabled from map load until that same
 // condition holds. A living player, alone or in a session, has no path to it.
 // The name is confirmed from FromSoftware's own .edd command dictionaries and
-// the executable's RTTI string, so the message really is the bell; only our
+// the executable's RTTI string, so the message really is the bell; only the
 // assumption about what rings it was wrong.
 //
 // That is the actual DS2 mechanic: the bell TOLLS WHEN SOMEONE DIES in a belfry
@@ -134,14 +133,10 @@ import (
 //
 // On the "I can hear other players ringing bells" reports, which are real and go
 // back to 2014: there IS a server-to-client broadcast for this. Opcode 0x03EF is
-// PushRequestNotifyRingBell — confirmed by GetTypeName, and long mis-documented
-// here as a session-disconnect push. The client already has a handler for it.
-//
-// That supersedes the ghost-replay theory previously written here, which was
-// only ever an inference made on the assumption that no bell channel existed. A
-// dedicated push is the far simpler explanation, and unlike ghost replay it is
-// directly testable: send a 0x03EF and listen. Its four fields (uint32, uint32,
-// uint32, bytes) are of unknown meaning, so that test starts as a guess.
+// PushRequestNotifyRingBell — confirmed by GetTypeName — and the client has a
+// handler for it. It is not a session-disconnect push, and ghost replay does
+// not explain the reports: a dedicated push does. Its four fields (uint32,
+// uint32, uint32, bytes) are described below, above broadcastBellToll.
 //
 // This opcode remains definitively NOT the event-chest trigger.
 func (s *Service) handleNotifyRingBell(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
@@ -172,7 +167,7 @@ func (s *Service) handleNotifyRingBell(log *slog.Logger, cs *clientSession, payl
 // invasion of one's own underway.
 //
 // THIS WORKS, CONFIRMED IN GAME 2026-08-06. A player who was not in the belfry
-// session, and not in the belfry, HEARD THE BELL when we sent this.
+// session, and not in the belfry, HEARD THE BELL when the server sent this.
 //
 // The test was clean: the two other clients were muted at the OS level, so the
 // only machine capable of producing sound was the listener's own, and it was a
@@ -190,14 +185,15 @@ func (s *Service) handleNotifyRingBell(log *slog.Logger, cs *clientSession, payl
 // exists. Static "nothing ever writes this" is a claim about what the analysis
 // could find, not about the program.
 //
-// WHAT WE SEND, and how well each value is actually understood:
+// WHAT THE SERVER SENDS (broadcastBellToll), and how well each value is
+// understood:
 //
 //	field 1  the push id. CONFIRMED from the binary.
-//	field 2  the map id lifted from the reporting host's own 0x03EE. CONFIRMED
-//	         SEMANTICALLY 2026-08-06 — see below. Forwarding it here was a guess
-//	         and the guess was right.
-//	field 3  the literal 0. INVENTED, because proto2 required something.
-//	field 4  an empty byte string. INVENTED, mirroring the request's empty blob.
+//	field 2  the player id of the host whose client reported the ring (the
+//	         0x03EE sender). CONFIRMED from FromSoftware captures 2026-08-07.
+//	field 3  the ringing bell's map id, lifted from the reporting host's own
+//	         0x03EE. CONFIRMED from the same captures (27 tolls).
+//	field 4  an empty byte string, as in every captured toll.
 //
 // EVERY FIELD OF THIS MESSAGE IS INERT ON PS3. The body is never read.
 //
@@ -238,23 +234,14 @@ func (s *Service) handleNotifyRingBell(log *slog.Logger, cs *clientSession, payl
 // is why a listener in a different map still hears it; field 4 is copied into a
 // vector at +0x08 and freed immediately after dispatch, so a consumer keeping it
 // must copy it. The dispatch is a shared net-library event-sink idiom used by
-// eleven managers: sink->vtable[slot 3](sink, eventIndex, payload, size), ours
-// with eventIndex 0 and size 24.
+// eleven managers: sink->vtable[slot 3](sink, eventIndex, payload, size), this
+// one with eventIndex 0 and size 24.
 //
-// EMPIRICALLY PINNED by the live test, which disassembly could not have told us:
-// field 3 = 0 and field 4 = empty are SUFFICIENT — neither suppresses playback —
-// and a field 2 naming a map the listener is not in does not suppress it either.
-//
-// The remaining risk is the inverse of a crash: field 3 or 4 may SELECT
-// something — a bell identity, an emitter position, an attenuation — that is
-// currently defaulting to something audible, so a wrong value would never
-// announce itself. Treat the present combination as a known-good baseline and do
-// not change it on a hypothesis.
-//
-// To settle it, break at v1.10 0x15D0924 (v1.00 0x15667DC), the dispatch bctrl,
-// and read CTR — the vtable walk has completed by then, so CTR holds the
-// resolved consumer address, which can be read statically in one pass. r5 is the
-// 24-byte payload, r3 the sink whose vtable identifies the owning subsystem.
+// EMPIRICALLY PINNED by the 2026-08-06 live test, before the field order was
+// known from captures: a toll sent with field 2 = a map id, field 3 = 0 and
+// field 4 = empty still played, in a map the listener was not in. That matches
+// the consumer resolved at the dispatch bctrl (v1.10 0x15D0924, v1.00
+// 0x15667DC; see above), which never reads the payload.
 //
 // bellRegions maps a ringing belfry's map id to the areas its toll reaches.
 //
@@ -289,8 +276,7 @@ func (s *Service) handleNotifyRingBell(log *slog.Logger, cs *clientSession, payl
 //     Belfry Sol inside it. CONFIRMED from live captures — a player at the
 //     Threshold Bridge bonfire (activity cell 101950, ~200 units from cell
 //     101910) received three Belfry Sol tolls, all while reporting map
-//     10190000. An earlier note here said Iron Keep's id was unestablished and
-//     left it out; it was never missing, it is the same id.
+//     10190000.
 //
 // A belfry always reaches itself.
 //
@@ -377,11 +363,9 @@ func (s *Service) broadcastBellToll(log *slog.Logger, from *clientSession, mapID
 	// Field 2 is the HOST of the world the bell rang in — the client that
 	// REPORTED the ring, not the player who pulled the lever.
 	//
-	// Both halves of that mattered and both were got wrong once. The invader is
-	// who actually rings the bell, having beaten the host; the host's client is
-	// authoritative for its own world, so the host is what emits 0x03EE and what
-	// this field names. An earlier note here called it "the ringer", which is
-	// wrong twice over.
+	// The invader is who actually rings the bell, having beaten the host; the
+	// host's client is authoritative for its own world, so the host is what
+	// emits 0x03EE and what this field names. It is not "the ringer".
 	//
 	// A capture settled the identity within one session: a Bell Keeper visitor
 	// push (0x3CC) invited that client into host 2350487's world at map 10160000,
@@ -389,7 +373,7 @@ func (s *Service) broadcastBellToll(log *slog.Logger, from *clientSession, mapID
 	// map. The receiving client's own id was 3473926, so it is not the recipient's
 	// id either.
 	//
-	// We send the 0x03EE sender's id because the host is not threaded through
+	// The server sends the 0x03EE sender's id because the host is not threaded through
 	// here — for a real belfry ring those are the same player anyway. The
 	// client never reads the body — it sets a boolean latch — so this affects
 	// nothing observable, but do not mistake it for a faithful reproduction.
@@ -415,7 +399,7 @@ func (s *Service) broadcastBellToll(log *slog.Logger, from *clientSession, mapID
 	// were not in.
 	//
 	// Either way the packet is wasted on them, so it is still worth not sending.
-	// But note this filter is a PROXY: it works because our idea of a player's
+	// But note this filter is a PROXY: it works because the server's idea of a player's
 	// area matches the map whose script would poll. If those ever disagree, a
 	// player could miss a bell they should have heard.
 	//

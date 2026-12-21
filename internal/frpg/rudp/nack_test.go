@@ -98,7 +98,7 @@ func TestRetransmitTargetsTheHoleNotTheBufferHead(t *testing.T) {
 	}
 }
 
-// TestHoleWeDoNotHoldIsCounted — if the peer wants a sequence we never sent, no
+// TestHoleWeDoNotHoldIsCounted — if the peer wants a sequence this side never sent, no
 // amount of retransmitting helps. It must be visible rather than silently
 // consuming the budget.
 func TestHoleWeDoNotHoldIsCounted(t *testing.T) {
@@ -106,7 +106,7 @@ func TestHoleWeDoNotHoldIsCounted(t *testing.T) {
 	s.retransmitBuf = append(s.retransmitBuf, outPacket{
 		pkt: packet{opcode: OpDAT, local: 100}, sendTime: time.Now(),
 	})
-	s.sequenceIndexAcked = 50 // wants 51, which we do not hold
+	s.sequenceIndexAcked = 50 // wants 51, which the session does not hold
 
 	if s.retransmitHole() {
 		t.Error("claimed to retransmit a sequence not in the buffer")

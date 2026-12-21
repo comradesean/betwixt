@@ -33,7 +33,7 @@ func Generate(bits int) (*rsa.PrivateKey, error) {
 
 // GenerateWithExponent creates an RSA key pair with a specific public exponent.
 // The standard library only supports e=65537; e=3 is needed to match the
-// Dark Souls 2 PS3 client, whose embedded keys use exponent 3 (so our
+// Dark Souls 2 PS3 client, whose embedded keys use exponent 3 (so the
 // replacement public key is byte-length-identical for an in-place patch).
 func GenerateWithExponent(bits, e int) (*rsa.PrivateKey, error) {
 	if bits == 0 {

@@ -56,12 +56,12 @@ Flags accept -flag value, --flag value, and --flag=value forms; run a command
 with -h for its full flag list.
 
 commands:
-  keygen     --out DIR [--bits 2048] [--exponent 3]
+  keygen     --out DIR [--bits 2048] [--exponent 65537]
              Generate an RSA key pair and write server.private.pem / server.public.pem.
 
   ps3-patch  --key FILE --ppu-hash PPU-xxxx [--vaddr 0x17FB338] [--orig-len N] [--title BLUS41045]
              Emit an RPCS3 patch.yml that overwrites the client's login RSA public
-             key with our public key. --vaddr defaults to the BLUS41045 login key
+             key with the --key public key. --vaddr defaults to the BLUS41045 login key
              at 0x17FB338; note the EBOOT also holds a second, unrelated key at
              0x189AB48 which must NOT be patched in its place.
 
@@ -144,7 +144,7 @@ func cmdPS3Patch(args []string) error {
 	// connects but whose RSA block never decrypts.
 	vaddrStr := fs.String("vaddr", defaultLoginKeyVaddr, "virtual address of the login key field to overwrite")
 	title := fs.String("title", "BLUS41045", "title ID the patch is scoped to")
-	origLenFlag := fs.Int("orig-len", 0, "size of the original key field in the EBOOT (0 = our PEM's size)")
+	origLenFlag := fs.Int("orig-len", 0, "size of the original key field in the EBOOT (0 = the --key PEM's size)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -169,7 +169,7 @@ func cmdPS3Patch(args []string) error {
 
 	origLen := *origLenFlag
 	if origLen == 0 {
-		// Unset: the original field is as large as our PEM.
+		// Unset: the original field is as large as the --key PEM.
 		origLen = len(pubPEM)
 	}
 	if len(pubPEM) > origLen {

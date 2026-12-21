@@ -28,7 +28,7 @@ import (
 //
 // Sending it as a string is why this failed: tag 0x12 fails the wiretype gate,
 // falls into SkipField (0x16568D8), and the member stays zero — so the client
-// dials 0.0.0.0. Field 1 is unaffected, which is exactly the symptom we saw: the
+// dials 0.0.0.0. Field 1 is unaffected, which is exactly the observed symptom: the
 // right port, a zero address. On the same host RPCS3 papers over it by
 // redirecting 0.0.0.0 to 127.0.0.1; from another machine it fails outright.
 //

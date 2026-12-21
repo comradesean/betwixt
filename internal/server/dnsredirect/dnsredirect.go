@@ -1,7 +1,7 @@
 // Package dnsredirect is a small DNS server for pointing a real PS3 console at
 // this server. A real console has no IP/Hosts switch (unlike RPCS3), so the PS3
 // is configured with this as its Primary DNS. It answers the FromSoftware
-// hostnames with our advertise address and forwards every other query upstream.
+// hostnames with the configured advertise address and forwards every other query upstream.
 package dnsredirect
 
 import (
@@ -98,7 +98,7 @@ func (s *Service) handle(w dns.ResponseWriter, r *dns.Msg) {
 				}
 				s.log.Info("dns redirect hit", "name", q.Name, "type", "A", "answer", ip.String())
 			default:
-				// For AAAA and others on our hosts, answer with no records so the
+				// For AAAA and others on the redirected hosts, answer with no records so the
 				// console falls back to the A record.
 				s.log.Info("dns redirect hit (no-data)", "name", q.Name, "qtype", dns.TypeToString[q.Qtype])
 			}

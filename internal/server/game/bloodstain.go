@@ -143,8 +143,8 @@ func (s *Service) handleCreateBloodstain(log *slog.Logger, cs *clientSession, pa
 	// check and stores the entry either way.
 	//
 	// So the first four bytes here answer the whole question: 00 39 00 0b means
-	// what we hold is valid and the loss is somewhere after that check, and
-	// anything else means we have found it.
+	// the stored blob is valid and the loss is somewhere after that check, and
+	// anything else means the loss is here.
 	log.Info("bloodstain recorded",
 		"bloodstain_id", id,
 		"area_id", b.areaID, "cell_id", b.cellID,
@@ -177,8 +177,8 @@ func (s *Service) handleGetBloodstainList(log *slog.Logger, cs *clientSession, p
 		})
 	}
 
-	// Log what we are actually putting on the wire, not just the count. If the
-	// stored blob is valid but the returned one is not, the corruption is ours
+	// Log what is actually going on the wire, not just the count. If the
+	// stored blob is valid but the returned one is not, the corruption is the server's
 	// and it is between these two log lines.
 	sent := make([]string, 0, len(items))
 	for _, it := range items {
