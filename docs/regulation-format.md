@@ -28,8 +28,8 @@ http://frpg2-ps3-internal.s3-website-us-west-2.amazonaws.com/regulation_0101.bin
 ```
 
 Both files use **the same container** (§2). Ten calibrations were published; the extracted copies
-are held in `calibrations/` and the ones the server serves in `data/calibrations/`. Both are
-gitignored — they come out of the retail game and are not redistributable.
+and the ones the server serves are the same files, held in `calibrations/`, which is gitignored —
+they come out of the retail game and are not redistributable.
 Addresses, dates, sizes and SHA-1s for all twenty files are in
 [`calibration-urls.md`](calibration-urls.md).
 
@@ -447,8 +447,8 @@ Working implementation: **`tools/calibration/calibration.py`**.
 
 ```
 # read, with no key material of ours at all
-python3 tools/calibration/calibration.py unpack data/calibrations/regulation_0114.bin out.bnd
-python3 tools/calibration/calibration.py unpack data/calibrations/contents_0114.bin out.txt
+python3 tools/calibration/calibration.py unpack calibrations/regulation_0114.bin out.bnd
+python3 tools/calibration/calibration.py unpack calibrations/contents_0114.bin out.txt
 
 # author
 python3 tools/calibration/calibration.py pack out.bnd regulation_9999.bin \

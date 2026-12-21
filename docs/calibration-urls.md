@@ -130,5 +130,5 @@ a83f46f6b185aeaf64d87e99ea487c8f59b3cdfd  regulation_0113.bin
 EOF
 ```
 
-The copies the server actually serves live in `data/calibrations/`
+The copies the server actually serves live in `calibrations/`
 (`DSO_BOOTSTRAP_CALIBRATION_DIR`), which is gitignored.

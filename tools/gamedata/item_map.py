@@ -17,7 +17,7 @@ than silently dropped.
 Usage:
 
     python3 tools/calibration/calibration.py unpack \\
-        data/calibrations/regulation_0114.bin /tmp/reg0114.bnd
+        calibrations/regulation_0114.bin /tmp/reg0114.bnd
     python3 tools/gamedata/item_map.py /tmp/reg0114.bnd -o docs/item-ids-0114.md
 """
 

@@ -30,7 +30,7 @@ spent elsewhere. See "What the negative result means" below.
 Serving calibrations end to end is **done and verified**. A real client was moved 1.01 → 1.06 →
 1.13 → 1.15 by serving our own payloads, and the copy it stored is byte-identical to ours.
 
-- All ten published calibrations are archived in `data/calibrations/` (gitignored).
+- All ten published calibrations are archived in `calibrations/` (gitignored).
 - `DSO_CALIBRATION_VERSION` answers the hardcoded `contents_0101.bin` request with any version.
 - The full loop, storage format, and the three behaviours that make it look broken are documented
   in `docs/STATUS.md` under "Delivering a calibration, end to end".

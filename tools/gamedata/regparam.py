@@ -10,7 +10,7 @@ edit bytes in place -- never to synthesise one.
 Get the BND4 first:
 
     python3 tools/calibration/calibration.py unpack \\
-        data/calibrations/regulation_0114.bin /tmp/reg0114.bnd
+        calibrations/regulation_0114.bin /tmp/reg0114.bnd
 
 Then:
 

@@ -10,7 +10,7 @@ client's own files.
 
 | Path | Holds |
 |---|---|
-| `data/` | What the server serves at runtime — calibrations, regulation-push payloads, the sqlite store. |
+| `data/` | What the server serves at runtime — regulation-push payloads, the sqlite store. |
 | `calibrations/` | The extracted regulation and contents archives, one pair per published version. |
 
 ## Getting the data
@@ -19,11 +19,11 @@ Everything derives from one file: the regulation archive for the version you are
 running. For 1.14 that is `regulation_0114.bin`, extracted from the game with
 `tools/calibration/calibration.py`.
 
-Put it in `data/calibrations/`, then unpack it:
+Put it in `calibrations/`, then unpack it:
 
 ```sh
 python3 tools/calibration/calibration.py unpack \
-    data/calibrations/regulation_0114.bin /tmp/reg0114.bnd
+    calibrations/regulation_0114.bin /tmp/reg0114.bnd
 ```
 
 That produces a BND4 archive. Everything below reads from it.
