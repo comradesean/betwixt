@@ -16,14 +16,28 @@ import (
 //
 // The layout is documented in docs/regulation-format.md section 8 (header and
 // row index) with the row contents in sections 8.1 (ITEM_LOT_PARAM2) and 8.5
-// (ONLINE_EVENT_PARAM). The row data below is the stock table as shipped in
-// calibration 0114, cross-checked against the ground-truth lots section 8.1
-// documents (11280's titanite weights, 11250-11270's guaranteed effigies) and
-// against the live 2026-08-06 claim (chest row = Torch). The reconstruction
-// was verified byte-for-byte against the operator's 0114 extraction on
-// 2026-12-20; those stock copies are not in the repo, so the test suite pins
-// the layout, the header and index fields, and the exact payload sizes
-// instead. docs/game-data.md records how to re-extract them.
+// (ONLINE_EVENT_PARAM).
+//
+// ItemLotParam2_SvrEvent has two stock shapes, so the lot payload is built
+// from the table that matches the client's loaded calibration:
+//
+//   - Calibrations 0101 through 0113: 28 rows, 3876 bytes. All nine files
+//     carry a byte-identical table.
+//   - Calibration 0114: 32 rows, 4420 bytes. It adds rows 11250, 11260,
+//     11270 and 11280 and adds slots to 11030, 11180, 11190, 11200 and 11220.
+//
+// A 4420-byte lot pushed to a client on calibration 0101 is discarded by the
+// size check, while the 96-byte OnlineEventParam is the same size in every
+// calibration and lands. On 2026-12-21 that combination armed the chest and
+// paid out the stock Torch instead of the scheduled prize. OnlineEventParam
+// needs no per-calibration table.
+//
+// Both tables were verified byte-for-byte against regulation_0101.bin and
+// regulation_0114.bin extracted with tools/calibration/calibration.py and
+// tools/gamedata/regparam.py on 2026-12-21, with the chest row at its stock
+// Torch. The stock files are not in the repo, so the test suite pins the
+// layout, the header and index fields, and the exact payload sizes instead.
+// docs/game-data.md records how to re-extract them.
 
 const (
 	// svrEventLotRowSize is the ITEM_LOT_PARAM2 row size: ten slots of
@@ -69,12 +83,77 @@ type svrEventLot struct {
 	slots  []svrEventLotSlot
 }
 
-// svrEventLotTable is the stock ItemLotParam2_SvrEvent table: the event-reward
-// lots (11xxx), the chest's own row, and the two soul lots. Row 0 is an empty
-// placeholder the client ships; 11090, 11100 and 11130 are empty too. The
-// chest row's slots are overwritten from the schedule at build time; its
-// stock contents (Torch) are what the drift test rebuilds from.
-var svrEventLotTable = []svrEventLot{
+// regulationVersion0114 is the holder current_version a client reports with
+// calibration 0114 loaded (shown as "Calibrations 1.15" in the game's menu).
+// Every lower version belongs to calibrations 0101-0113, whose lot table is
+// svrEventLotTable0101. The value comes from DSO_REGULATION_PUSH_VERSION_REQUIRED,
+// which must already equal the client's current_version for any 0x038B push
+// to apply.
+const regulationVersion0114 = 11500
+
+// svrEventLotTableFor returns the stock ItemLotParam2_SvrEvent table for the
+// calibration identified by the configured regulation version. The pushed lot
+// must match the loaded table's size exactly or the client discards it.
+func svrEventLotTableFor(regulationVersion uint64) []svrEventLot {
+	if regulationVersion >= regulationVersion0114 {
+		return svrEventLotTable0114
+	}
+	return svrEventLotTable0101
+}
+
+// svrEventLotTable0101 is the stock ItemLotParam2_SvrEvent table shipped in
+// calibrations 0101 through 0113 (28 rows, 3876 bytes). Same row order as the
+// 0114 table, without rows 11250-11280, and with one slot each in 11030,
+// 11180, 11190, 11200 and 11220.
+var svrEventLotTable0101 = []svrEventLot{
+	{id: 0, header: [2]byte{0x00, 0x01}},
+	{id: 11000, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62150000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11010, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 60536000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11020, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62130000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11030, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 60527000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11050, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62100000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11060, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62120000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11070, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 50880000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11080, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 50880000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11090, header: [2]byte{0x03, 0x01}},
+	{id: 11100, header: [2]byte{0x03, 0x01}},
+	{id: 11110, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62100000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11120, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62100000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11130, header: [2]byte{0x03, 0x01}},
+	{id: 11140, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62110000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11150, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62110000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11160, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62110000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11170, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62110000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11180, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 60980000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11190, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 60536000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11200, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 60536000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11210, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62130000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11220, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 60527000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11230, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62050000, qty: 1, weight: 1, enable: 1}}},
+	{id: 11240, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62060000, qty: 1, weight: 1, enable: 1}}},
+	// The chest's own row: stock Torch, overwritten per schedule.
+	{id: eventChestLotRow, header: [2]byte{0x03, 0x01},
+		slots: []svrEventLotSlot{{item: 60420000, qty: 1, weight: 1, enable: 1}}},
+	{id: 90000000, header: [2]byte{0x00, 0x03}, slots: []svrEventLotSlot{
+		{item: 1000000, qty: 10, weight: 100, enable: 0},
+		{item: 1000000, qty: 20, weight: 0.25, enable: 0},
+		{item: 1000000, qty: 30, weight: 0.25, enable: 0},
+		{item: lotUnusedSlot, qty: 0, weight: 0.25, enable: 0},
+	}},
+	{id: 90000001, header: [2]byte{0x03, 0x03}, slots: []svrEventLotSlot{
+		{item: 2610000, qty: 10, weight: 100, enable: 0},
+		{item: 2610000, qty: 20, weight: 0.25, enable: 0},
+		{item: 2610000, qty: 30, weight: 0.25, enable: 0},
+		{item: lotUnusedSlot, qty: 0, weight: 0.25, enable: 0},
+	}},
+}
+
+// svrEventLotTable0114 is the stock ItemLotParam2_SvrEvent table shipped in
+// calibration 0114 (32 rows, 4420 bytes): the event-reward lots (11xxx), the
+// chest's own row, and the two soul lots. Row 0 is an empty placeholder the
+// client ships; 11090, 11100 and 11130 are empty too. The chest row's slots
+// are overwritten from the schedule at build time.
+var svrEventLotTable0114 = []svrEventLot{
 	{id: 0, header: [2]byte{0x00, 0x01}},
 	{id: 11000, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 62150000, qty: 1, weight: 1, enable: 1}}},
 	{id: 11010, header: [2]byte{0x03, 0x01}, slots: []svrEventLotSlot{{item: 60536000, qty: 1, weight: 1, enable: 1}}},
@@ -126,8 +205,7 @@ var svrEventLotTable = []svrEventLot{
 		{item: 61000000, qty: 1, weight: 3, enable: 1},
 		{item: 61030000, qty: 1, weight: 2, enable: 1},
 	}},
-	// The chest's own row. Stock contents are the Torch the 2026-08-06 live
-	// claim handed over; the builder overwrites these slots per schedule.
+	// The chest's own row: stock Torch, overwritten per schedule.
 	{id: eventChestLotRow, header: [2]byte{0x03, 0x01},
 		slots: []svrEventLotSlot{{item: 60420000, qty: 1, weight: 1, enable: 1}}},
 	{id: 90000000, header: [2]byte{0x00, 0x03}, slots: []svrEventLotSlot{
@@ -145,20 +223,21 @@ var svrEventLotTable = []svrEventLot{
 }
 
 // buildSvrEventLotParam reconstructs the whole ItemLotParam2_SvrEvent.param
-// payload: header, row index, every stock row, and the trailing string block.
-// The period's items are written into the chest row's slots (quantity, enable
-// 1, weight 1.0, id); the remaining slots carry the stock sentinel.
-func buildSvrEventLotParam(items []config.ChestItem) ([]byte, error) {
+// payload from one stock table: header, row index, every stock row, and the
+// trailing string block. The period's items are written into the chest row's
+// slots (quantity, enable 1, weight 1.0, id); the remaining slots carry the
+// stock sentinel.
+func buildSvrEventLotParam(table []svrEventLot, items []config.ChestItem) ([]byte, error) {
 	if len(items) == 0 || len(items) > chestSlotCount {
 		return nil, fmt.Errorf("period carries %d items, want 1..%d", len(items), chestSlotCount)
 	}
-	rowCount := len(svrEventLotTable)
+	rowCount := len(table)
 	firstRow := 0x40 + rowCount*12
 	stringsOff := firstRow + rowCount*svrEventLotRowSize
 	buf := make([]byte, stringsOff+paramStringsTail)
 
 	writeParamHeader(buf, "ITEM_LOT_PARAM2", svrEventLotParamVersion, rowCount, firstRow, stringsOff)
-	for i, lot := range svrEventLotTable {
+	for i, lot := range table {
 		e := 0x40 + i*12
 		binary.BigEndian.PutUint32(buf[e:], lot.id)
 		binary.BigEndian.PutUint32(buf[e+4:], uint32(firstRow+i*svrEventLotRowSize))

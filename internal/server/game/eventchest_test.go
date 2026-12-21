@@ -10,43 +10,70 @@ import (
 	"github.com/sstreight/dso/internal/config"
 )
 
-// The builders were verified byte-for-byte against the client's own files on
-// 2026-12-20: both payloads exactly matched the 0114 extraction (the
-// operator's data/regpush/stock/ copies, gitignored and since removed from the
-// working tree). What the test suite pins without those files is everything the
-// code controls: the layout constants, the header and index fields, the
-// chest-row writes, the sentinel padding, the preserved stock rows, and the
-// exact payload sizes the client requires. docs/game-data.md records how to
-// re-extract the stock copies if a byte comparison is ever needed again.
+// The builders were verified byte-for-byte against the stock params extracted
+// from regulation_0101.bin and regulation_0114.bin on 2026-12-21. The stock
+// files are not in the repo. What the test suite pins without them is
+// everything the code controls: the layout constants, the header and index
+// fields, the chest-row writes, the sentinel padding, the preserved stock rows,
+// and the exact payload sizes the client requires. docs/game-data.md records
+// how to re-extract the stock copies.
 
 // TestEventChestPayloadsKeepTheirSize guards the constraint that fails silently
 // on the console: the client compares a pushed param's size against the loaded
 // resource's and discards any mismatch without a word (0x770DE4).
 //
-// The builders allocate their own buffers, so the size can only change if the
-// layout constants do — but the console would not report it. So the invariant is
-// asserted here where it is loud: the lot file is exactly the stock 4420 bytes
-// and the online file exactly the stock 96, whatever the period carries and
-// whatever threshold rides in it.
+// The lot file must be exactly the stock size of the calibration the client
+// loaded: 3876 bytes for 0101-0113, 4420 for 0114. The online file is the
+// stock 96 bytes in every calibration, whatever threshold rides in it.
 func TestEventChestPayloadsKeepTheirSize(t *testing.T) {
-	one, err := buildSvrEventLotParam([]config.ChestItem{{Item: 60420000, Quantity: 1}})
-	if err != nil {
-		t.Fatalf("build one-item lot: %v", err)
-	}
 	ten := make([]config.ChestItem, chestSlotCount)
 	for j := range ten {
 		ten[j] = config.ChestItem{Item: uint64(100 + j), Quantity: 1}
 	}
-	full, err := buildSvrEventLotParam(ten)
-	if err != nil {
-		t.Fatalf("build ten-item lot: %v", err)
-	}
-	if len(one) != 4420 || len(full) != 4420 {
-		t.Errorf("lot sizes = %d and %d, want the stock 4420 both ways",
-			len(one), len(full))
+	for _, tc := range []struct {
+		name  string
+		table []svrEventLot
+		want  int
+	}{
+		{"0101-0113", svrEventLotTable0101, 3876},
+		{"0114", svrEventLotTable0114, 4420},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			one, err := buildSvrEventLotParam(tc.table, []config.ChestItem{{Item: 60420000, Quantity: 1}})
+			if err != nil {
+				t.Fatalf("build one-item lot: %v", err)
+			}
+			full, err := buildSvrEventLotParam(tc.table, ten)
+			if err != nil {
+				t.Fatalf("build ten-item lot: %v", err)
+			}
+			if len(one) != tc.want || len(full) != tc.want {
+				t.Errorf("lot sizes = %d and %d, want the stock %d both ways",
+					len(one), len(full), tc.want)
+			}
+		})
 	}
 	if a, b := len(buildOnlineEventParam(0)), len(buildOnlineEventParam(0xFFFF)); a != 96 || b != 96 {
 		t.Errorf("online event sizes = %d and %d, want the stock 96 both ways", a, b)
+	}
+}
+
+// The configured regulation version selects the lot table: 11500 is the
+// current_version of a client on calibration 0114, and every lower version
+// (10100 for calibration 0101) belongs to the 0101-0113 table.
+func TestSvrEventLotTableForVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version uint64
+		rows    int
+	}{
+		{0, 28},
+		{10100, 28},
+		{11499, 28},
+		{11500, 32},
+	} {
+		if got := len(svrEventLotTableFor(tc.version)); got != tc.rows {
+			t.Errorf("version %d: table has %d rows, want %d", tc.version, got, tc.rows)
+		}
 	}
 }
 
@@ -70,22 +97,22 @@ const (
 // items cannot be written into it, and the builder must say so rather than
 // silently dropping items or running past the row.
 func TestBuildSvrEventLotParamItemCountBounds(t *testing.T) {
-	if _, err := buildSvrEventLotParam(nil); err == nil {
+	if _, err := buildSvrEventLotParam(svrEventLotTable0114, nil); err == nil {
 		t.Error("zero items accepted; want an error")
 	}
 	eleven := make([]config.ChestItem, testSlotCount+1)
-	if _, err := buildSvrEventLotParam(eleven); err == nil {
+	if _, err := buildSvrEventLotParam(svrEventLotTable0114, eleven); err == nil {
 		t.Error("eleven items accepted; want an error")
 	}
 	one := []config.ChestItem{{Item: 60420000, Quantity: 1}}
-	if _, err := buildSvrEventLotParam(one); err != nil {
+	if _, err := buildSvrEventLotParam(svrEventLotTable0114, one); err != nil {
 		t.Errorf("one item rejected: %v", err)
 	}
 	ten := make([]config.ChestItem, testSlotCount)
 	for j := range ten {
 		ten[j] = config.ChestItem{Item: uint64(100 + j), Quantity: 1}
 	}
-	if _, err := buildSvrEventLotParam(ten); err != nil {
+	if _, err := buildSvrEventLotParam(svrEventLotTable0114, ten); err != nil {
 		t.Errorf("ten items rejected: %v", err)
 	}
 }
@@ -102,7 +129,7 @@ func TestBuildSvrEventLotParamWritesChestRowSlots(t *testing.T) {
 		{Item: 61100000, Quantity: 2},
 		{Item: 61110000, Quantity: 3},
 	}
-	buf, err := buildSvrEventLotParam(items)
+	buf, err := buildSvrEventLotParam(svrEventLotTable0114, items)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -140,7 +167,7 @@ func TestBuildSvrEventLotParamWritesChestRowSlots(t *testing.T) {
 // despite non-zero quantities. The table records the stock as shipped; these
 // tests pin that the builder writes it back out.
 func TestBuildSvrEventLotParamKeepsStockRows(t *testing.T) {
-	buf, err := buildSvrEventLotParam([]config.ChestItem{{Item: 60420000, Quantity: 1}})
+	buf, err := buildSvrEventLotParam(svrEventLotTable0114, []config.ChestItem{{Item: 60420000, Quantity: 1}})
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -224,96 +251,104 @@ func TestBuildSvrEventLotParamKeepsStockRows(t *testing.T) {
 
 // TestBuildSvrEventLotParamHeaderAndIndex pins the PARAM header and row index
 // of the built lot file against docs/regulation-format.md section 8, including
-// the row-size derivation the doc says every param must satisfy. The stock
-// file is 4420 bytes: the 0x40 header, 32 index entries of 12 bytes, 32 rows
-// of 124 bytes, and the four-byte zero string tail every nameOffset points at.
+// the row-size derivation the doc says every param must satisfy. Each stock
+// file is the 0x40 header, one 12-byte index entry per row, 124-byte rows, and
+// the four-byte zero string tail every nameOffset points at: 28 rows and 3876
+// bytes for 0101-0113, 32 rows and 4420 bytes for 0114.
 func TestBuildSvrEventLotParamHeaderAndIndex(t *testing.T) {
-	const (
-		stringsOff = 0x1140
-		firstRow   = 0x1C0
-		rowCount   = 32
-		rowSize    = 124
-		total      = 4420
-	)
+	const rowSize = 124
+	for _, tc := range []struct {
+		name       string
+		table      []svrEventLot
+		stringsOff int
+		firstRow   int
+		rowCount   int
+		total      int
+	}{
+		{"0101-0113", svrEventLotTable0101, 0xF20, 0x190, 28, 3876},
+		{"0114", svrEventLotTable0114, 0x1140, 0x1C0, 32, 4420},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stringsOff, firstRow, rowCount, total := tc.stringsOff, tc.firstRow, tc.rowCount, tc.total
+			buf, err := buildSvrEventLotParam(tc.table, []config.ChestItem{{Item: 60420000, Quantity: 1}})
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			if len(buf) != total {
+				t.Fatalf("built length = %d, want the stock %d", len(buf), total)
+			}
+			if got := binary.BigEndian.Uint32(buf[0x00:]); got != uint32(stringsOff) {
+				t.Errorf("stringsOffset = %#04x, want %#04x", got, stringsOff)
+			}
+			if got := binary.BigEndian.Uint16(buf[0x04:]); got != 0 {
+				t.Errorf("+0x04 = %d, want the documented zero", got)
+			}
+			if got := binary.BigEndian.Uint16(buf[0x06:]); got != 0 {
+				t.Errorf("flag = %d, want 0", got)
+			}
+			if got := binary.BigEndian.Uint16(buf[0x08:]); got != 2 {
+				t.Errorf("paramdefDataVersion = %d, want 2", got)
+			}
+			if got := int(binary.BigEndian.Uint16(buf[0x0A:])); got != rowCount {
+				t.Fatalf("rowCount = %d, want %d", got, rowCount)
+			}
+			if len(tc.table) != rowCount {
+				t.Fatalf("table has %d rows, the stock file has %d", len(tc.table), rowCount)
+			}
 
-	buf, err := buildSvrEventLotParam([]config.ChestItem{{Item: 60420000, Quantity: 1}})
-	if err != nil {
-		t.Fatalf("build: %v", err)
-	}
-	if len(buf) != total {
-		t.Fatalf("built length = %d, want the stock %d", len(buf), total)
-	}
-	if got := binary.BigEndian.Uint32(buf[0x00:]); got != stringsOff {
-		t.Errorf("stringsOffset = %#04x, want %#04x", got, stringsOff)
-	}
-	if got := binary.BigEndian.Uint16(buf[0x04:]); got != 0 {
-		t.Errorf("+0x04 = %d, want the documented zero", got)
-	}
-	if got := binary.BigEndian.Uint16(buf[0x06:]); got != 0 {
-		t.Errorf("flag = %d, want 0", got)
-	}
-	if got := binary.BigEndian.Uint16(buf[0x08:]); got != 2 {
-		t.Errorf("paramdefDataVersion = %d, want 2", got)
-	}
-	if got := int(binary.BigEndian.Uint16(buf[0x0A:])); got != rowCount {
-		t.Fatalf("rowCount = %d, want %d", got, rowCount)
-	}
-	if len(svrEventLotTable) != rowCount {
-		t.Fatalf("svrEventLotTable has %d rows, the stock file has %d",
-			len(svrEventLotTable), rowCount)
-	}
+			// The type name is NUL-terminated and space-padded to 0x2C.
+			if got := string(buf[0x0C:0x1B]); got != "ITEM_LOT_PARAM2" {
+				t.Errorf("paramType = %q, want ITEM_LOT_PARAM2", got)
+			}
+			if buf[0x1B] != 0 {
+				t.Errorf("paramType terminator at 0x1B = %#02x, want NUL", buf[0x1B])
+			}
+			for i := 0x1C; i < 0x2C; i++ {
+				if buf[i] != ' ' {
+					t.Fatalf("paramType padding at %#02x = %q, want space", i, buf[i])
+				}
+			}
+			if got := buf[0x2C:0x30]; !bytes.Equal(got, []byte{0xFF, 0x03, 0x01, 0xFF}) {
+				t.Errorf("magic = % x, want ff 03 01 ff", got)
+			}
+			if got := binary.BigEndian.Uint32(buf[0x30:]); got != uint32(firstRow) {
+				t.Errorf("firstRowDataOffset = %#04x, want %#04x", got, firstRow)
+			}
+			for i := 0x34; i < 0x40; i++ {
+				if buf[i] != 0 {
+					t.Fatalf("reserved byte at %#02x = %#02x, want 0", i, buf[i])
+				}
+			}
 
-	// The type name is NUL-terminated and space-padded to 0x2C.
-	if got := string(buf[0x0C:0x1B]); got != "ITEM_LOT_PARAM2" {
-		t.Errorf("paramType = %q, want ITEM_LOT_PARAM2", got)
-	}
-	if buf[0x1B] != 0 {
-		t.Errorf("paramType terminator at 0x1B = %#02x, want NUL", buf[0x1B])
-	}
-	for i := 0x1C; i < 0x2C; i++ {
-		if buf[i] != ' ' {
-			t.Fatalf("paramType padding at %#02x = %q, want space", i, buf[i])
-		}
-	}
-	if got := buf[0x2C:0x30]; !bytes.Equal(got, []byte{0xFF, 0x03, 0x01, 0xFF}) {
-		t.Errorf("magic = % x, want ff 03 01 ff", got)
-	}
-	if got := binary.BigEndian.Uint32(buf[0x30:]); got != firstRow {
-		t.Errorf("firstRowDataOffset = %#04x, want %#04x", got, firstRow)
-	}
-	for i := 0x34; i < 0x40; i++ {
-		if buf[i] != 0 {
-			t.Fatalf("reserved byte at %#02x = %#02x, want 0", i, buf[i])
-		}
-	}
+			// The derivation section 8 says every param must satisfy.
+			if (stringsOff-firstRow)/rowCount != rowSize {
+				t.Errorf("derived row size = %d, want %d", (stringsOff-firstRow)/rowCount, rowSize)
+			}
+			if firstRow+rowCount*rowSize != stringsOff {
+				t.Error("firstRowDataOffset + rowCount*rowSize != stringsOffset")
+			}
 
-	// The derivation section 8 says every param must satisfy.
-	if (stringsOff-firstRow)/rowCount != rowSize {
-		t.Errorf("derived row size = %d, want %d", (stringsOff-firstRow)/rowCount, rowSize)
-	}
-	if firstRow+rowCount*rowSize != stringsOff {
-		t.Error("firstRowDataOffset + rowCount*rowSize != stringsOffset")
-	}
+			// Index: one (id, dataOffset, nameOffset) triple per table row.
+			for i, lot := range tc.table {
+				e := 0x40 + i*12
+				if got := binary.BigEndian.Uint32(buf[e:]); got != lot.id {
+					t.Errorf("index %d: id = %d, want %d", i, got, lot.id)
+				}
+				if got := binary.BigEndian.Uint32(buf[e+4:]); got != uint32(firstRow+i*rowSize) {
+					t.Errorf("index %d: dataOffset = %#04x, want %#04x", i, got, firstRow+i*rowSize)
+				}
+				if got := binary.BigEndian.Uint32(buf[e+8:]); got != uint32(stringsOff) {
+					t.Errorf("index %d: nameOffset = %#04x, want %#04x", i, got, stringsOff)
+				}
+			}
 
-	// Index: one (id, dataOffset, nameOffset) triple per table row.
-	for i, lot := range svrEventLotTable {
-		e := 0x40 + i*12
-		if got := binary.BigEndian.Uint32(buf[e:]); got != lot.id {
-			t.Errorf("index %d: id = %d, want %d", i, got, lot.id)
-		}
-		if got := binary.BigEndian.Uint32(buf[e+4:]); got != uint32(firstRow+i*rowSize) {
-			t.Errorf("index %d: dataOffset = %#04x, want %#04x", i, got, firstRow+i*rowSize)
-		}
-		if got := binary.BigEndian.Uint32(buf[e+8:]); got != stringsOff {
-			t.Errorf("index %d: nameOffset = %#04x, want %#04x", i, got, stringsOff)
-		}
-	}
-
-	// The four-byte zero string tail.
-	for i := stringsOff; i < total; i++ {
-		if buf[i] != 0 {
-			t.Fatalf("string tail byte at %#04x = %#02x, want 0", i, buf[i])
-		}
+			// The four-byte zero string tail.
+			for i := stringsOff; i < total; i++ {
+				if buf[i] != 0 {
+					t.Fatalf("string tail byte at %#04x = %#02x, want 0", i, buf[i])
+				}
+			}
+		})
 	}
 }
 
@@ -650,6 +685,8 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 		name        string
 		mode        config.ScheduleMode
 		replayStart string
+		version     uint64
+		wantLotLen  int
 		wantItem    uint32
 		wantQty     uint8
 		wantThresh  uint16
@@ -657,6 +694,8 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 		{
 			name:       "dates mode picks the literal window",
 			mode:       config.ScheduleModeDates,
+			version:    11500,
+			wantLotLen: 4420,
 			wantItem:   222,
 			wantQty:    3,
 			wantThresh: 1001, // counter 1000 + ordinal 1
@@ -665,11 +704,22 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 			name:        "rotation mode warps against the anchor",
 			mode:        config.ScheduleModeRotation,
 			replayStart: now.Add(-144 * hour).Format(time.RFC3339),
+			version:     11500,
+			wantLotLen:  4420,
 			// cycleLength 96h, elapsed 144h: cycle 1, pos 48h — the middle
 			// period again, but the threshold carries the cycle term.
 			wantItem:   222,
 			wantQty:    3,
 			wantThresh: uint16(1000 + 1*3 + 1),
+		},
+		{
+			name:       "calibration 0101 client gets the 3876-byte table",
+			mode:       config.ScheduleModeDates,
+			version:    10100,
+			wantLotLen: 3876,
+			wantItem:   222,
+			wantQty:    3,
+			wantThresh: 1001,
 		},
 	}
 	for _, tc := range tests {
@@ -679,6 +729,7 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 			svc.cfg.ScheduleMode = tc.mode
 			svc.cfg.ScheduleReplayStart = tc.replayStart
 			svc.cfg.MajulaEventLockoutCounter = 1000
+			svc.cfg.RegulationPushVersionRequired = tc.version
 
 			// Through the source table, so the entries carry their feature
 			// names. The chest is the only source that contributes: the
@@ -698,10 +749,11 @@ func TestEventChestPushesSelectActivePeriod(t *testing.T) {
 			}
 
 			// The lot payload is the reconstructed stock table at the exact
-			// stock size, with the period's items in the chest row.
+			// stock size of the client's calibration, with the period's items
+			// in the chest row.
 			lot := pushes[0].data
-			if len(lot) != 4420 {
-				t.Fatalf("lot payload = %d bytes, want the stock 4420", len(lot))
+			if len(lot) != tc.wantLotLen {
+				t.Fatalf("lot payload = %d bytes, want the stock %d", len(lot), tc.wantLotLen)
 			}
 			row := lotRowOffset(t, lot, eventChestLotRow)
 			if item := binary.BigEndian.Uint32(lot[row+testItemOffset:]); item != tc.wantItem {

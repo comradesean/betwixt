@@ -122,7 +122,7 @@ func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 		return nil
 	}
 
-	lot, err := buildSvrEventLotParam(period.Items)
+	lot, err := buildSvrEventLotParam(svrEventLotTableFor(cfg.RegulationPushVersionRequired), period.Items)
 	if err != nil {
 		log.Warn("event chest: cannot build lot param", "err", err)
 		return nil
@@ -133,7 +133,8 @@ func (s *Service) eventChestPushes(log *slog.Logger) []resourcePush {
 		"period", ordinal,
 		"cycle", cycle,
 		"items", chestItemsLog(period.Items),
-		"threshold", threshold)
+		"threshold", threshold,
+		"lot_bytes", len(lot))
 
 	return []resourcePush{
 		{path: svrEventLotParamName, data: lot},
