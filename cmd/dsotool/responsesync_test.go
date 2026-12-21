@@ -35,25 +35,6 @@ func TestWalkPayloadHostileLength(t *testing.T) {
 	}
 }
 
-// TestGroupEndHostileLength pins the same fix in this package's groupEnd:
-// the wire-2 case's signed check passed for ln >= 2^63, i went negative, and
-// the loop's next uvarint(b[i:]) sliced out of range.
-func TestGroupEndHostileLength(t *testing.T) {
-	b263 := []byte{0x0B, 0x12, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01}
-	if end, ok := groupEnd(b263, 1, 1); ok || end != 0 {
-		t.Errorf("groupEnd(2^63 length) = (%d, %v), want (0, false)", end, ok)
-	}
-	bMax := []byte{0x0B, 0x12, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01}
-	if end, ok := groupEnd(bMax, 1, 1); ok || end != 0 {
-		t.Errorf("groupEnd(2^64-1 length) = (%d, %v), want (0, false)", end, ok)
-	}
-	// A well-formed nested group still closes.
-	good := []byte{0x0B, 0x12, 0x02, 0xAA, 0xBB, 0x0C}
-	if end, ok := groupEnd(good, 1, 1); !ok || end != 5 {
-		t.Errorf("groupEnd(well-formed) = (%d, %v), want (5, true)", end, ok)
-	}
-}
-
 // TestAggToOutFindCap pins the aggToOut contract the JSON truncation fix
 // relies on: 0 means no cap (the -json path passes 0 so the report carries
 // every finding), a positive cap truncates and reports how many kinds were
@@ -84,11 +65,12 @@ func TestAggToOutFindCap(t *testing.T) {
 // count — and the text report's "paired by index X/Y" divided the filtered
 // numerator by the corpus-wide denominator.
 //
-// The test builds the binary and runs it against a synthetic two-session
-// corpus. Each session has one c2s request (in a schema-mapped bucket) and
-// one s2c response; the response MUST live under 0x0000_unknown, the only
-// bucket whose s2c files count as responses (s2c files elsewhere are scan
-// anomalies). Empty payloads keep the run at exit 0.
+// The test builds the dsotool binary and runs the responsesync subcommand
+// against a synthetic two-session corpus. Each session has one c2s request
+// (in a schema-mapped bucket) and one s2c response; the response MUST live
+// under 0x0000_unknown, the only bucket whose s2c files count as responses
+// (s2c files elsewhere are scan anomalies). Empty payloads keep the run at
+// exit 0.
 func TestSessionScopedCounts(t *testing.T) {
 	goBin, err := exec.LookPath("go")
 	if err != nil {
@@ -139,14 +121,14 @@ func TestSessionScopedCounts(t *testing.T) {
 	mk("0x0397_RequestGetSignList", "SESSB_c2s_0003.txt", reqFile("SESSB", 202))
 	mk("0x0000_unknown", "SESSB_s2c_0004.txt", respFile("SESSB", 202))
 
-	bin := filepath.Join(t.TempDir(), "responsesync")
+	bin := filepath.Join(t.TempDir(), "dsotool")
 	build := exec.Command(goBin, "build", "-o", bin, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	run := func(args ...string) syncOut {
 		t.Helper()
-		cmd := exec.Command(bin, append([]string{"-dir", root, "-json"}, args...)...)
+		cmd := exec.Command(bin, append([]string{"responsesync", "-dir", root, "-json"}, args...)...)
 		var stdout, stderr strings.Builder
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		if err := cmd.Run(); err != nil {

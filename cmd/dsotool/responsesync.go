@@ -1,6 +1,6 @@
-// Command responsesync validates the server-response half of the message
-// corpus: the s2c messages the corpus files under 0x0000_unknown, whose
-// 28-byte header carries no opcode.
+// responsesync validates the server-response half of the message corpus: the
+// s2c messages the corpus files under 0x0000_unknown, whose 28-byte header
+// carries no opcode.
 //
 // # Correlation
 //
@@ -9,9 +9,9 @@
 // message-layer Index at full[8:12] (little-endian), which the server echoes
 // from the request it is replying to (rudp.MessageConn.SendReply).
 // `dsotool corpus` used that at ingest time to annotate every response file
-// with a `replies-to:` line. This tool re-derives the same pairing from the
-// corpus itself, independently of that annotation, and checks the annotation
-// against the re-derivation:
+// with a `replies-to:` line. This subcommand re-derives the same pairing from
+// the corpus itself, independently of that annotation, and checks the
+// annotation against the re-derivation:
 //
 //  1. Every c2s file anywhere in the corpus is a request; every s2c file
 //     under 0x0000_unknown is a response. Within a session, files are ordered
@@ -55,12 +55,12 @@
 //
 // # Usage
 //
-//	responsesync [-dir corpus] [-only 0x0397,0x03ae] [-session SUBSTR]
-//	             [-json] [-maxfind N] [-strict] [-v]
+//	go run ./cmd/dsotool responsesync [-dir corpus] [-only 0x0397,0x03ae]
+//	    [-session SUBSTR] [-json] [-maxfind N] [-strict] [-v]
 //
 // Exits 1 when any payload fails to parse as its mapped schema message, or
-// (with -strict) when any finding was reported at all. See README.md in this
-// directory for the output format and what this does NOT cover.
+// (with -strict) when any finding was reported at all. See
+// docs/responsesync.md for the output format and what this does NOT cover.
 package main
 
 import (
@@ -83,10 +83,6 @@ import (
 	ds2pb "github.com/sstreight/dso/internal/proto/ds2pb"
 	sharedpb "github.com/sstreight/dso/internal/proto/sharedpb"
 )
-
-// pushIndex is the message Index every push carries instead of a real one
-// (corpus.go); a response never has it, but guard anyway.
-const pushIndex uint32 = 0xFFFFFFFF
 
 // maxWalkDepth caps recursion into nested message fields. Payloads nest a
 // handful of levels deep; the cap exists so a malformed or exotic payload
@@ -136,83 +132,6 @@ type walkEvent struct {
 	detail string
 	sample string
 	value  uint64
-}
-
-// uvarint decodes a protobuf varint. Returns (0, 0) on failure; a genuine
-// zero value returns (0, 1), so n == 0 is the only failure signal. Copied
-// from cmd/dsotool/corpus.go — that helper lives in a different package main
-// and cannot be imported.
-func uvarint(b []byte) (uint64, int) {
-	var v uint64
-	var s uint
-	for i, c := range b {
-		if i > 9 {
-			return 0, 0
-		}
-		v |= uint64(c&0x7f) << s
-		if c&0x80 == 0 {
-			return v, i + 1
-		}
-		s += 7
-	}
-	return 0, 0
-}
-
-// groupEnd finds the offset of the END_GROUP tag matching a group opened at
-// start, honouring nesting. Copied from cmd/dsotool/corpus.go.
-func groupEnd(b []byte, start int, field uint64) (int, bool) {
-	i, depth := start, 1
-	for i < len(b) {
-		tag, n := uvarint(b[i:])
-		if n == 0 {
-			return 0, false
-		}
-		f, wire := tag>>3, tag&7
-		if wire == 4 {
-			depth--
-			if depth == 0 {
-				if f != field {
-					return 0, false
-				}
-				return i, true
-			}
-			i += n
-			continue
-		}
-		i += n
-		switch wire {
-		case 0:
-			_, n := uvarint(b[i:])
-			if n == 0 {
-				return 0, false
-			}
-			i += n
-		case 1:
-			if i+8 > len(b) {
-				return 0, false
-			}
-			i += 8
-		case 5:
-			if i+4 > len(b) {
-				return 0, false
-			}
-			i += 4
-		case 2:
-			ln, n := uvarint(b[i:])
-			if n == 0 || ln > uint64(len(b)-i-n) {
-				return 0, false
-			}
-			i += n + int(ln)
-		case 3:
-			depth++
-		default:
-			return 0, false
-		}
-		if i > len(b) {
-			return 0, false
-		}
-	}
-	return 0, false
 }
 
 // parseCorpusMsg reads one corpus file written by `dsotool corpus`: header
@@ -324,12 +243,13 @@ func parseOpcodeLine(val string) (uint32, string, bool) {
 	return uint32(op), name, true
 }
 
-// schemaLookup builds the name-to-descriptor map from the three generated
-// schema packages, plus the list of every *Response message declared in
-// them (for the never-observed coverage report). Top-level and nested
-// messages are both registered by short and full name; first registration
-// wins, duplicates are recorded. Same approach as cmd/dsotool/corpuscheck.go.
-func schemaLookup() (map[string]protoreflect.MessageDescriptor, []protoreflect.MessageDescriptor, []string) {
+// syncSchemaLookup builds the name-to-descriptor map from the three generated
+// schema packages, plus the list of every *Response message declared in them
+// (for the never-observed coverage report). Top-level and nested messages are
+// both registered by short and full name; first registration wins, duplicates
+// are recorded. Unlike corpuscheck's schemaLookup, this also walks nested
+// messages and collects *Response descriptors.
+func syncSchemaLookup() (map[string]protoreflect.MessageDescriptor, []protoreflect.MessageDescriptor, []string) {
 	files := []protoreflect.FileDescriptor{
 		ds2pb.File_DS2_Frpg2RequestMessage_proto,
 		sharedpb.File_Shared_Frpg2RequestMessage_proto,
@@ -528,7 +448,7 @@ func walkDelimitedAndGroups(b []byte, i *int, start int, num, wire uint64, md pr
 			seen[num] = true
 			emit(walkEvent{cat: "field", num: num, wire: wire})
 			// string/bytes values are opaque to this tool: no content
-			// checks (see README, limitations).
+			// checks (see docs/responsesync.md, limitations).
 		}
 	case 3: // start group
 		end, ok := groupEnd(b, *i, num)
@@ -744,18 +664,22 @@ func (a *typeAgg) validate(m *capMsg, opName map[uint32]string, schemas map[stri
 	a.addEvents(evs, m.path)
 }
 
-func main() {
-	dir := flag.String("dir", "corpus", "corpus directory to scan")
-	only := flag.String("only", "", "comma-separated opcodes (0xNNNN) to feature in the report; everything is still validated")
-	session := flag.String("session", "", "only scan sessions whose name contains this substring")
-	asJSON := flag.Bool("json", false, "emit the full report as JSON")
-	maxFind := flag.Int("maxfind", 20, "max finding kinds to list per type in text mode (JSON is never truncated)")
-	strict := flag.Bool("strict", false, "exit 1 if any finding was reported, not just parse failures")
-	verbose := flag.Bool("v", false, "log per-file statuses to stderr")
-	flag.Parse()
+// cmdResponseSync implements the responsesync subcommand.
+func cmdResponseSync(args []string) error {
+	fs := flag.NewFlagSet("responsesync", flag.ExitOnError)
+	dir := fs.String("dir", "corpus", "corpus directory to scan")
+	only := fs.String("only", "", "comma-separated opcodes (0xNNNN) to feature in the report; everything is still validated")
+	session := fs.String("session", "", "only scan sessions whose name contains this substring")
+	asJSON := fs.Bool("json", false, "emit the full report as JSON")
+	maxFind := fs.Int("maxfind", 20, "max finding kinds to list per type in text mode (JSON is never truncated)")
+	strict := fs.Bool("strict", false, "exit 1 if any finding was reported, not just parse failures")
+	verbose := fs.Bool("v", false, "log per-file statuses to stderr")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
 
 	// The -maxfind cap is a text-report device: JSON output promises the
-	// full finding list (flag help, README), so lift the cap there.
+	// full finding list (flag help, docs/responsesync.md), so lift the cap there.
 	findCap := *maxFind
 	if *asJSON {
 		findCap = 0
@@ -769,18 +693,16 @@ func main() {
 		}
 		// Require the 0x prefix: ParseUint base 0 would read "0397" as octal.
 		if !strings.HasPrefix(s, "0x") && !strings.HasPrefix(s, "0X") {
-			fmt.Fprintf(os.Stderr, "responsesync: -only values must be hex with a 0x prefix, got %q\n", s)
-			os.Exit(2)
+			return fmt.Errorf("responsesync: -only values must be hex with a 0x prefix, got %q", s)
 		}
 		n, err := strconv.ParseUint(s, 0, 32)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "responsesync: bad -only value %q: %v\n", s, err)
-			os.Exit(2)
+			return fmt.Errorf("responsesync: bad -only value %q: %w", s, err)
 		}
 		onlyOps[uint32(n)] = true
 	}
 
-	schemas, allResponses, schemaDupes := schemaLookup()
+	schemas, allResponses, schemaDupes := syncSchemaLookup()
 	opName := map[uint32]string{}
 
 	// Scan buckets. Bucket directory names are the ground truth for
@@ -788,8 +710,7 @@ func main() {
 	// buckets, 0x0000_unknown for the response bucket.
 	buckets, err := os.ReadDir(*dir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "responsesync: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("responsesync: %w", err)
 	}
 	var requests, responses []*capMsg
 	scanAnomalies := 0
@@ -798,7 +719,7 @@ func main() {
 			continue
 		}
 		bname := be.Name()
-		op, msgName, isPush := parseBucketDir(bname)
+		op, msgName, isPush := syncParseBucketDir(bname)
 		if isPush {
 			continue // push payloads live under a wrapper opcode; out of scope
 		}
@@ -810,8 +731,7 @@ func main() {
 		isUnknownBucket := op == 0 && msgName == ""
 		fentries, err := os.ReadDir(filepath.Join(*dir, bname))
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "responsesync: %v\n", err)
-			os.Exit(1)
+			return fmt.Errorf("responsesync: %w", err)
 		}
 		for _, fe := range fentries {
 			if fe.IsDir() || !strings.HasSuffix(fe.Name(), ".txt") {
@@ -988,8 +908,7 @@ func main() {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(out); err != nil {
-			fmt.Fprintf(os.Stderr, "responsesync: json encode: %v\n", err)
-			os.Exit(1)
+			return fmt.Errorf("responsesync: json encode: %w", err)
 		}
 	} else {
 		printText(out, onlyOps)
@@ -1006,6 +925,7 @@ func main() {
 	if *strict && totalFindings > 0 {
 		os.Exit(1)
 	}
+	return nil
 }
 
 // pct returns the p-th percentile (0..1) of a sorted slice.
@@ -1287,9 +1207,11 @@ func printText(out *syncOut, onlyOps map[uint32]bool) {
 	}
 }
 
-// parseBucketDir parses a corpus bucket directory name into its opcode,
-// message name, and whether it is a PUSH_ bucket.
-func parseBucketDir(name string) (uint32, string, bool) {
+// syncParseBucketDir parses a corpus bucket directory name into its opcode,
+// message name, and whether it is a PUSH_ bucket. Unlike corpuscheck's
+// parseBucketDir, this does not report whether the name carried an opcode at
+// all (hasOp); responsesync only needs the opcode value (0 when absent).
+func syncParseBucketDir(name string) (uint32, string, bool) {
 	isPush := strings.HasPrefix(name, "PUSH_")
 	rest := strings.TrimPrefix(name, "PUSH_")
 	if len(rest) >= 6 && rest[2] == 'x' {

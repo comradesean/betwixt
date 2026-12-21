@@ -4,12 +4,12 @@ Validates the server-response half of the message corpus: the s2c messages
 the corpus files under `0x0000_unknown`, whose 28-byte header carries no
 opcode.
 
-    go run ./cmd/responsesync                # full-corpus text report
-    go run ./cmd/responsesync -only 0x0397   # feature a few opcode pairs
-    go run ./cmd/responsesync -json          # machine-readable, untruncated
+    go run ./cmd/dsotool responsesync                # full-corpus text report
+    go run ./cmd/dsotool responsesync -only 0x0397   # feature a few opcode pairs
+    go run ./cmd/dsotool responsesync -json          # machine-readable, untruncated
 
 Companion to `dsotool corpuscheck`, which round-trips named buckets
-byte-for-byte and deliberately skips `0x0000_unknown`; this tool covers
+byte-for-byte and deliberately skips `0x0000_unknown`; this subcommand covers
 exactly that gap by validating response payloads against their schemas
 instead of against original bytes.
 
@@ -81,8 +81,9 @@ schemas whose fields are all repeated/optional; anything else is a finding.
 | `-strict` | exit 1 if any finding was reported, not just parse failures |
 | `-v` | per-file log to stderr |
 
-Exit status: 1 on any payload parse failure (or any finding with
-`-strict`), 2 on bad flags, 0 otherwise.
+Exit status: 1 on any payload parse failure, any finding with
+`-strict`, or a bad `-only` value; 2 on flag-parse errors (unknown flag,
+bad `-maxfind` integer); 0 otherwise.
 
 ## Output
 

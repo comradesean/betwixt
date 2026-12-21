@@ -33,6 +33,8 @@ func main() {
 		err = cmdCorpusCheck(os.Args[2:])
 	case "fieldstats":
 		err = cmdFieldStats(os.Args[2:])
+	case "responsesync":
+		err = cmdResponseSync(os.Args[2:])
 	case "decodecap":
 		err = cmdDecodeCap(os.Args[2:])
 	case "verifykey":
@@ -83,6 +85,13 @@ commands:
              Measure the value distributions of the placeholder fields
              (unknown_N, field_N, fN) across the captured messages, keyed by
              schema path. See docs/fieldstats.md.
+
+  responsesync [-dir corpus] [-only 0xNNNN,...] [-session SUBSTR]
+               [-json] [-maxfind N] [-strict] [-v]
+               Validate the server-response half of the corpus: pair s2c
+               messages under 0x0000_unknown with their c2s requests by
+               message index, then check each response payload against its
+               mapped *Response schema. See docs/responsesync.md.
 
   decodecap  -key HEX [-all] [-grep SUBSTR]
              Decode tagged game datagrams from stdin one at a time and print the
