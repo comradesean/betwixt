@@ -112,11 +112,63 @@ func TestGetPlayerCharacterAnswersForUnknownCharacter(t *testing.T) {
 	}
 	var resp ds2pb.RequestGetPlayerCharacterResponse
 	if err := proto.Unmarshal(replyRaw, &resp); err != nil {
-		t.Fatalf("client-side parse would reject our reply: %v", err)
+		t.Fatalf("client-side parse would reject the reply: %v", err)
 	}
 	if resp.GetPlayerId() != 999 || resp.GetCharacterId() != 7 {
 		t.Errorf("ids not echoed: got %d/%d, want 999/7",
 			resp.GetPlayerId(), resp.GetCharacterId())
+	}
+}
+
+// TestGetPlayerCharacterListAnswers covers 0x03B5. All three response fields
+// are required, so an empty response message fails to marshal and the request
+// goes unanswered, which blocks other online UI. A stored character returns its
+// data; an unknown one returns an empty blob with the ids still echoed.
+func TestGetPlayerCharacterListAnswers(t *testing.T) {
+	svc, log, cs := testService(t)
+	blob := []byte{0xCA, 0xFE}
+	if err := svc.store.SaveCharacterData(context.Background(),
+		cs.playerID, 3, blob); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		playerID uint32
+		charID   uint32
+		want     []byte
+	}{
+		{"stored", cs.playerID, 3, blob},
+		{"unknown", 999, 7, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := proto.Marshal(&ds2pb.RequestGetPlayerCharacterList{
+				PlayerId:      proto.Uint32(tc.playerID),
+				CharacterId:   proto.Uint32(tc.charID),
+				CharacterData: []byte{0x01},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			replyRaw, err := svc.handleGetPlayerCharacterList(log, cs, raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(replyRaw) == 0 {
+				t.Fatal("empty reply; the required fields must be present")
+			}
+			var resp ds2pb.RequestGetPlayerCharacterListResponse
+			if err := proto.Unmarshal(replyRaw, &resp); err != nil {
+				t.Fatalf("client-side parse would reject the reply: %v", err)
+			}
+			if resp.GetPlayerId() != tc.playerID || resp.GetCharacterId() != tc.charID {
+				t.Errorf("ids not echoed: got %d/%d, want %d/%d",
+					resp.GetPlayerId(), resp.GetCharacterId(), tc.playerID, tc.charID)
+			}
+			if string(resp.GetCharacterData()) != string(tc.want) {
+				t.Errorf("character data = %x, want %x", resp.GetCharacterData(), tc.want)
+			}
+		})
 	}
 }
 

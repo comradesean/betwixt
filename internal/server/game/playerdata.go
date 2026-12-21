@@ -22,7 +22,7 @@ const (
 // play as. This is the "Initializing online mode..." step.
 //
 // The client sends character_id = 0 to mean "allocate one for me", along with the
-// ids it already holds locally. We pick the lowest positive id that neither the
+// ids it already holds locally. The server picks the lowest positive id that neither the
 // client nor the store already has. A non-zero id means the client is
 // re-asserting a slot it already has, so it is echoed back unchanged.
 //
@@ -77,8 +77,8 @@ func lowestFreeCharacterID(taken []uint32) uint32 {
 // This is the heartbeat that drives every matchmaking filter: soul memory,
 // current area and covenant all come from here. The blob is a
 // DS2_Frpg2PlayerData.AllStatus protobuf — ordinary protobuf, never an opaque
-// payload; it was simply unparsed until matchmaking needed it. It is still
-// stored verbatim as well, because we decode only a fraction of it.
+// payload. It is also stored verbatim, because only a fraction of it is
+// decoded.
 //
 // Returns no reply. Decompilation shows this opcode registers no response
 // callback (docs/protocol-map-ps3.md), and a live client reached in-game with it
@@ -105,8 +105,8 @@ func (s *Service) handleUpdatePlayerStatus(log *slog.Logger, cs *clientSession, 
 
 	cs.updateStatus(req.GetStatus())
 
-	// Report which status fields moved. This is the tool for finding gates we do
-	// not yet model: stand somewhere the client refuses an invasion, step out,
+	// Report which status fields moved. This is the tool for finding gates not yet
+	// modelled: stand somewhere the client refuses an invasion, step out,
 	// and whichever field flips is the one to read. That is exactly how
 	// online_activity_area_id was identified.
 	//
@@ -118,7 +118,7 @@ func (s *Service) handleUpdatePlayerStatus(log *slog.Logger, cs *clientSession, 
 	}
 
 	// Log every activity-area change, not just pool changes. Walking into a zone
-	// we do not recognise produces no pool transition at all — None to None —
+	// the server does not recognise produces no pool transition at all — None to None —
 	// so without this an unknown covenant area is completely silent, and the
 	// only symptom is a summon that never fires for no visible reason.
 	//
@@ -217,7 +217,7 @@ const (
 
 // handleGetPlayerCharacter returns one character's saved blob.
 //
-// All three response fields are `required`, so a character we have never seen
+// All three response fields are `required`, so a character the store does not hold
 // still gets a complete reply with an empty blob rather than silence — an
 // unanswered request/response stalls whatever UI is waiting on it, and the client
 // will not open other online UI while one is outstanding.
@@ -274,22 +274,39 @@ func (s *Service) handleGetPlayerCharacter(log *slog.Logger, cs *clientSession, 
 	})
 }
 
-// handleGetPlayerCharacterList answers the character-list request.
+// handleGetPlayerCharacterList answers the character-list request (0x03B5).
 //
-// Its response message is defined with NO fields at all, so an empty reply is the
-// complete answer. The request's own shape (player_id, character_id, and a
-// character_data blob) reads more like an update than a query, and the field is
-// even misspelled `charatcer_id` in the schema — but with nothing to return, none
-// of that changes what we send. Logged in full so a capture can settle what the
-// client actually means by it.
+// The response has three required fields (player_id, character_id,
+// character_data), so an empty message fails to marshal and the request would
+// go unanswered; an unanswered request blocks other online UI. The reply echoes
+// the request's player_id and character_id and carries the stored data for that
+// character, or an empty blob when none is stored. The request also carries a
+// character_data blob; what the client means by the request is unconfirmed by
+// capture, so it is logged in full.
 func (s *Service) handleGetPlayerCharacterList(log *slog.Logger, cs *clientSession, payload []byte) ([]byte, error) {
 	var req ds2pb.RequestGetPlayerCharacterList
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestGetPlayerCharacterList: %w", err)
 	}
+
+	data := []byte{}
+	c, ok, err := s.store.GetCharacter(context.Background(), req.GetPlayerId(), req.GetCharacterId())
+	if err != nil {
+		return nil, err
+	}
+	if ok && c.Data != nil {
+		data = c.Data
+	}
+
 	log.Info("player character list requested",
 		"by_player_id", cs.playerID, "for_player_id", req.GetPlayerId(),
 		"target_character_id", req.GetCharacterId(),
-		"data_bytes", len(req.GetCharacterData()))
-	return proto.Marshal(&ds2pb.RequestGetPlayerCharacterListResponse{})
+		"request_data_bytes", len(req.GetCharacterData()),
+		"found", ok, "data_bytes", len(data))
+
+	return proto.Marshal(&ds2pb.RequestGetPlayerCharacterListResponse{
+		PlayerId:      proto.Uint32(req.GetPlayerId()),
+		CharacterId:   proto.Uint32(req.GetCharacterId()),
+		CharacterData: data,
+	})
 }
