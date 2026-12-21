@@ -46,7 +46,7 @@ Two independent axes of pluggability:
 
 | Path | What it is |
 |---|---|
-| `cmd/` | The binaries. `dsoserver` is the server, `dsotool` the ops tool (keygen, ps3-patch, authcheck, and the capture-analysis subcommands corpus, decodecap, verifykey). |
+| `cmd/` | The binaries. `dsoserver` is the server, `dsotool` the ops tool (keygen, ps3-patch, authcheck, and the capture-analysis subcommands corpus, corpuscheck, decodecap, verifykey). |
 | `internal/` | The library — everything the server is made of. |
 | `tools/` | Python helpers and Windows-only memory tooling. Not part of the server build. |
 | `dev/proto/` | Kaitai wire-framing specs, split by platform and direction. |

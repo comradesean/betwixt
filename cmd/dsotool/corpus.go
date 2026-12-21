@@ -186,7 +186,7 @@ func parsesCleanly(b []byte) bool {
 			i += 4
 		case 2:
 			ln, n := uvarint(b[i:])
-			if n == 0 {
+			if n == 0 || ln > uint64(len(b)-i-n) {
 				return false
 			}
 			i += n + int(ln)
@@ -514,7 +514,7 @@ func describeProto(b []byte, indent string) string {
 			fmt.Fprintf(&sb, "%sfield %d  varint  %d\n", indent, field, v)
 		case 2:
 			ln, n := uvarint(b[i:])
-			if n == 0 || i+n+int(ln) > len(b) {
+			if n == 0 || ln > uint64(len(b)-i-n) {
 				return sb.String()
 			}
 			i += n
@@ -604,7 +604,7 @@ func groupEnd(b []byte, start int, field uint64) (int, bool) {
 			i += 4
 		case 2:
 			ln, n := uvarint(b[i:])
-			if n == 0 {
+			if n == 0 || ln > uint64(len(b)-i-n) {
 				return 0, false
 			}
 			i += n + int(ln)

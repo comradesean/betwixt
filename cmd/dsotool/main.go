@@ -29,6 +29,10 @@ func main() {
 		err = cmdAuthCheck(os.Args[2:])
 	case "corpus":
 		err = cmdCorpus(os.Args[2:])
+	case "corpuscheck":
+		err = cmdCorpusCheck(os.Args[2:])
+	case "fieldstats":
+		err = cmdFieldStats(os.Args[2:])
 	case "decodecap":
 		err = cmdDecodeCap(os.Args[2:])
 	case "verifykey":
@@ -67,6 +71,18 @@ commands:
   corpus     -out DIR -session NAME -key HEX
              Decrypt a tagged capture on stdin into a per-opcode message corpus,
              reassembling fragments and inflating the compressed ones.
+
+  corpuscheck [-dir corpus] [-bucket NAME]... [-json] [-maxfail N] [-v]
+             Replay the corpus against the protobuf schemas: decode every
+             payload against its bucket's schema message, re-encode, and
+             compare byte-for-byte. Exits 1 on any failure. See
+             docs/corpuscheck.md.
+
+  fieldstats [-dir corpus] [-bucket NAME]... [-direction c2s|s2c]
+             [-max-distinct N] [-show-identified] [-out FILE]
+             Measure the value distributions of the placeholder fields
+             (unknown_N, field_N, fN) across the captured messages, keyed by
+             schema path. See docs/fieldstats.md.
 
   decodecap  -key HEX [-all] [-grep SUBSTR]
              Decode tagged game datagrams from stdin one at a time and print the
