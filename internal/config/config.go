@@ -119,11 +119,9 @@ type Config struct {
 	// calibration download. See tasks/regulation-push-038b.md.
 	//
 	// RegulationPushVersionRequired must match the regulation version the client
-	// already holds; 0 makes the client skip the check. RegulationPushVersionNew
-	// becomes its new version. It is not read from the environment: the
-	// schedule-driven features (chest, obelisk) do not change the regulation
-	// version, so it stays 0, which defaults it to required and leaves the
-	// client's version where it was on every later login.
+	// already holds; 0 makes the client skip the check. Each push also sends it
+	// as the new version, so an accepted push leaves the client's version
+	// unchanged and the same value keeps working on every later login.
 	//
 	// RegulationPushDelaySeconds delays the push after login. It is set in code
 	// (default 0: send at login) rather than by the environment: timing a push
@@ -131,15 +129,14 @@ type Config struct {
 	// param when their object is registered at map load — is a client-side
 	// caveat, not a server setting.
 	RegulationPushVersionRequired uint64
-	RegulationPushVersionNew      uint64
 	RegulationPushDelaySeconds    uint64
 
 	// RegulationPushGapSeconds spaces consecutive resource pushes apart.
 	//
 	// This is not politeness, it is correctness. The applier accepts at most ONE
 	// entry per pass — 0x770454 recomputes cr4 after each accept, so every later
-	// entry must be strictly greater than the best so far, and we deliberately
-	// send the same version every time so the counter never moves. It then
+	// entry must be strictly greater than the best so far, and the server
+	// deliberately sends the same version every time so the counter never moves. It then
 	// destroys the whole diff list (0x77049C), rejected entries included. Two
 	// pushes arriving in the same frame therefore means one of them is thrown
 	// away, silently, and a lost push is indistinguishable from a wrong path.
@@ -220,7 +217,7 @@ type Config struct {
 	CalibrationVersion string
 
 	// DNS redirect: on a real PS3 (no IP/Hosts switch) the console is pointed at
-	// this DNS server, which answers the FromSoftware hostnames with our
+	// this DNS server, which answers the FromSoftware hostnames with the
 	// advertise address and forwards everything else upstream.
 	DNSEnabled       bool
 	DNSPort          int
@@ -237,8 +234,9 @@ func Default() Config {
 		BindAddress:      "0.0.0.0",
 		AdvertiseAddress: "127.0.0.1",
 		// Dark Souls 2 PS3 clients read the login server from Network/SvrList.list,
-		// which points at frpg2-ps3-ope.fromsoftware.jp:50011. Redirect that host
-		// to us and listen on 50011. Auth/game ports are ours to choose (they are
+		// which points at frpg2-ps3-ope.fromsoftware.jp:50011. That host is
+		// redirected here and the server listens on 50011. Auth/game ports are
+		// free to choose (they are
 		// handed to the client in the login/auth responses).
 		LoginPort:         50011,
 		AuthPort:          50000,

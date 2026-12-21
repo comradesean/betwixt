@@ -12,11 +12,11 @@ import (
 
 // TestRegulationPushWireFormat pins the actual bytes on the wire.
 //
-// Round-tripping through our own generated Go code proves nothing about field
-// numbers: if we assign diff_data_list the wrong number, marshal and unmarshal
+// Round-tripping through the project's own generated Go code proves nothing
+// about field numbers: if diff_data_list has the wrong number, marshal and unmarshal
 // agree with each other perfectly and the client discards the push in silence.
-// That is exactly how the ghost list was broken for the whole project's life —
-// field 3 from the PC schema where PS3 wants field 2 — so the field numbers the
+// The ghost list was broken that way — field 3 from the PC schema where PS3
+// wants field 2 — so the field numbers the
 // decompilation recovered get checked against raw bytes here.
 //
 // Expected framing, from tasks/regulation-push-038b.md:
@@ -43,7 +43,7 @@ func TestRegulationPushWireFormat(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("the push we send does not marshal: %v", err)
+		t.Fatalf("the pushed message does not marshal: %v", err)
 	}
 
 	// Field 1, varint: 0x08 then 907 as a varint = 0x8B 0x07.
@@ -82,7 +82,7 @@ func TestRegulationPushWireFormat(t *testing.T) {
 
 	var got ds2pb.RegulationFileUpdatePushMessage
 	if err := proto.Unmarshal(body, &got); err != nil {
-		t.Fatalf("client-side parse would reject our push: %v", err)
+		t.Fatalf("client-side parse would reject the push: %v", err)
 	}
 	if int(got.GetPushMessageId()) != opPushRegulationFileUpdate {
 		t.Errorf("push id = %#04x, want %#04x", int(got.GetPushMessageId()), opPushRegulationFileUpdate)

@@ -25,9 +25,8 @@ const opPushRegulationFileUpdate = 0x038B
 // via cellRtc).
 //
 // No reader for start_at/end_at was found in the holder or applier module, but
-// that is a failed search, not an absence proof — this project has conflated the
-// two before, most memorably when the bell receive path was declared dead. Two
-// reasons to keep it open: the handler spends real work constructing meaningful
+// that is a failed search, not an absence proof (the bell receive path was once
+// declared dead on the same kind of evidence). Two reasons to keep it open: the handler spends real work constructing meaningful
 // sentinels where zeroing would satisfy any uninitialised-parse concern for
 // free, and the fields are 16-byte structs, so a comparison would take their
 // address and could live outside the module that was scanned.
@@ -81,13 +80,13 @@ func (s *Service) resourcePushSources() []resourcePushSource {
 //
 // The spacing is load-bearing. The applier accepts at most one entry per pass —
 // 0x770454 recomputes cr4 after each accept, so every later entry must be
-// strictly greater than the best so far, and we deliberately send the same
-// version every time so the counter never moves — and then destroys the whole
+// strictly greater than the best so far, and the server deliberately sends the
+// same version every time so the counter never moves — and then destroys the whole
 // diff list at 0x77049C, rejected entries included. Two pushes landing in one
 // frame therefore means one is thrown away without a word.
 //
-// That is not hypothetical: the chest sends two, and the obelisk makes three,
-// all from the login handler. Before the gap existed they went out back to back.
+// The chest sends two pushes and the obelisk a third, all from the login
+// handler, so without the gap they would go out back to back.
 //
 // Runs in its own goroutine so login is not held up. Ordering is preserved,
 // which matters for the chest: its lot param goes first so that if the run is
@@ -159,8 +158,8 @@ func (s *Service) pushResource(log *slog.Logger, cs *clientSession, path string,
 //
 //	holder->current_version != elem.target_regulation_version -> skip, silently
 //
-// We cannot read holder->current_version from here, and the client reports no
-// version we can map onto it — the calibration manifest's own Version field is 1
+// The server cannot read holder->current_version, and the client reports no
+// version that maps onto it — the calibration manifest's own Version field is 1
 // in every published calibration, so it carries no information either. The
 // client accepts at most one entry per pass.
 //
@@ -169,8 +168,9 @@ func (s *Service) pushResource(log *slog.Logger, cs *clientSession, path string,
 // the holder's version (0x1E1D388); a .param payload must exactly match the
 // loaded resource's size (0x770DE4); a .fmg payload is capped at 1024 bytes
 // (0x76A0F0); VersionNew must be <= 999999 and strictly increasing among entries
-// accepted in one push. A negative result isolates nothing on its own — change
-// one variable at a time and read the holder's version counter with a debugger;
+// accepted in one push. A negative result isolates nothing on its own — only a
+// one-variable change, checked against the holder's version counter in a
+// debugger, does;
 // a visible-text probe of a .fmg can read "no change" on complete success,
 // because the applier memcpys in place and anything that copied a string out
 // keeps showing the old text. Full constraint list with evidence:
@@ -178,20 +178,14 @@ func (s *Service) pushResource(log *slog.Logger, cs *clientSession, path string,
 func (s *Service) regulationPushEntries(path string, data []byte) []*ds2pb.RegulationFileDiffData {
 	cfg := s.cfg
 
-	// Default to leaving the client's version untouched: version_new defaults to
-	// version_required, so an accepted push leaves the client's version WHERE IT
-	// WAS and the same config keeps working on every later login.
-	//
-	// Incrementing looks natural — FromSoftware presumably chained diffs that
-	// way — and it is a trap for us. We send up to three pushes per login, so
-	// the counter would climb ~3 each time and drift off the version the holder
-	// carries, at which point everything stops with no error anywhere.
-	versionNew := cfg.RegulationPushVersionNew
-	if versionNew == 0 {
-		versionNew = cfg.RegulationPushVersionRequired
-	}
+	// version_new is version_required, so an accepted push leaves the client's
+	// version where it was and the same config keeps working on every later
+	// login. Incrementing would not: the server sends up to three pushes per
+	// login, so the holder's version would climb about three per login and drift
+	// off the configured value, after which every push is skipped with no error.
+	version := uint32(cfg.RegulationPushVersionRequired)
 	return []*ds2pb.RegulationFileDiffData{
-		regulationDiffEntry(path, data, uint32(cfg.RegulationPushVersionRequired), uint32(versionNew)),
+		regulationDiffEntry(path, data, version, version),
 	}
 }
 
