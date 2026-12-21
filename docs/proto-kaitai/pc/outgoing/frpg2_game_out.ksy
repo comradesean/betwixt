@@ -11,18 +11,17 @@ doc: |
 
   *** CONFIRMED AGAINST LIVE PC TRAFFIC (2026-08-07). *** Nine sessions against
   FromSoftware's own servers were decrypted with keys pulled from the running client
-  (see ../../../../tasks/pc-capture-decryption.md). The corpus has since grown to
+  (see ../../../../tasks/pc-capture-decryption.md). The full corpus is
   25,851 messages in 49 buckets across three capture batches and 79 captures, with
-  zero decryption failures (an earlier "~4,700 messages, 28 opcodes" was an estimate
-  and is superseded; see ../../../../tasks/live-capture-corpus.md). Every layer here
+  3 failed datagrams in the whole set (../../../../tasks/live-capture-corpus.md). Every layer here
   was read off real datagrams.
 
   PS3 note: the PS3 game service is separately CONFIRMED on console (2026-08-05:
-  retail disassembly plus traffic from a real BLUS41045 driven against our own
+  retail disassembly plus traffic from a real BLUS41045 driven against this
   server - not FromSoftware live traffic). See ../../ps3/. This spec is the PC
   live-traffic verification; the layers are believed shared.
 
-  Two things this direction does that the spec previously understated:
+  Two properties of this direction:
 
     * Any reply of size arrives FRAGMENTED and zlib-COMPRESSED. A per-datagram view
       therefore shows almost no server opcodes at all, which is thoroughly misleading.
@@ -64,7 +63,7 @@ types:
       are SYN_ACK and ACK during connection setup, DAT / DAT_ACK for data, HBT for
       heartbeats, and FIN_ACK on teardown.
 
-      Worth knowing when reading a capture: the session does NOT reach Established on
+      In a capture, the session does NOT reach Established on
       the first SYN_ACK. Both peers move to a SynReceived state first and the following
       ACK exchange completes it - a decoder (or a test) that expects Established
       immediately after SYN_ACK is wrong.

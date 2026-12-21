@@ -50,8 +50,10 @@ Buckets with no schema mapping are skipped: the `0x0000_unknown` reply
 bucket (responses would need `replies-to` pairing to decode) and unreversed
 pushes. Placeholder fields that only ride server responses — e.g.
 `BloodMessageData.unknown_8`, and the other players' `MatchingParameter`
-inside `SignData` — therefore get no samples here; that matches the doc's
-"ours, c2s" scoping.
+inside `SignData` — therefore get no samples here. That matches the doc's
+c2s carriers (`tasks/unknown-fields.md:40-41`); its response-side rows
+(`tasks/unknown-fields.md:42-43`) come from decoded responses, which
+fieldstats does not walk.
 
 ## Output format
 
@@ -96,11 +98,10 @@ fields that never appeared — and those block counts are not mutually
 consistent (e.g. PlayerStatus "169 blocks" for absent fields, while
 unknown_4 was observed 180 times). fieldstats reports both numbers plainly
 (`n` = opportunities, `present` = observations), which reproduces the doc's
-figures under its own definitions and adds the missing context. The doc's
-claim that the client sends "partial AllStatus blocks" is not what the
-corpus shows: all nine submessages except `ServerSideStatus` are present in
-all 3,430 status blobs; the partiality is in which *fields inside* them get
-serialized.
+figures under its own definitions and adds the missing context. The client
+does not send partial `AllStatus` blocks: all nine submessages except
+`ServerSideStatus` are present in all 3,430 status blobs; the partiality is in
+which *fields inside* them get serialized.
 
 ## Validation against tasks/unknown-fields.md
 
@@ -128,7 +129,8 @@ rendering precision, not data.
 
 ## Caveats
 
-- Sampling bias: one client build, two capture sessions, mostly one
+- Sampling bias: one client build, two machines, three capture batches
+  over 2026-08-07/08 (`tasks/live-capture-corpus.md:28-29`), mostly one
   playstyle. Constant values (e.g. `RequestNotifyKillPlayer.field_1: {14:
   18}`) are "constant in this corpus", not proven constants.
 - Floats render at 6 significant digits; two float32 values closer than
@@ -137,6 +139,6 @@ rendering precision, not data.
 - Fields aggregate across carriers by schema path. Use `-bucket` to
   separate them when a field means different things in different messages
   (the `carriers` line shows the split).
-- The skip list is the doc's 24 IDENTIFIED rows. The cac7fb7 commit message
-  says "39 identified"; the table it documents carries 24, and the table is
-  treated as the source of truth.
+- The skip list is the doc's 24 IDENTIFIED rows. Commit 628855a ("Identify 39
+  placeholder protobuf fields from the capture corpus") says 39; the table
+  it documents carries 24, and the table is treated as the source of truth.

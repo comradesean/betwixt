@@ -190,7 +190,8 @@ types:
         doc: |
           UDP game service port, big-endian. 50010 is the PS3 value
           (console-confirmed) and the default of the external PC reference
-          implementation, which this server follows (internal/config GamePort).
+          implementation, which this server follows (GamePort default,
+          internal/config/config.go:245).
           Live PC sessions were observed on 50000/50001, varying per session - do
           not hardcode. See ../../../ps3-vs-pc.md.
       - id: padding

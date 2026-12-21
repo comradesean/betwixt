@@ -1,39 +1,39 @@
-> **CORRECTION 2026-08-08 — `0x03B9` is NOT `PushRequestRemoveVisitor`.** Six live pushes captured
-> from FromSoftware's own server carry
-> `{push_id 953, player_id, psn_id, type 0, online_area_id, cell_id}` — six fields, exactly
-> `PushRequestBreakInTarget`. `PushRequestRemoveVisitor` has four fields and no area or cell.
-> The matching allow-relay is `0x03BB` (955), which is `0x03B9 + 2` and fits the BreakIn alias block
-> `base + 4*mode + role` with role 2 = Allow. So the PC build uses the same `0x03B9` block for
-> break-ins that PS3 does, and additionally sends `0x03FB` for type 4. See
-> `tasks/live-capture-corpus.md`.
-
 # DS2 protocol map
 
-> **VERIFIED AGAINST LIVE PC TRAFFIC (2026-08-07).** Nine sessions against FromSoftware's own
-> servers were decrypted with keys pulled from the running client and filed by opcode
+> **VERIFIED AGAINST LIVE PC TRAFFIC (2026-08-07).** In the first capture batch, nine sessions against
+> FromSoftware's own servers were decrypted with keys pulled from the running client and filed by opcode
 > (`tasks/live-capture-corpus.md`). All 28 opcodes observed land exactly where this table places
 > them, so DS2 SOTFS on PC shares the numbering recovered from the PS3 binary. Specifically
 > confirmed on the wire: `0x0386`, `0x0392`, `0x0397`, `0x03A8`, `0x03AB`, `0x03AD`, `0x03AE`,
 > `0x03B0`, `0x03B1`, `0x03B2`, `0x03B3`, `0x03B6`, `0x03B8`, `0x03D5`, `0x03D7`, `0x03EA`,
 > `0x03EB`, `0x03EC`, `0x03ED`, `0x03F1`, `0x03F6`, `0x03FA`, `0x03FF`, `0x0400`, plus pushes
 > `0x038C`, `0x03AA`, `0x03CC` and `0x03EF`.
+> The full corpus is three batches, 25,851 messages in 49 buckets
+> (`tasks/live-capture-corpus.md:28-29`).
 >
 > **Pushes ride wrapper opcode `0x0320`** with `msg_index = 0xFFFFFFFF`; the real push id is
 > protobuf field 1. Filing by message opcode alone hides every push in one bucket.
 >
 > **Responses carry opcode `0`** and are matched to requests by `msg_index`.
+>
+> **DS2 PC break-ins use the `0x03B9` alias block.** Six live pushes on push id `0x03B9` (953)
+> carry `{push_id, player_id, psn_id, type 0, online_area_id, cell_id}`, the
+> `PushRequestBreakInTarget` shape, answered by an allow-relay on `0x03BB` (955) =
+> `0x03B9 + 4*0 + 2`; one type-4 break-in arrived on `0x03FB`
+> (`tasks/live-capture-corpus.md:199-211`). This is the PS3 BreakIn block
+> (`docs/protocol-map-ps3.md` §5.2.2) alongside the reference's `0x03FB`. The `0x03B9` in the DS3
+> column of §4.9 is DS3's `PushRequestRemoveVisitor` and does not apply to DS2.
 
 # Frpg2 Client ⇄ Server Protocol Reference (Dark Souls 2 / Dark Souls 3)
 
 > **Provenance.** Derived from a public C++ reference implementation of the Frpg2 protocol, kept as
-> a **gitignored local checkout** under `ref/` — it is **not part of this repository**, so you must
-> obtain it separately for the citations below to resolve. Every `file:line` citation in this
-> document points into the reference checkout's tree, except where a path begins with
-> `/mnt/f/ClaudeHole/dso/`, which refers to our own Go implementation. Produced **2026-08-05**.
+> a **gitignored local checkout** under `ref/`; it is **not part of this repository** and must be
+> obtained separately for the citations below to resolve. Every `file:line` citation points into
+> the reference checkout's tree, except repository paths (`internal/`, `cmd/`, `docs/`, `proto/`). Produced **2026-08-05**.
 
 **Scope:** every message a game client exchanges with the *server*. Peer-to-peer (client⇄client) traffic used once a summon/invasion/visit is established is deliberately excluded, but the server-side brokering exchanges that set those links up are included in full.
 
-All `file:line` citations are relative to **the reference checkout** unless the path starts with `/mnt/f/ClaudeHole/dso/` (our own Go tree). Everything stated as fact was read out of the reference; anything inferred is marked **(inferred)**. Note throughout that the reference targets **PC**: Dark Souls 2 there means **Scholar of the First Sin (Steam 335300)**, while our M1 target is **BLUS41045, original DS2 on PS3** — deltas are flagged inline and collected in the caveats section.
+All `file:line` citations are relative to **the reference checkout** unless the path is a repository path (`internal/`, `cmd/`, `docs/`, `proto/`). Everything stated as fact was read out of the reference; anything inferred is marked **(inferred)**. The reference targets **PC**: Dark Souls 2 there means **Scholar of the First Sin (Steam 335300)**, while this server targets **BLUS41045, original DS2 on PS3** — deltas are flagged inline and collected in the caveats section.
 
 ---
 
@@ -68,13 +68,13 @@ A client goes through three network phases. First it opens a **TCP** connection 
 | `5` | `RequestQueryLoginServerInfo` |
 | `6` | `RequestHandshake` |
 
-A reply carries `msg_type = Reply` and copies the request's `msg_index`; the *type* of the reply is recovered by matching the index against the outstanding request. Our Go implementation mirrors this exactly at `/mnt/f/ClaudeHole/dso/internal/frpg/message/message.go:21` and `:109`.
+A reply carries `msg_type = Reply` and copies the request's `msg_index`; the *type* of the reply is recovered by matching the index against the outstanding request. This repository's TCP message layer does the same: `internal/frpg/message/message.go:22` (the `Reply` type) and `:109-120` (header and response-header encoding).
 
 ### 1.2 Login/auth crypto
 
 `Source/Server/Server/Streams/Frpg2MessageStream.cpp:23-36`. Server-side: decrypt inbound with **RSA / PKCS#1 OAEP**, encrypt outbound with **RSA / X9.31** (the pairing is swapped for the client role). After `RequestHandshake` the stream drops the cipher entirely for one 27-byte plaintext blob (`AuthClient.cpp:104-117`), then installs `CWCCipher` in both directions using the client-supplied key (`AuthClient.cpp:120`).
 
-Confirmed on PS3 (see `/mnt/f/ClaudeHole/dso/docs/ps3-vs-pc.md`): the CWC tag algorithm, the AES-CTR keystream, the `IV(11) || tag(16) || ciphertext` TCP framing, the 27-byte handshake blob (11 random + 16 zero), and the login RSA public key are all **byte-identical** between PC/SOTFS and PS3/BLUS41045.
+Confirmed on PS3 (see `docs/ps3-vs-pc.md`): the CWC tag algorithm, the AES-CTR keystream, the `IV(11) || tag(16) || ciphertext` TCP framing, the 27-byte handshake blob (11 random + 16 zero), and the login RSA public key are all **byte-identical** between PC/SOTFS and PS3/BLUS41045.
 
 ### 1.3 Game-service transport (UDP)
 
@@ -104,7 +104,7 @@ This resolves the apparent `0x0320` conflict: **client→server 0x0320 is `Reque
 
 ## 2. Phase 1 — Login service (TCP)
 
-**One message type only.** The reference listens on port 50050 (`Source/Server/Config/RuntimeConfig.h:198`); **PS3 DS2 uses 50011** (our `cf0d25c`, `docs/ps3-vs-pc.md`).
+**One message type only.** The reference listens on port 50050 (`Source/Server/Config/RuntimeConfig.h:198`); **PS3 DS2 uses 50011** (commit `cf0d25c`; `internal/config/config.go:243`; `docs/ps3-vs-pc.md`).
 
 Whole service: `Source/Server/Server/LoginService/LoginClient.cpp:36-108`. Any message whose type is not `RequestQueryLoginServerInfo` causes an immediate disconnect (`LoginClient.cpp:68-72`).
 
@@ -124,8 +124,8 @@ Whole service: `Source/Server/Server/LoginService/LoginClient.cpp:36-108`. Any m
 ### `RequestQueryLoginServerInfoResponse` — sent as type `0` (`Reply`)
 - **Direction:** server → client. Reply to the above.
 - **Payload** (`Shared_Frpg2RequestMessage.proto:29`): `required int64 port = 1; required string server_ip = 2;`
-- **Handler:** `LoginClient.cpp:94-102`. Note the server substitutes its *private* IP when the peer is on a private subnet (`LoginClient.cpp:88-92`) — relevant to us, since we run on a LAN.
-- Our implementation: `/mnt/f/ClaudeHole/dso/internal/server/login/login.go:92-110`.
+- **Handler:** `LoginClient.cpp:94-102`. Note the server substitutes its *private* IP when the peer is on a private subnet (`LoginClient.cpp:88-92`). This server does the same per peer (`internal/server/login/login.go:111-114`).
+- This server: `internal/server/login/login.go:70-140`; PS3 encoding in `internal/server/login/serverinfo.go:43-61`.
 
 ### `RequestQueryLoginServerInfoForXboxOne`
 - Declared at `Shared_Frpg2RequestMessage.proto:36` with **no reversed fields**. Never handled by the reference. Presumed to replace `RequestQueryLoginServerInfo` on Xbox. **(inferred)** Not relevant to PS3.
@@ -157,7 +157,7 @@ Four stages, strictly sequential; any out-of-order type disconnects. State machi
   ```
 - **Reply — `GetServiceStatusResponse`** (`:73`): `optional int64 id = 1; optional string steam_id = 2; optional int64 unknown_1 = 3; optional int64 app_version = 4;`. Server sets `id = 2`, `steam_id = "\0"`, `unknown_1 = 0`, and echoes `app_version` (`AuthClient.cpp:152-159`). **If the version is out of range it sends a completely empty response**, which is how the client is told to update (`AuthClient.cpp:160-163`).
 - **Version gate:** `Source/Server/Config/BuildConfig.h:45-59` — DS2/SOTFS PC `MIN = MAX = 17039619`; DS3 `MIN=114, MAX=116`.
-  **PS3 DS2 sends `16912640` (`0x1020000`)** as previously recorded — note the decimal/hex pair is arithmetically inconsistent (`0x1020000` = 16,908,288; 16,912,640 = `0x1021100`) and no decomp or capture evidence backs it; the gate must still be widened, but do not trust either number until ground-truth evidence lands. Recorded in memory and `docs/ps3-vs-pc.md`; tracked as flag 8 in `tasks/wire-critical-flags.md`.
+  **PS3 DS2 is recorded as sending `16912640` (`0x1020000`)**, but the decimal/hex pair is arithmetically inconsistent (`0x1020000` = 16,908,288; 16,912,640 = `0x1021100`) and no decomp or capture evidence backs it; neither number is trusted until ground-truth evidence exists. This server's gate is lenient by default (`internal/server/auth/auth.go:277-283`). Recorded in `docs/ps3-vs-pc.md`; tracked as flag 8 in `tasks/wire-critical-flags.md`.
 - **Handler:** `AuthClient.cpp:130-176`. The `steam_id` from this message is stashed and used for ticket validation in stage 4.
 - `GetServiceStatusForXboxOne` (`:64`) exists, un-reversed, unhandled.
 
@@ -182,10 +182,10 @@ Four stages, strictly sequential; any out-of-order type disconnects. State machi
   | 138 | `uint16 padding` | 0 |
   | 140 | `uint32 unknown_1..11` | big-endian; `0x8000, 0x8000, 0xA000, 0xA000, 0x80, 0x8000, 0xA000, 0x493E0, 0x61A8, 0x0C, 0x00` — buffer sizes **(inferred)** |
 
-  Our encoder: `/mnt/f/ClaudeHole/dso/internal/server/auth/gameserverinfo.go:28`.
+  This server does not send this layout; it emits the PS3 56-byte struct (`internal/server/auth/gameserverinfo.go:28`, encoder `:76`; `docs/proto-kaitai/ps3/outgoing/frpg2_auth_out_ps3.ksy`).
 - **Side effect:** the auth token is registered with the game service against the 16-byte CWC key (`AuthClient.cpp:292-293`), which is what makes the UDP session possible.
 - **Handler:** `AuthClient.cpp:218-301`.
-- **PS3 delta:** the ticket is a **PSN NP ticket**, not a Steam ticket. Format not yet captured — this stage has never been reached against a real PS3 client. The message *type number* is still 3 (the enum name is Steam-flavoured, the slot is generic) **(inferred, unverified)**.
+- **PS3 delta:** the ticket is a **PSN NP ticket**, not a Steam ticket, in message type 3 (`internal/frpg/message/message.go:25`). Real PS3 clients complete this stage against this server (`internal/server/auth/auth.go:113-114`, `:235-247`); the ticket body is not parsed (validator `identity.Noop`, `internal/identity/identity.go:26-38`).
 
 After stage 4 the auth connection goes idle until the client drops it (`AuthClient.cpp:304-308`).
 
@@ -269,7 +269,7 @@ Empty responses come in three flavours in the reference and the distinction matt
 - `RequestReentryBloodMessage` (DS2P:191) same three fields → empty. This is how a client re-registers messages it already holds locally. Handler `:111`.
 - `RequestGetBloodMessageList` (DS2P:221) `online_area_id, max_messages, repeated BloodMessageCellLimitData search_areas` where `BloodMessageCellLimitData` (DS2P:185) is `cell_id, max_type_1, max_type_2` → (DS2P:227) `online_area_id, repeated BloodMessageData messages`. Handler `:264`.
 - `RequestGetAreaBloodMessageList` (DS2P:260, **DS2-only**) `online_area_id, count, max_type_1, max_type_2` — shares the `RequestGetBloodMessageListResponse` reply class (`DS2_..._Types.inc:50`); no dedicated response message exists. Handler `:316`.
-- `RequestEvaluateBloodMessage` (DS2P:232) `online_area_id, cell_id, message_id` → empty. **Side effect:** if the message's author is online, the server pushes `PushRequestEvaluateBloodMessage` to them (`DS2_BloodMessageManager.cpp:404-418`). Evaluating your own message disconnects you (`:387-391`). Handler `:358`.
+- `RequestEvaluateBloodMessage` (DS2P:232) `online_area_id, cell_id, message_id` → empty. **Side effect:** if the message's author is online, the server pushes `PushRequestEvaluateBloodMessage` to them (`DS2_BloodMessageManager.cpp:404-418`). A client that evaluates its own message is disconnected (`:387-391`). Handler `:358`.
 - `PushRequestEvaluateBloodMessage` (DS2P:253) `push_message_id, player_id, message_id, player_steam_id`. The `.inc` comments call it unregistered, but the DS2 manager does send it.
 - `RequestGetBloodMessageEvaluation` (DS2P:242) `online_area_id, cell_id, message_id` → (DS2P:248) `int64 message_id, int64 rating`. Handler `:143`.
 - **`RequestReCreateBloodMessageList` (DS3-only, `0x03DA`)** — DS3P:213, `character_id = 2` plus `repeated group Blood_message_info_list = 3 { online_area_id, bytes message_data, unknown_1, unknown_2 }` → `repeated uint32 message_ids` (DS3P:223). Follow-up to `RequestReentryBloodMessage` when the server asks for full bodies. Handler `DS3_BloodMessageManager.cpp:155`; NRSSR-validated.
@@ -302,7 +302,7 @@ Empty responses come in three flavours in the reference and the distinction matt
 - `RequestGetDeadingGhost` (DS2P:302) `online_area_id, cell_id, bloodstain_id` → (DS2P:308) same three + `bytes data`. If the stain isn't found the server still replies, with an empty `data` (`DS2_BloodstainManager.cpp:282-285`).
 - `GhostData` (DS2P:775) `cell_id, ghost_id, bytes data`.
 - `RequestCreateGhostData` (DS2P:792) `online_area_id, cell_id, bytes data` → empty. Handler `.../Ghosts/DS2_GhostManager.cpp:83`.
-- `RequestGetGhostDataList` (DS2P:781) `online_area_id, max_ghosts, repeated CellLimitData search_areas` → `required uint32 online_area_id = 1; repeated GhostData ghosts = 2;` — **`ghosts` is field 2 on PS3.** This entry previously said field 3 and that "writing `ghosts = 2` breaks wire compatibility"; that is the PC/reference shape and is **exactly backwards for BLUS41045**. The client's parser (v1.10 `0x1685110`) tests only fields 1 and 2 and sends anything else to `SkipField`, and its serialiser (`0x1634668`) emits `li r3,2`. A list written as field 3 is discarded whole — which is why no ghost was ever seen in game despite 80 recorded and lists returning 8. Identical in v1.00. Handler `:153`.
+- `RequestGetGhostDataList` (DS2P:781) `online_area_id, max_ghosts, repeated CellLimitData search_areas` → `required uint32 online_area_id = 1; repeated GhostData ghosts = 2;` — the reference declares `ghosts` as field 3. **On BLUS41045 `ghosts` is field 2** (`proto/DS2_Frpg2RequestMessage.proto:962`): the client's parser (v1.10 `0x1685110`) tests only fields 1 and 2 and sends anything else to `SkipField`, and its serialiser (`0x1634668`) emits `li r3,2`. A list written as field 3 is discarded whole: with field 3, no ghost appeared in game although 80 were recorded and lists returned 8. Identical in v1.00. Handler `:153`.
 
 ### 4.6 Summon signs (co-op brokering)
 
@@ -440,7 +440,7 @@ Invader                     Server                      Host
 | `0x03D7` | `0x03B6` | `RequestRejectVisit` | C→S | empty |
 | `0x03CF` | `0x03B7` | `PushRequestVisit` | push | — |
 | `0x03D0` | `0x03B8` | `PushRequestRejectVisit` | push | — |
-| `0x03D1` | `0x03B9` | ~~`PushRequestRemoveVisitor`~~ **WRONG — see below** | push | — |
+| `0x03D1` | `0x03B9` | `PushRequestRemoveVisitor` | push | — |
 
 `DS2_..._Types.inc:136-142`. Handlers: `.../Visitor/DS2_VisitorManager.cpp`, dispatch `:33`.
 
@@ -487,7 +487,7 @@ The immediate `PushRequestRemoveVisitor` back to the requester on success is exp
 - `QuickMatchGameMode` (DS2P:989): **only two values** — `Blue=0` (Blue Sentinel), `Brotherhood=1` (Brotherhood of Blood). DS3's has 8+ (duel, brawls, team modes; DS3P:1209).
 - `RequestRegisterQuickMatch` (DS2P:1052) `int64 online_area_id, cell_id, MatchingParameter, QuickMatchGameMode mode` → empty. Creates a host entry. Handler `:185`.
 - `RequestSearchQuickMatch` (DS2P:1076) `online_area_id, cell_id, MatchingParameter, max_results, mode` → (DS2P:1084) `repeated QuickMatchData matches` where `QuickMatchData` (DS2P:1032) is `player_id, online_area_id, cell_id, MatchingParameter, player_steam_id, optional mode`. Matching requires exact area+cell+mode plus a soul-memory band (`:98-111`). Handler `:150`.
-- `RequestJoinQuickMatch` (DS2P:1041) `online_area_id, cell_id, player_id, mode` → empty. Pushes `PushRequestJoinQuickMatch` to the host (`:294-306`); on any failure pushes `PushRequestRejectQuickMatch` back to the joiner (`:316-329`) **and returns without sending the normal empty reply** (`:331`) — worth noting for a client emulator. Handler `:277`.
+- `RequestJoinQuickMatch` (DS2P:1041) `online_area_id, cell_id, player_id, mode` → empty. Pushes `PushRequestJoinQuickMatch` to the host (`:294-306`); on any failure pushes `PushRequestRejectQuickMatch` back to the joiner (`:316-329`) **and returns without sending the normal empty reply** (`:331`). Handler `:277`.
 - `RequestRejectQuickMatch` (DS2P:1063) `player_id, online_area_id, cell_id, mode, unknown_5` → empty; relays a reject push to the joiner (`:354-366`). Handler `:344`.
 - `RequestUnregisterQuickMatch` (DS2P:1088) / `RequestUpdateQuickMatch` (DS2P:1098), both `online_area_id, cell_id, mode` → empty. Handlers `:230` / `:261`.
 - `PushRequestJoinQuickMatch` (DS2P:1002) `push_message_id, player_id, player_steam_id, online_area_id, cell_id, mode`.
@@ -560,7 +560,7 @@ Most of these are un-reversed `field_N` placeholders. `RequestNotifyBuyItem` and
 | `0x03EE` | `0x03C8` | `RequestNotifyRingBell` | C→S | `...Response` |
 | `0x03C9` (commented out) | `0x03C9` | `PushRequestNotifyRingBell` | push | — |
 
-- **DS2: opcode exists, message is un-reversed, and nothing handles it.** `RequestNotifyRingBell` (DS2P:894) and its response (DS2P:898) are both empty with only `// TODO`; `PushRequestNotifyRingBell` (DS2P:889) has just `push_message_id` + `// TODO`. `DS2_MiscManager::OnMessageReceived` dispatches only `RequestSendMessageToPlayers` and `RequestGetTotalDeathCount` (`DS2_MiscManager.cpp:39, :43`), so a DS2 client sending `0x03EE` would fall through every manager. Its push is commented out of the `.inc` at `:149`. **If a DS2 client actually rings a bell, the reference does not answer — and we don't know the payload.** (gap)
+- **DS2: opcode exists, message is un-reversed, and nothing handles it.** `RequestNotifyRingBell` (DS2P:894) and its response (DS2P:898) are both empty with only `// TODO`; `PushRequestNotifyRingBell` (DS2P:889) has just `push_message_id` + `// TODO`. `DS2_MiscManager::OnMessageReceived` dispatches only `RequestSendMessageToPlayers` and `RequestGetTotalDeathCount` (`DS2_MiscManager.cpp:39, :43`), so a DS2 client sending `0x03EE` would fall through every manager. Its push is commented out of the `.inc` at `:149`. The reference does not answer a DS2 bell. The PS3 payloads are known (§7 item 1).
 - **DS3: fully implemented.** `RequestNotifyRingBell` (DS3P:967) `online_area_id, bytes data`; the server finds every client in one of 8 hardcoded Archdragon Peak areas and relays `PushRequestNotifyRingBell` (DS3P:976) `push_message_id, player_id, online_area_id, bytes data` to each (`DS3_MiscManager.cpp:71`, area list `:79-88`, relay `:96-106`).
 
 ### 4.14 Misc / networking
@@ -583,7 +583,7 @@ Most of these are un-reversed `field_N` placeholders. `RequestNotifyBuyItem` and
 
 ### 4.15 Regulation files
 
-Declared in both protos (DS2P:906-928, DS3P:989-1019) but **no request opcode is registered in either game** (`DS2_..._Types.inc:157-158`, `DS3_..._Types.inc:182-183`). DS3 registers only the push (`0x038B`) and never sends it. All bodies are un-reversed. Effectively dead for our purposes.
+Declared in both protos (DS2P:906-928, DS3P:989-1019) but **no request opcode is registered in either game** (`DS2_..._Types.inc:157-158`, `DS3_..._Types.inc:182-183`). DS3 registers only the push (`0x038B`) and never sends it. All bodies are un-reversed in the reference. On PS3, `0x038B` is live and this server sends it (`internal/server/game/regulationpush.go:21`; `docs/protocol-map-ps3.md` §8.2 row 9).
 
 ### 4.16 Ritual marks — DS3-only, cut content
 
@@ -753,37 +753,28 @@ R/R = request/response · M = no reply · P = push (transport 0x0320, id in fiel
 
 ## 6. PS3 / vanilla-DS2 caveats
 
-> # ⚠️ READ THIS BEFORE TRUSTING ANY OPCODE IN THIS DOCUMENT
->
-> **No game-service byte has ever been observed from a PS3 client.** Every opcode, message name,
-> field shape, and flow in section 4 and section 5.2 comes from the PC reference, which targets **PC /
-> Scholar of the First Sin**. Our target is **PS3 / original (vanilla) Dark Souls 2, BLUS41045**.
-> Testing has never progressed past the auth handshake, so **the opcode numbering itself is
-> unverified for our target** — not the field shapes, not the message set, the *numbers*.
->
-> This is the single largest risk in this document. Treat section 4 as a **hypothesis to be
-> falsified against a capture**, not as a specification. The first PS3 game-service capture
-> should be checked against the DS2 opcode table *before* any handler is written against it.
-> See gap #12 in section 7.
+> Sections 4 and 5.2 come from the PC reference, which targets **PC / Scholar of the First Sin**.
+> For PS3 / original Dark Souls 2 (BLUS41045), `docs/protocol-map-ps3.md` is authoritative: it is
+> decompilation-derived and confirmed live against real consoles (§0.1 there). The two numberings
+> agree for most request opcodes and diverge for pushes and the `0x03FA`–`0x0400` range;
+> `docs/protocol-map-ps3.md` §8.2 lists every contradiction.
 
-Everything in section 4 comes from the PC reference, which targets **PC SOTFS (Steam app 335300, `app_version` 17039619)**. Confirmed deltas for **PS3 BLUS41045** (`/mnt/f/ClaudeHole/dso/docs/ps3-vs-pc.md`):
+Everything in section 4 comes from the PC reference, which targets **PC SOTFS (Steam app 335300, `app_version` 17039619)**. Deltas for **PS3 BLUS41045** (`docs/ps3-vs-pc.md`):
 
-- **`app_version` = 16912640 (`0x1020000`)**, not 17039619 — as previously recorded, but the decimal/hex pair is arithmetically inconsistent (`0x1020000` = 16,908,288; 16,912,640 = `0x1021100`) and the true PS3 value is unverified pending ground-truth evidence (flag 8 in `tasks/wire-critical-flags.md`). The `GetServiceStatus` gate at `AuthClient.cpp:153` must be widened or it sends the empty "please update" response.
-- **Identity is a PSN online ID**, carried verbatim in the field named `steam_id`. Every `steam_id` / `player_steam_id` field in section 4 is really "platform account id".
-- **Ticket is a PSN NP ticket**, not a Steam ticket; `SteamGameServer()->BeginAuthSession` must be replaced. Format not yet captured.
+- **`app_version`** is recorded as 16912640 (`0x1020000`), not 17039619, but that decimal/hex pair is arithmetically inconsistent (`0x1020000` = 16,908,288; 16,912,640 = `0x1021100`) and the true PS3 value is unverified pending ground-truth evidence (flag 8 in `tasks/wire-critical-flags.md`). The reference's gate at `AuthClient.cpp:153` sends the empty "please update" response on a mismatch; this server's gate is lenient by default (`internal/server/auth/auth.go:277-283`).
+- **Identity is a PSN online ID**, carried verbatim in the field named `steam_id` (named `psn_id` in this repository's protos; `proto/DS2_Frpg2RequestMessage.proto:24-26`). Every `steam_id` / `player_steam_id` field in section 4 is a platform account id.
+- **Ticket is a PSN NP ticket**, not a Steam ticket. Real PS3 clients complete stage 4 against this server (`internal/server/auth/auth.go:113-114`, `:235-247`); the ticket body is not parsed: the only validator is `identity.Noop` (`internal/identity/identity.go:26-38`).
 - **Login port 50011**, hostname `frpg2-ps3-ope.fromsoftware.jp`. The PS3 also does an HTTP GET for `contents_0101.bin` before going online — observed **non-blocking**.
 - **Two embedded RSA keys** in the EBOOT (`0x17FB338` = login key, byte-identical to PC's; `0x189AB48` = something else, patching it breaks the flow).
-- **Confirmed same:** CWC tag algorithm, AES-CTR keystream, TCP cipher framing, the 27-byte handshake blob, the login RSA key, the four-stage auth sequence.
-- **Unverified, treat as hypothesis:** that the *game-service* message set is identical between vanilla DS2 and SOTFS — see the warning box above. Nothing past auth has been exercised on PS3. The message-set deltas most at risk are (a) the `PlayerInfoUploadConfigPushMessage` field mask, which is edition-specific data rather than protocol, (b) `MatchingParameter.calibration_version`, and (c) anything the reference marks "never seen in the wild".
-- **Out of reach under emulation:** `sceNpMatching2` is stubbed in RPCS3, so the P2P leg after any successful brokering cannot be exercised there — and neither can the UDP ciphers until a PS3 client reaches the game service.
+- **Confirmed same:** CWC tag algorithm, AES-CTR keystream, TCP cipher framing, the 27-byte handshake blob, the login RSA key, the four-stage auth sequence, the reliable-UDP layer and the game-service message header (`docs/proto-kaitai/ps3/README.md`).
+- **Edition-specific data with identical opcodes:** the `PlayerInfoUploadConfigPushMessage` field mask, `MatchingParameter.calibration_version`, and anything the reference marks "never seen in the wild".
+- **Out of reach under emulation:** `sceNpMatching2` is stubbed in RPCS3, so the P2P leg after brokering cannot be exercised there.
 
 ---
 
-## 7. What I could not determine
+## 7. Open questions (reference-derived)
 
-Explicitly, so nobody mistakes silence for completeness:
-
-1. **DS2 bell (`0x03EE`) payload.** `RequestNotifyRingBell`, its response, and `PushRequestNotifyRingBell` are all empty `// TODO` stubs (DS2P:889-900), and no DS2 manager handles the opcode. The DS3 shapes (`online_area_id, bytes data`) are a plausible starting guess but are **not** evidence for DS2.
+1. **DS2 bell (`0x03EE`) in the reference.** `RequestNotifyRingBell`, its response, and `PushRequestNotifyRingBell` are empty `// TODO` stubs (DS2P:889-900), and no DS2 manager handles the opcode. The PS3 shapes are known from captures: `0x03EE` = `{1: map_id, 2: empty bytes}` (`internal/server/game/bell.go:61-68`) and `0x03EF` = `{1: push_id, 2: reporting host's player_id, 3: map_id, 4: empty bytes}` (`tasks/unknown-fields.md:76-80`; sent by `bell.go:397-402`).
 2. **DS2 arena progression.** DS2 has no `SendQuickMatchStart` / `SendQuickMatchResult`. Whether DS2 reports arena results to the server at all, and through what, is unknown.
 3. **Most DS2 logging payloads.** Nine of eleven `RequestNotify*` messages are un-reversed `field_N` placeholders (DS2P:330-437). The observed-value comments are the only semantics available.
 4. **The `player_struct` blob** carried by `RequestCreateSign`, `RequestSummonSign`, `RequestVisit`, `PushRequestAllowBreakInTarget`, etc. is opaque to the reference — it only length-validates the NRSSR entry list (`DS2_NRSSRSanitizer.h`), never interprets it. Its internal layout is unknown.
@@ -791,7 +782,7 @@ Explicitly, so nobody mistakes silence for completeness:
 6. **`PowerStoneRankingData.data`** — probably a serialized `PowerStoneRankingDataPack`, but that message has no fields declared (DS2P:949). **(inferred, unverified)**
 7. **DS2 `RequestWaitForUserLogin` fields 2-7** — five required + two optional uint32s with observed values `1, 0, 1, 2`. One is "probably the profile index" per the proto comment; which one is unknown, and the DS2-only optional 6/7 are entirely unexplained.
 8. **`MatchingParameter` unknowns** — DS2 fields 4, 7, 9, 10 (candidates: NAT type, region) and the absent field 5.
-9. **Regulation-file messages** — no opcode registered in either game; all bodies un-reversed.
+9. **Regulation-file messages** — no opcode registered in either game's reference; all bodies un-reversed. On PS3 the `0x038B` push is live and this server sends it (`internal/server/game/regulationpush.go:21`, `:149`).
 10. **DS3 `RequestNotifyBreakInResult` (`0x03D7`)**, `RequestMeasure*Bandwidth`, `RequestBenchmarkThroughput`, `RequestGetOnlineShopItemList`, and all four Mark messages: field indices and wire types only, no semantics.
-11. **Push aliasing in DS3.** `.inc:109-114` and `:159-164` note that several DS3 push ids have 4-8 equivalent alternate values in the client. The reference picks one arbitrarily. Why the client accepts multiple, and whether the choice matters, is unknown. **DS2 shows no such aliasing**, but nobody has checked exhaustively.
-12. **⚠️ Whether PS3/vanilla-DS2 uses the same opcode numbering as PC/SOTFS at all.** **This is the single largest open risk in this document; no game-service byte has ever been observed from a PS3 client.** See the warning box at the top of section 6.
+11. **Push aliasing in DS3.** `.inc:109-114` and `:159-164` note that several DS3 push ids have 4-8 equivalent alternate values in the client. The reference picks one arbitrarily. Why the client accepts multiple, and whether the choice matters, is unknown. DS2 aliases too: PS3 registers 33 push aliases in three blocks (`docs/protocol-map-ps3.md` §5.2), and DS2 PC live traffic uses the `0x03B9` BreakIn block (see the note at the top of this document).
+12. **PS3 numbering vs PC/SOTFS.** Settled by decompilation and live consoles: `docs/protocol-map-ps3.md` §8 lists the agreements and every contradiction.

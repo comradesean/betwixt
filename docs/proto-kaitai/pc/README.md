@@ -6,10 +6,10 @@ servers. Written 2026-08-05; updated 2026-12-20.
 ## Provenance — read this first
 
 Everything in this directory is derived from the community **PC reference**
-implementation (a gitignored local checkout) plus our own Go implementation —
-both of which target **PC / Scholar of the First Sin**. Hence `pc/`.
+implementation (a gitignored local checkout under `ref/`), which targets
+**PC / Scholar of the First Sin**. Hence `pc/`.
 
-Our actual target is **PS3 / original Dark Souls 2 (BLUS41045)**, which differs on two
+This server targets **PS3 / original Dark Souls 2 (BLUS41045)**, which differs on two
 axes at once: platform *and* edition. The sibling `../ps3/` directory is populated from
 **decompilation of the PS3 EBOOT** plus live console captures, and where the two
 disagree, `ps3/` wins.
@@ -68,17 +68,15 @@ parse the envelope here, decrypt, then re-parse the plaintext with the inner typ
 |---|---|
 | `frpg2_login_in` / `frpg2_login_out` | **Byte-verified** against a real PS3 client, 2026-08-04 |
 | `frpg2_auth_in` / `frpg2_auth_out` | **Byte-verified** — full four-stage handshake, 2026-08-05 |
-| `game_server_info` (in `frpg2_auth_out`) | **Known wrong on PS3; PS3 layout RESOLVED.** The PS3 client requires a strict 56-byte struct (hard equality check at 0x167091c); decomp is complete, the struct is documented in `../ps3/`, and the Go server emits it (`internal/server/auth/gameserverinfo.go`). |
-| `frpg2_game_in` / `frpg2_game_out` | **Live-verified on PC** (2026-08-07, nine decrypted sessions; corpus since grown to 25,851 messages). PS3 side console-confirmed in `../ps3/` (2026-08-05, against our own server — not FromSoftware live traffic). |
+| `game_server_info` (in `frpg2_auth_out`) | **PC layout only.** The PS3 client requires a strict 56-byte struct (hard equality check at 0x167091c), specified in `../ps3/outgoing/frpg2_auth_out_ps3.ksy`; the Go server emits it (`internal/server/auth/gameserverinfo.go:28`, `:76`). |
+| `frpg2_game_in` / `frpg2_game_out` | **Live-verified on PC** (2026-08-07, nine decrypted sessions; full corpus 25,851 messages). PS3 side console-confirmed in `../ps3/` (2026-08-05, against this server — not FromSoftware live traffic). |
 
-The old gap is closed on both ends: the auth *framing* is proven, and the 184-byte
-`Frpg2GameServerInfo` problem is resolved for PS3 — the client's strict 56-byte struct
-is documented in `../ps3/` and is what the Go server emits. The game-service specs have
-been exercised since: live-verified on PC and console-confirmed for PS3. The remaining
-honest caveat is provenance, not correctness — the PS3 confirmation ran against our own
+The auth framing is byte-verified on PS3, and the PS3 `Frpg2GameServerInfo` is the
+56-byte struct in `../ps3/`, which the Go server emits. The game-service specs are
+live-verified on PC and console-confirmed on PS3; the PS3 confirmation ran against this
 server plus retail disassembly, not FromSoftware live traffic.
 
-Byte-order note worth flagging, since it is easy to get wrong: nearly everything is
+Byte order: nearly everything is
 big-endian, but `msg_index` is **little-endian** in both the TCP and UDP message headers, the
 reliable-UDP fragment `packet_counter` is little-endian, and the UDP message response header
 is little-endian where the TCP one is big-endian.

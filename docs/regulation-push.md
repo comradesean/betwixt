@@ -36,18 +36,17 @@ stamps versions, guards concurrency and logs intent. The pieces, all in
   A producer returns zero or more; **zero is the normal answer for a disabled
   feature**, which is what makes the schedule dynamic — turning something off
   removes its entries and the rest close up, still correctly spaced.
-- **`loginResourcePushes()`** (`regulationpush.go:211-220`) — asks every source
+- **`loginResourcePushes()`** (`regulationpush.go`) — asks every source
   what it wants sent at login and tags each push with its source name.
 - **`pushResource()` / `regulationPushEntries()` / `regulationDiffEntry()`**
-  (`regulationpush.go:139-207`) — envelope and version stamping. Every push, from
-  every source, is stamped with `RegulationPushVersionRequired` /
-  `RegulationPushVersionNew` (the latter defaults to the former when 0, so an
-  accepted push leaves the client's version where it was and the same config keeps
-  working on every later login) and carries the `start_at`/`end_at` sentinels
-  (2000-01-01 / 2100-01-01). One entry per push, always — the client accepts at
+  (`regulationpush.go`) — envelope and version stamping. Every push, from
+  every source, is stamped with `version_required` = `RegulationPushVersionRequired` and
+  `version_new` equal to it, so an accepted push leaves the client's version where it was and
+  the same config keeps working on every later login. Each push carries the `start_at`/`end_at`
+  sentinels (2000-01-01 / 2100-01-01). One entry per push, always — the client accepts at
   most one per pass (§4).
-- **`sendResourcePushes()`** (`regulationpush.go:95-136`) — sends the queue spaced
-  apart: first push after `RegulationPushDelaySeconds` (default 0), each
+- **`sendResourcePushes()`** (`regulationpush.go`) — sends the queue spaced
+  apart: first push after `RegulationPushDelaySeconds` (default 0, set in code), each
   subsequent one after `RegulationPushGapSeconds` (default 2, **fixed in code, not
   an env knob**). Logs the whole schedule before sending it ("resource push
   schedule" line: `feature=path@time`) — the server's account of intent is the
@@ -94,7 +93,7 @@ pipeline in §1; a producer never touches them.
 
 `path` is **the key the resource is registered under in the client's resource repository** — a
 bare file name, but a specific one. It is not the BND4 entry name and not the load-path
-template; the distinction cost one live test (the FMG below).
+template (the FMG below).
 
 **The two routes are asymmetric (CONFIRMED):**
 
@@ -104,13 +103,14 @@ template; the distinction cost one live test (the FMG below).
   registered key exactly (`regulation.fmg`). Two lookalikes are wrong:
   - the BND4 entry name (`regulationEnglish.fmg`) — that is how the file is stored;
   - the load-path template (`text:/Text/English/regulation.fmg`) — that is how it was found at
-    boot, not how it is keyed. The template string sits in the string pool right next to the
-    real key, which is exactly how it fooled the first attempt.
+    boot, not how it is keyed. The template string sits in the string pool a few hundred bytes
+    from the real key; a push to it is a silent miss (`tasks/regulation-push-038b.md`, "The
+    template string is not the key").
 - The registered key for the obelisk FMG is `regulation.fmg`, read out of live memory
-  2026-08-07 (`tasks/regulation-push-038b.md`, "SOLVED — the obelisk key").
+  2026-08-07 (`tasks/regulation-push-038b.md`, "The obelisk key").
 
 **Finding an unknown resource's key (the pointer-walk).** With the client running under
-RPCS3's debugger you can enumerate the repository and read every key directly — no guessing:
+RPCS3's debugger, the repository can be enumerated and every key read directly — no guessing:
 
 1. Repository: `repo = *( *(0x1E1D810) + 24 )`. Bucket count at `repo+8`; bucket array at
    `repo+20`, stride 20.
@@ -133,8 +133,8 @@ client, suspect this.
 1024-byte gate applies to the payload, not the destination (§4) — and the client dies at the
 next load. It crashed twice that way on 2026-08-06 (nine candidates in one login). PARAM
 probing is safe by contrast: the exact-size rule means a wrong destination is rejected before
-any copy. If you must discover a key, walk the repository (§3 above) or read the disassembly —
-do not spray.
+any copy. To discover a key, walk the repository (§3 above) or read the disassembly; never spray
+candidates.
 
 ---
 
@@ -144,14 +144,14 @@ do not spray.
 raw, in the resource's native byte order (big-endian throughout).
 
 **PARAM — exact size, reconstruct in code.** The applier compares payload length against the
-loaded resource's length and silently rejects any mismatch (`0x770DE4`). You may not add or
-remove rows; you rebuild the file with the same row count and layout, changing only the fields
-you mean to change. The working pattern (`eventchestparam.go`):
+loaded resource's length and silently rejects any mismatch (`0x770DE4`). Rows cannot be added
+or removed; the file is rebuilt with the same row count and layout, changing only the intended
+fields. The working pattern (`eventchestparam.go`):
 
 1. Reconstruct the stock file **in code** into fixed-size buffers (row size, header, index
    tail all as named constants — `svrEventLotRowSize`, `onlineEventRowSize`, `paramStringsTail`).
 2. Verify the reconstructed stock output **byte-for-byte against a real extraction** before any
-   modified copy leaves the tree. (The chest builders were verified against the operator's 0114
+   modified copy leaves the tree. (The chest builders were verified against a 0114
    extraction on 2026-12-20; the obelisk FMG against the stock `regulationEnglish.fmg` the same
    day.)
 3. Pin the layout with tests (`TestBuildOnlineEventParamLayout`,
@@ -164,7 +164,7 @@ the allocation the client made for it). The gate at `0x76A0F0` (Route A `0x76BB3
 bounds the **payload**, so a payload under 1024 can still overwrite a smaller destination if
 the path hits the wrong resource — which is the §3 hazard. Build the FMG from scratch with the
 header pinned to stock (`obelisk.go`: `obeliskHeader`, string table at `+0x14` → `0x28`, the
-applier relocates exactly that one field), enforce your own size ceiling in the builder
+applier relocates exactly that one field), enforce a size ceiling in the builder
 (`obeliskMaxBytes`; the live text is 489 characters — UTF-16BE, NUL-terminated), and pin the
 shape with `TestObeliskFMGStructure` + `TestObeliskFMGRejectsOversize`.
 
@@ -185,8 +185,8 @@ file and hope its size matches.
   (`0x770438` strictly-greater version test, `0x770454` recompute, `0x77049C` destroy-the-list)
   and destroys the list even when it rejects the entry. Two pushes in one frame: the second is
   silently dropped. This is why `sendResourcePushes` spaces them (default 2 s, code-fixed).
-- **`version_new` ≤ 999999** (`0x770418`), and it **defaults to `version_required`**
-  (`regulationpush.go:178-196`) so the holder never moves and the same config keeps working on
+- **`version_new` ≤ 999999** (`0x770418`), and it is **always sent equal to `version_required`**
+  (`regulationPushEntries`, `regulationpush.go`) so the holder never moves and the same config keeps working on
   every later login.
 - **`start_at` / `end_at` sentinels** — `regulationDiffEntry` stamps 2000-01-01 / 2100-01-01;
   a producer never sets them.
@@ -199,7 +199,7 @@ file and hope its size matches.
 
 ## 6. Verifying that a push landed
 
-The hard truth: **every client-side failure is silent by design**, and the failure modes are
+**Every client-side failure is silent by design**, and the failure modes are
 indistinguishable from outside — wrong size, wrong path, wrong version, wrong repository all
 look identical. In rough order of evidence quality:
 
@@ -213,27 +213,28 @@ look identical. In rough order of evidence quality:
 2. **Visible in-game effect.** The chest is the gold standard — it visibly resets and pays
    out. The obelisk text change is also proven end-to-end on screen (2026-08-07). Note the
    arming caveat: the chest's arm method may only fire when the object registers at map load,
-   so a fresh push does not refresh a player already standing in the room; they must leave and
-   return (`game.go:735-737`).
+   so a fresh push does not refresh a player already standing in the room; the player must leave
+   and return (`game.go:735-737`).
 3. **Memory-string probes for FMGs.** Display state is copied at map load, so a room already
    loaded reads "unchanged" on screen even after a successful push — the player must leave and
-   return to see the new text. For immediate verification, search guest memory for your UTF-16BE
+   return to see the new text. For immediate verification, search guest memory for the pushed UTF-16BE
    string instead (`memscan.exe -proc rpcs3.exe -utf16be "THE PUSH REACHED THE FMG"` found the
    live obelisk buffer at guest `0x312883F0`+0x28).
-4. **Server logs record intent only.** The "resource push schedule" line tells you what the
-   server *meant* to send; "regulation push sent" tells you it left the socket. Neither is an
+4. **Server logs record intent only.** The "resource push schedule" line records what the
+   server *meant* to send; "regulation push sent" records that it left the socket. Neither is an
    acceptance receipt.
 
 **For non-visual resources (weapon damage, shop inventory) there is no verification method
 today.** No visible surface, no counter, no string. Options, in order of preference: find a
 readable in-game surface for the edited value (a shop price that displays, a damage number on
 screen); probe the loaded resource buffer directly via the repository walk (§3) with memscan;
-or add a temporary debug read. State the gap honestly in the feature's docs rather than
-reporting a version bump as a success.
+or add a temporary debug read. Without one, the feature's docs record the gap; a version bump is
+not evidence of success.
 
 **Version number source.** `VERSION_REQUIRED` must equal the client's build number — 11500 on
-the test client — which only a debugger read of the holder produces; it is hardcoded as
-`DSO_REGULATION_PUSH_VERSION_REQUIRED` (`dso.env.example`). Do **not** look for it on the wire:
+the test client — which only a debugger read of the holder produces; it is configured as
+`DSO_REGULATION_PUSH_VERSION_REQUIRED` (`dso.env.example:68` sets 11500; the code default is 0,
+which passes only while the holder is unseeded). Do **not** look for it on the wire:
 the "client reports `regulation_version` via `0x03B8`" claim is contradicted by the PC corpus
 (`PlayerStatus` field 18 = `20200` = `calibration_version`, 169/169 captures) and is recorded
 as an open question in `tasks/regulation-push-038b.md` §"What to send".
@@ -269,12 +270,11 @@ is the rotation anchor knob, not a mode. Add a window type only if the feature n
 
 ---
 
-## 9. History
+## 9. No file-based push source
 
-A manual `regulation_file` push source (env-driven, arbitrary file off disk) existed and was
-**removed 2026-12-21**: code-built schedule-driven payloads made it redundant, its multi-path
-sweep was the crash pattern, and its failure modes were silent. The knobs, the rationale and
-the ~45-line resurrection recipe are in `tasks/regulation-push-038b.md` §"History: the manual
-push source (removed 2026-12-21)". Do not resurrect the knobs — add a `resourcePushSource`
-line and its producer, as §2 describes.
+A manual `regulation_file` push source (env-driven, arbitrary file off disk) was removed on 2026-12-21
+(commit 516c4b2). Code-built, schedule-driven payloads made it redundant, its multi-path sweep is the
+crash pattern in §3, and its failure modes were silent. The removed knobs and the reconstruction recipe
+are in `tasks/regulation-push-038b.md` §"History: the manual push source (removed 2026-12-21)". A new
+resource is a `resourcePushSources()` line and its producer (§2), not env knobs.
 

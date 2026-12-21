@@ -85,8 +85,8 @@ types:
         REPLY - msg_type 0, msg_index copied from the request, and a 16-byte
                 response header before the protobuf.
         PUSH  - unsolicited. msg_type 0x0320, msg_index 0xFFFFFFFF, and the real
-                push id in PROTOBUF FIELD 1. **RESOLVED 2026-08-07** - the PC
-                model does hold here. Driven end to end from this server (the
+                push id in PROTOBUF FIELD 1, as on PC (established
+                2026-08-07). Driven end to end from this server (the
                 banner, the regulation push and the bell toll all render on a
                 real console), and independently corroborated by captures of
                 FromSoftware's own live server, where every push arrives in
@@ -119,8 +119,8 @@ types:
         if: msg_type == 0
         doc: |
           Present ONLY on replies, which makes a reply's total header 28 bytes
-          against a push's 12. Missing that distinction is what let dsotool corpus
-          mis-place 42% of its output. An empty reply body is normal and common.
+          against a push's 12. An earlier dsotool corpus build that ignored the
+          distinction misplaced 42% of its output. An empty reply body is normal and common.
       - id: protobuf_body
         size-eos: true
         doc: |
@@ -176,13 +176,16 @@ enums:
   #
   # The alias blocks ARE individually resolved: ../../../protocol-map-ps3.md §5.2
   # (2026-08-05) gives exact opcode formulas for all 33, cross-checked against
-  # live capture 2026-08-08. The names below encode the resolved role and mode.
+  # live capture 2026-08-08. The names below encode role and mode.
   push_opcode:
     0x0389: management_text          # special-cased; banner, upper left, after login
     # CONFIRMED LIVE 2026-08-06: not DS3-only. Replaces one whole resource file in
     # the running client -- a param or an FMG -- applied on the next frame with no
-    # restart. field 2 must equal the client's BUILD version (11500 = 1.15), which
-    # nothing in the protocol reports; field 1 becomes its new version.
+    # restart. In each RegulationFileDiffData, version_required (field 2) must
+    # equal the holder's current version, read as 11500 on a v1.15 client; nothing
+    # in the protocol reports it, and whether it is the build number or the loaded
+    # regulation's version is open (tasks/regulation-push-038b.md:595-602).
+    # version_new (field 1) becomes the holder's version.
     0x038b: regulation_file_update    # special-cased; live resource replacement
     0x038c: player_info_upload_config  # special-cased; upload scheduling only
     0x039b: push_request_summon_sign
@@ -195,7 +198,7 @@ enums:
     # BreakIn registers SIXTEEN push handlers, 0x03B9-0x03C8: four message types
     # x four modes each. The PC reference's 0x03FB/0x03FC/0x03FD DO NOT EXIST in
     # this client - a server using them would never have a push dispatched.
-    # RESOLVED (§5.2.2, cross-checked by live capture 2026-08-08):
+    # Formula (§5.2.2, cross-checked by live capture 2026-08-08):
     # opcode = 0x03B9 + 4*mode + role, role 0=Target 1=Reject 2=Allow 3=Remove.
     # Mode 0 (0x03B9-0x03BC) is the quartet ordinary invasions exercise. Role 3
     # is registered but has NO handler - a RemoveBreakInTarget push on any of
@@ -219,7 +222,7 @@ enums:
     # Visitor registers NINE, 0x03C9-0x03D1: three message types x three modes.
     # The PC reference lists only the last three and claims 0x03C9 is an
     # unregistered bell push - on PS3 0x03C9 is the first Visitor alias.
-    # RESOLVED (§5.2.3): opcode = 0x03C9 + 3*mode + role, role 0=Visit
+    # Formula (§5.2.3): opcode = 0x03C9 + 3*mode + role, role 0=Visit
     # 1=RejectVisit 2=RemoveVisitor. All nine are live - no dead aliases.
     0x03c9: visit_mode0
     0x03ca: reject_visit_mode0
@@ -232,7 +235,7 @@ enums:
     0x03d1: remove_visitor_mode2
     # QuickMatch registers EIGHT, 0x03E0-0x03E7: four message types x two modes.
     # The PC reference lists only the four odd values.
-    # RESOLVED (§5.2.4, corrected 2026-08-05, confirmed by live capture):
+    # Formula (§5.2.4, confirmed by live capture):
     # opcode = 0x03E0 + 2*role + (1-mode) - MODE-INVERTED: mode 0 owns the ODD
     # aliases, mode 1 the EVEN ones. Role 0=Join 1=Reject 2=Allow 3=Remove.
     # All eight are live; every client registers both parities, so only the ROLE
@@ -246,10 +249,10 @@ enums:
     0x03e5: quick_match_allow_mode0
     0x03e6: quick_match_remove_mode1
     0x03e7: quick_match_remove_mode0
-    # NOT a session disconnect. That name came from the PC reference and was
-    # wrong: GetTypeName in this binary returns
-    # Frpg2RequestMessage.PushRequestNotifyRingBell, and it has been driven live
-    # -- a player outside the belfry, not in the session, heard the bell.
+    # PushRequestNotifyRingBell, not a session-disconnect push: GetTypeName in
+    # this binary returns Frpg2RequestMessage.PushRequestNotifyRingBell, and it
+    # has been driven live -- a player outside the belfry, not in the session,
+    # heard the bell (internal/server/game/bell.go:174-180).
     #
     # Body: {push_id, reporting_host_player_id, map_id_of_the_belfry_rung,
     # empty bytes}. Field 2 is the HOST who reported the ring after dying, not

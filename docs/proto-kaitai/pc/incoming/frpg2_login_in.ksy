@@ -49,9 +49,9 @@ types:
   packet_header:
     doc: |
       Frpg2PacketHeader. All fields big-endian. Note that the payload length is
-      carried TWICE, as a u4 and again as a u2. Our implementation validates the
-      u4 against the outer length and rejects the packet on mismatch, which is a
-      cheap way to catch a desynchronised stream; the u2 copy is written but not
+      carried TWICE, as a u4 and again as a u2. This server validates the u4
+      against the outer length and rejects the packet on mismatch
+      (internal/frpg/packet/packet.go:66-67), which catches a desynchronised stream; the u2 copy is written but not
       re-checked on read.
     seq:
       - id: send_counter
@@ -92,7 +92,7 @@ types:
           LITTLE-ENDIAN, unlike every other multi-byte field here. The server's reply
           copies this value verbatim, and that is the only way to associate a reply
           with its request - the reply's own msg_type is 0 (Reply), not the request's
-          type. Getting this byte order wrong is an easy and very confusing bug.
+          type.
       - id: protobuf_body
         size-eos: true
         doc: |
@@ -100,7 +100,7 @@ types:
             required string steam_id    = 1;  // on PS3 this carries the PSN online ID
             optional string f2          = 2;
             required uint64 app_version = 3;  // PC SOTFS = 17039619 (0x1040103)
-            // PS3 DS2 = 16912640 (0x1020000) as previously recorded - NOTE: that
+            // PS3 DS2 = 16912640 (0x1020000) as recorded - NOTE: that
             // decimal/hex pair is arithmetically inconsistent (0x1020000 =
             // 16,908,288; 16,912,640 = 0x1021100) and no decomp or capture
             // evidence backs either number. True PS3 value UNVERIFIED pending

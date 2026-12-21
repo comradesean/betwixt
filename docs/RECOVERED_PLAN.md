@@ -1,31 +1,30 @@
 # Plan: Modern Go Server for Dark Souls 3 / Dark Souls 2 (clean-room, packet defs from ds3os)
 
-**Historical document — superseded.** This plan was never built as written; the status line below
-is frozen where it stood. Two of its central structures never shipped: there is no `game.Manager`
-interface, and there is no `internal/games/` tree (no `ds3/` stub). What shipped instead is one
-game package (`internal/server/game`) with an opcode registry routing 66 opcodes. Kept for
-history — `docs/STATUS.md` is the current account.
-
-## Status
-READY FOR REVIEW.
+Original plan for Milestone 1, written 2026-08-04 (commit dc7dbc9) and kept as written apart from
+wording; `docs/STATUS.md` is the current account. M1 and its stretch goal CP4 were reached. Where the
+code diverged: there is no `game.Manager` interface and no `internal/games/` tree (no `ds3/` stub); one
+game package (`internal/server/game`) routes 66 opcodes through an opcode registry (`newRoutes`,
+`boot.go`). The login port is 50011, not 50050; the PS3 `Frpg2GameServerInfo` is 56 bytes, not 184. There
+is no `cmd/dsoclient` (merged into `dsotool authcheck`, commit 597ec77), no `test/e2e/`, no Dockerfile,
+and the patch subcommand is `dsotool ps3-patch`.
 
 ## Context
-The user wants a new game server implementation for Dark Souls 3 and Dark Souls 2 (SOTFS). The reference at `ref/ds3so/ds3os` (DS3OS, C++/CMake) is to be used **only for packet definitions** (its `Protobuf/` directory and wire-protocol knowledge) — not as a codebase to port. The new server should be built on modern 2026 standards and be easily portable via Docker.
+Goal: a new game server implementation for Dark Souls 3 and Dark Souls 2 (SOTFS). The reference at `ref/ds3so/ds3os` (DS3OS, C++/CMake) is to be used **only for packet definitions** (its `Protobuf/` directory and wire-protocol knowledge) — not as a codebase to port. The new server should be built on modern 2026 standards and be easily portable via Docker.
 
-## Decisions (confirmed with user)
+## Decisions
 - **Language:** Go
 - **Scope:** Core online play — auth/login handshake, blood messages, bloodstains, ghosts, summoning/invasions, matchmaking. Leaderboards/telemetry stubbed initially.
 - **Games:** DS2 and DS3 now (both **Frpg2** protocol), with the architecture designed to expand to **Demon's Souls** and **Dark Souls 1 (PtDE)** later. Shared abstractions from day one.
 - **Game selection = env toggle.** A single binary/Docker image; an environment variable (e.g. `DSO_GAME=DarkSouls2|DarkSouls3|DemonsSouls|DarkSouls1`) selects which game runs. Mirrors the reference's `GameType` config key but env-first for containers (still overridable via config file).
-- **Two protocol generations (key architectural point):** DS2/DS3 use FROM's **Frpg2** protocol (what the reference documents). **Demon's Souls and Dark Souls 1 use the older Frpg (v1) protocol** — different framing and crypto, and we have **no reference for them** in-repo. So the pluggable boundary is not just feature managers but the **entire protocol/transport family**. Each game registers: its protocol family (Frpg2 vs Frpg), its message dispatch table, and its own feature set. DeS/DS1 are "design the seams, implement later"; only DS2 (PS3) is built for M1.
-- **Milestone 1 (explicit user priority):** A successful **Dark Souls 2 logon on PS3** — a real DS2 PS3 client completes login → auth against the new Go server — before any other feature work begins. **PS3 is the primary M1 target; PC/Steam DS2 and DS3 follow later.**
-- **Test path:** **RPCS3 (PS3 emulator) first**, then a real jailbroken PS3. Acceptance gate is a real DS2 client (running under RPCS3) completing login+auth — not a synthetic emulator. (We may still build a Go client-emulator as an internal dev/CI accelerator, but it is not the milestone gate.)
+- **Two protocol generations (key architectural point):** DS2/DS3 use FROM's **Frpg2** protocol (what the reference documents). **Demon's Souls and Dark Souls 1 use the older Frpg (v1) protocol** — different framing and crypto, and **no reference for them** exists in-repo. So the pluggable boundary is not just feature managers but the **entire protocol/transport family**. Each game registers: its protocol family (Frpg2 vs Frpg), its message dispatch table, and its own feature set. DeS/DS1 are "design the seams, implement later"; only DS2 (PS3) is built for M1.
+- **Milestone 1 (first priority):** A successful **Dark Souls 2 logon on PS3** — a real DS2 PS3 client completes login → auth against the new Go server — before any other feature work begins. **PS3 is the primary M1 target; PC/Steam DS2 and DS3 follow later.**
+- **Test path:** **RPCS3 (PS3 emulator) first**, then a real jailbroken PS3. Acceptance gate is a real DS2 client (running under RPCS3) completing login+auth — not a synthetic emulator. (A Go client emulator may still be built as an internal dev/CI accelerator, but it is not the milestone gate.)
 - **Auth:** **no-op / pluggable validator first.** PS3 uses **PSN NP tickets, not Steam** — the validator accepts the ticket and extracts identity. Real validation is a later swap-in.
 
 ### PS3-specific constraints and unknowns (important)
-- The reference DS3OS is **PC/Steam-only**; its DS2 packet defs were reverse-engineered from the Steam build (app 335300). We assume PS3 ≈ PC DS2 protocol and **correct against RPCS3 packet captures** as differences surface. Unknowns to discover from captures: PS3 **app_version** (differs from Steam's 17039619 — make the version gate configurable/lenient during bring-up), NP-ticket format, any opcode deltas.
-- **Client redirection (the former blocker, now tractable):** we generate **our own RSA keypair** and must patch the DS2 client's embedded **server hostname** and **FROM's RSA public key** to point at our server and trust our key. On PC this is the loader/injector (`Source/Loader/Utils/PatchingUtils.cs` builds a ~520-byte ServerInfo blob: key at offset 0, hostname at offset 432 ≤85 bytes — a direct guide to the embedded blob format; `Source/Injector/Hooks/DarkSouls2/DS2_ReplaceServerAddressHook.cpp` shows the DS2 address mechanism). On PS3 the analog is an **RPCS3 `patch.yml` PPU patch** (and an EBOOT patch for the real console) that overwrites the same hostname + public-key bytes — requires locating those offsets in the PS3 EBOOT.
-- RPCS3 also gives us easy traffic capture (Wireshark / logging) to verify the protocol and iterate quickly.
+- The reference DS3OS is **PC/Steam-only**; its DS2 packet defs were reverse-engineered from the Steam build (app 335300). Working assumption: PS3 ≈ PC DS2 protocol, **corrected against RPCS3 packet captures** as differences surface. Unknowns to discover from captures: PS3 **app_version** (differs from Steam's 17039619 — make the version gate configurable/lenient during bring-up), NP-ticket format, any opcode deltas.
+- **Client redirection (the former blocker, now tractable):** the server generates **its own RSA keypair**, and the DS2 client's embedded **server hostname** and **FROM's RSA public key** must be patched to point at the server and trust that key. On PC this is the loader/injector (`Source/Loader/Utils/PatchingUtils.cs` builds a ~520-byte ServerInfo blob: key at offset 0, hostname at offset 432 ≤85 bytes — a direct guide to the embedded blob format; `Source/Injector/Hooks/DarkSouls2/DS2_ReplaceServerAddressHook.cpp` shows the DS2 address mechanism). On PS3 the analog is an **RPCS3 `patch.yml` PPU patch** (and an EBOOT patch for the real console) that overwrites the same hostname + public-key bytes — requires locating those offsets in the PS3 EBOOT.
+- RPCS3 also provides easy traffic capture (Wireshark / logging) to verify the protocol and iterate quickly.
 
 ## Findings (from exploration)
 
@@ -35,11 +34,11 @@ The user wants a new game server implementation for Dark Souls 3 and Dark Souls 
 - Persistence: SQLite, one schema for both games (Players, BloodMessages, Bloodstains, Ghosts, Rankings, Characters, Statistics, MatchingSamples, Bans, AntiCheat*). Bloodstains/ghosts default to memory-cache only.
 - Config: single `config.json` (`Source/Server/Config/RuntimeConfig.h`); `GameType` key switches DS3/DS2. DS2 matchmaking is **soul-memory-tier** based vs DS3's soul-level+weapon-level.
 - Build-time constants (`Source/Server/Config/BuildConfig.h`): DS2 SOTFS app version 17039619, Steam AppID 335300; DS3 114-116 / 374320.
-- Client connects via the DS3OS **Loader/Injector** (Windows) which injects a DLL to redirect hostname/port and supply the server's RSA public key. Discovery optionally via a Node master server (in-memory list, heartbeat POST). We can reuse the existing loader by mimicking the server side.
+- Client connects via the DS3OS **Loader/Injector** (Windows) which injects a DLL to redirect hostname/port and supply the server's RSA public key. Discovery optionally via a Node master server (in-memory list, heartbeat POST). The existing loader can be reused by mimicking the server side.
 - Reference Docker: 3-stage build, needs `steamclient.so` from steamcmd (Steam ticket validation), runs with `--net host`, bind-mounts `Saved/`.
 - DS2-specific code in reference: `Source/Server.DarkSouls2/` (`DS2_Game`, `DS2_Frpg2ReliableUdpMessage*`, `DS2_CellAndAreaId.h`, `Protobuf/Generated/DS2_*`).
 
-### Protocol layer (the part we take from the reference)
+### Protocol layer (the part taken from the reference)
 **Protobuf definitions** at `ref/ds3so/ds3os/Protobuf/` — proto2, LITE_RUNTIME, ~503 messages:
 - `Shared/Shared_Frpg2RequestMessage.proto` — the login/auth handshake messages (short file; both games).
 - `DarkSouls2/DS2_Frpg2RequestMessage.proto` (211 msgs) + `DS2_Frpg2PlayerData.proto` — DS2 in-game messages.
@@ -62,7 +61,7 @@ The user wants a new game server implementation for Dark Souls 3 and Dark Souls 
 3. `RequestGetAnnounceMessageList` (DS2 opcode `0x03EC`) → announcements (can be empty).
 4. `RequestUpdateLoginPlayerCharacter` (`0x03B6`) → returns a server character id.
 5. `RequestUpdatePlayerStatus` (`0x03B8`) → uploads the player status blob.
-Reaching step 5 is a clean "player is online at the bonfire" state. Milestone 1 targets steps 1-5 for a real DS2 SOTFS client (or our Go client emulator as a stand-in).
+Reaching step 5 is a clean "player is online at the bonfire" state. Milestone 1 targets steps 1-5 for a real DS2 SOTFS client (or the Go client emulator as a stand-in).
 
 ## Approach
 
@@ -93,7 +92,7 @@ internal/
 test/e2e/       in-process server + emulator, per-stage asserts
 tools/rpcs3/    patch.yml template + EBOOT-search README
 ```
-Key design choices: **one UDP socket** with `map[[8]byte]*client` demux (replies via `WriteToUDPAddrPort` preserve source port behind NAT); reliable-UDP modeled as one composed `Session` (not the reference's 4-level inheritance); **`auth_token` handled as `[8]byte`** never uint64 (correctness on big-endian PS3); proto2 `required` fields forced-set on our responses and, on inbound parse failure, dumped + field-walked with `protowire`.
+Key design choices: **one UDP socket** with `map[[8]byte]*client` demux (replies via `WriteToUDPAddrPort` preserve source port behind NAT); reliable-UDP modeled as one composed `Session` (not the reference's 4-level inheritance); **`auth_token` handled as `[8]byte`** never uint64 (correctness on big-endian PS3); proto2 `required` fields forced-set on server responses and, on inbound parse failure, dumped + field-walked with `protowire`.
 
 ### Libraries
 protobuf `google.golang.org/protobuf` + `buf` (managed mode injects `go_package`, protos stay pristine) · logging `log/slog` (+`tint` dev only) · config `koanf/v2` · SQLite later `modernc.org/sqlite` (cgo-free) · AES/zlib/subtle stdlib · tests `testing`+`go-cmp/protocmp`.
@@ -101,7 +100,7 @@ protobuf `google.golang.org/protobuf` + `buf` (managed mode injects `go_package`
 ### The four hard problems (condensed; full detail in the findings above)
 1. **AES-CWC-128 AEAD** (not in stdlib) — hand-port Gladman `cwc.c` integer path (~250 LOC): AES-CTR (counter at byte 12, pre-incremented) + 127-bit GF(2¹²⁷−1) polynomial hash over 12-byte blocks, AAD absorbed first zero-padded. **Validate against `Source/ThirdParty/aes_modes/testvals/cwc.1` (verified present, 15 vectors) before writing any networking.** `[2]uint64` accumulator via `math/bits`; constant-time tag compare.
 2. **RSA X9.31 encryption** (not in stdlib) — ~80 LOC: pad `0x6B ‖ 0xBB* ‖ 0xBA ‖ msg ‖ 0xCC` (or `0x6A ‖ msg ‖ 0xCC`), raw `m^d mod n` via CRT (`rsa.PrivateKey.Precomputed`), then `s=min(s,n−s)`. Public op mirrors for tests/emulator. OAEP (inbound) is stdlib SHA-1. Keys RSA-2048 PKCS#1 PEM; `public_exponent` configurable (65537 default; e=3 fallback if the PS3 client requires it). Golden-file tests vs OpenSSL. **Used exactly once per session** (login response), so surface is tiny.
-3. **Protobuf** — copy 3 protos verbatim (`Shared_Frpg2RequestMessage`, `DS2_Frpg2RequestMessage`, `DS2_Frpg2PlayerData`); buf managed mode; **commit generated code**; CI `make proto && git diff --exit-code`. Inbound parse failures dump raw bytes + `protowire` field-walk (our PS3 protocol-archaeology tool).
+3. **Protobuf** — copy 3 protos verbatim (`Shared_Frpg2RequestMessage`, `DS2_Frpg2RequestMessage`, `DS2_Frpg2PlayerData`); buf managed mode; **commit generated code**; CI `make proto && git diff --exit-code`. Inbound parse failures dump raw bytes + `protowire` field-walk (the PS3 protocol-archaeology tool).
 4. **zlib** — M1: **outbound compression OFF**, inbound ON (stdlib inflate ignores window size). Later outbound: hand-write `58 C3` header + raw `flate` level 7 + Adler-32, gated to 512–8192 bytes (8 KiB window).
 
 ### Auth (pluggable, PSN)
@@ -109,8 +108,8 @@ protobuf `google.golang.org/protobuf` + `buf` (managed mode injects `go_package`
 
 ### PS3 / RPCS3 workstream (parallel, off the Go critical path)
 - **Hostname:** RPCS3 *Network → IP/Hosts switch* maps the login hostname → server LAN IP (no binary edit). Real PS3: LAN DNS override.
-- **RSA public key (must patch):** generate our keypair; `dsotool rpcs3-patch` emits a `patch.yml` (keyed by RPCS3's `PPU-<hash>`) that overwrites FROM's **plaintext PEM** (verified: DS2 stores it as a searchable string, no TEA) with ours — equal-or-shorter overwrite. Real PS3: patch+re-sign EBOOT (deferred).
-- **Spikes (day 1):** (a) locate hostname + PEM offsets in the decrypted PS3 EBOOT (`strings`/`grep -abo`, map to VAs via `readelf -l`); (b) confirm RPCS3 can mint an NP ticket (`RPCN`→`Simulated`) — if not, M1 gate degrades to "passes GetServiceStatus" and we go to real hardware sooner.
+- **RSA public key (must patch):** generate the server keypair; `dsotool rpcs3-patch` emits a `patch.yml` (keyed by RPCS3's `PPU-<hash>`) that overwrites FROM's **plaintext PEM** (verified: DS2 stores it as a searchable string, no TEA) with the server's — equal-or-shorter overwrite. Real PS3: patch+re-sign EBOOT (deferred).
+- **Spikes (day 1):** (a) locate hostname + PEM offsets in the decrypted PS3 EBOOT (`strings`/`grep -abo`, map to VAs via `readelf -l`); (b) confirm RPCS3 can mint an NP ticket (`RPCN`→`Simulated`) — if not, the M1 gate degrades to "passes GetServiceStatus" and real hardware comes sooner.
 - **Bring-up leniency:** `enforce_app_version:false` (PS3 version unknown — log the real value), downgrade length checks to warnings, never disconnect on unhandled messages.
 
 ### M1 build order & checkpoints
@@ -133,11 +132,10 @@ Multi-stage `golang:1.25` → `distroless/static-debian12:nonroot`; `CGO_ENABLED
 Prove M1 end-to-end, offline first (CP0→CP4 are pure Go), then against a real client:
 
 ```bash
-cd /mnt/f/ClaudeHole/dso
 make proto && go vet ./... && go test ./... -race          # all green
 go test ./internal/crypto/cwc -run TestVectors -v          # CP0: the critical gate
 
-# keys (public PEM is what we patch into the client)
+# keys (the public PEM is what gets patched into the client)
 go run ./cmd/dsotool keygen --out ./data/keys --bits 2048
 
 # server + emulator (two shells) — the automated M1 proof

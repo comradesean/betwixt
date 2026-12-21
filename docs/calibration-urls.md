@@ -1,6 +1,6 @@
 # Calibration payload URLs — reference
 
-**This file is a link reference, nothing more.** Every calibration FromSoftware published for
+This file is a link reference. Every calibration FromSoftware published for
 Dark Souls II on PS3 (BLUS41045), with the address it was served from, its size and its SHA-1.
 How the files are *built* and *decrypted* is in [`regulation-format.md`](regulation-format.md);
 how they are *delivered to a client* is in [`STATUS.md`](STATUS.md).
@@ -16,14 +16,14 @@ source.
 http://frpg2-ps3-internal.s3-website-us-west-2.amazonaws.com/
 ```
 
-The same host `DSO_DNS` redirects. **A retail client only ever requests one of these URLs** —
-`contents_0101.bin`, hardcoded at EBOOT vaddr `0x17F9C00`, and the only FQDN in the binary
-besides `openssl.org`. Everything else here is an archive address: the client learns the
+This is the host `DSO_DNS` redirects (`dso.env.example:22`). **A retail client only ever requests
+one of these URLs** — `contents_0101.bin`, hardcoded at EBOOT vaddr `0x17F9C00`, and the only
+FQDN in the binary besides `openssl.org`. Everything else here is an archive address: the client learns the
 regulation filename from whichever manifest it is handed, which is what lets
 `DSO_CALIBRATION_VERSION` answer the frozen 0101 request with a later version's manifest.
 
 **Still live.** A HEAD on `contents_0101.bin` on 2026-08-05 returned `Last-Modified: Sun, 26 Jan
-2014` and an ETag matching our copy byte for byte — the bucket outlived the game servers. Only
+2014` and an ETag matching the mirrored copy byte for byte — the bucket outlived the game servers. Only
 that one URL was re-checked; the other nineteen are recorded from when the mirror was taken.
 
 ## The payloads
@@ -49,19 +49,18 @@ Dates are the server's `Last-Modified`, preserved as the mtime on the mirrored f
 Every `contents_NNNN.bin` is 640 bytes; the size column is the regulation.
 
 **The numbering has gaps.** No `0102`, `0103`, `0105` or `0106` was ever found at this host. They
-may never have shipped, or may have been pulled — either way, do not go hunting for them.
+may never have shipped, or may have been pulled.
 
-## Things worth knowing before picking a version
+## Picking a version
 
 - **`0104` reports the same version as `0101`** (stamp `00010100`), so applying it changes nothing
-  visible even though it alters seven params. A perfectly working delivery looks like a no-op.
+  visible even though it alters seven params. A working delivery of 0104 looks like a no-op.
 - **`0114` is the ceiling on a launch-disc install.** It downloads in full and then crashes RPCS3
   on `BLUS41045_v01.00` — an April 2015 payload in a different stamp format, expecting a matching
   title update. Nothing is written when it fails, so the install survives. Walk forward from the
   oldest and stop at the last one that boots.
 - **`0108` is the odd one.** It is 72 KB larger than `0107` published the same day, and `0109`
-  three days later is back to `0107`'s size — though not `0107`'s contents. Unexplained; recorded
-  in case it matters later.
+  three days later is back to `0107`'s size — though not `0107`'s contents. Unexplained.
 - Known version stamps, read from BND4+24 after decryption: disc `00010000`, 0101/0104
   `00010100`, 0107 `00010600`, 0110 `00010810`, 0114 `01001500`. The rest have not been read.
 

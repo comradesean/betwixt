@@ -11,14 +11,13 @@ doc: |
   *** CONFIRMED AGAINST LIVE PC TRAFFIC (2026-08-07). ***
   Nine sessions against FromSoftware's own servers were decrypted with keys pulled
   from the running client (see ../../../../tasks/pc-capture-decryption.md). The
-  corpus has since grown to 25,851 messages in 49 buckets across three capture
-  batches and 79 captures, with 3 failed datagrams in the whole set (an earlier
-  "~4,700 messages, 28 opcodes" was an estimate and is superseded; see
-  ../../../../tasks/live-capture-corpus.md). Every layer below was read off real
+  full corpus is 25,851 messages in 49 buckets across three capture batches and
+  79 captures, with 3 failed datagrams in the whole set
+  (../../../../tasks/live-capture-corpus.md). Every layer below was read off real
   datagrams.
 
   PS3 note: the PS3 game service is separately CONFIRMED on console (2026-08-05:
-  retail disassembly plus traffic from a real BLUS41045 driven against our own
+  retail disassembly plus traffic from a real BLUS41045 driven against this
   server - not FromSoftware live traffic). See ../../ps3/. This spec is the PC
   live-traffic verification; the layers below are believed shared.
 
@@ -181,13 +180,12 @@ types:
           written LITTLE-endian (the TCP response header holds the same values
           big-endian; they look alike in a hexdump only because the values are small).
 
-          DERIVE the offset from the header, never probe for it. dsotool corpus used to
-          trial-parse starting at 8, and offset 8 is msg_index -- four bytes of index
-          parse as valid protobuf often enough that 6,515 of 15,573 files, 42% of the
-          corpus, were written with the index prepended to their payload. Verified after
-          the fact: in every one of those files the first four payload bytes read as a
-          little-endian u32 equal the file's own index. The rule is simply
-          `12, or 28 when msg_type == 0`.
+          DERIVE the offset from the header, never probe for it. Probing did not work:
+          an earlier dsotool corpus build trial-parsed from offset 8, which is
+          msg_index, and four bytes of index parse as valid protobuf often enough that
+          6,515 of 15,573 files (42%) were written with the index prepended. In every
+          one of those files the first four payload bytes, read as a little-endian
+          u32, equal the file's own index. The rule is `12, or 28 when msg_type == 0`.
       - id: msg_type
         type: u4
         doc: |

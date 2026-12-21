@@ -16,12 +16,12 @@
 ## ⛔ DO NOT IMPLEMENT THESE FIVE OPCODES
 
 The PC/SOTFS map lists six as DS2 opcodes. **The v1.00 client contains no code for any of them,
-and five are still absent in v1.10.** Anyone working from the PC map will implement all six by
-default. Don't.
+and five are still absent in v1.10.** A server built from the PC map implements all six; the five
+below must not be implemented (`internal/server/game/opcodes_test.go:37-41`).
 
 | Opcode | PC/SOTFS name | v1.00 | v1.10 |
 |---|---|---|---|
-| `0x03FA` | `RequestGetRightMatchingArea` | **Absent** | ✅ **PRESENT — implement it** (`li r4,0x03FA` ×2; sent live at boot with `{1: MatchingParameter}`) |
+| `0x03FA` | `RequestGetRightMatchingArea` | **Absent** | ✅ **PRESENT — implemented** (`li r4,0x03FA` ×2; sent live at boot with `{1: MatchingParameter}`; `internal/server/game/matchingarea.go:33`, routed `boot.go:139`) |
 | `0x03FB` | `PushRequestBreakInTarget` | **Absent** | **Absent** |
 | `0x03FC` | `PushRequestRejectBreakInTarget` | **Absent** | **Absent** |
 | `0x03FD` | `PushRequestAllowBreakInTarget` | **Absent** | **Absent** |
@@ -29,11 +29,11 @@ default. Don't.
 | `0x0400` | `RequestGetAreaBloodstainList` | **Absent** | **Absent** |
 
 No `li r4` with any of the five remaining values exists anywhere in `.text` in either build. The
-BreakIn pushes live at **`0x03B9`–`0x03C8`** instead (§5.2) — a server that sends `0x03FB` will
-simply never be dispatched by a PS3 client. Full evidence in §6.3 / §6.4.
+BreakIn pushes live at **`0x03B9`–`0x03C8`** instead (§5.2) — a PS3 client never dispatches a
+`0x03FB` push. Full evidence in §6.3 / §6.4.
 
 **The real BreakIn rejection push is `0x03BA`** (mode 0; `0x03BE`/`0x03C2`/`0x03C6` for the other
-three invasion modes) — see §5.2, resolved 2026-08-05.
+three invasion modes) — see §5.2.2; sent by `internal/server/game/breakin.go:317-335`.
 
 ---
 
@@ -42,10 +42,11 @@ three invasion modes) — see §5.2, resolved 2026-08-05.
 > **BUILD VERSION — read this first.** Unless a section says otherwise, every address in this
 > document is from the **v1.00** disc EBOOT at
 > `games/DARK SOULS Ⅱ [BLUS41045]/PS3_GAME/USRDIR/EBOOT.elf` (30,756,464 B, net-module TOC
-> `0x1D2EFE0`). **The clients we test against run the v1.10 title update**, at
+> `0x1D2EFE0`). **The test clients run the v1.10 title update**, at
 > `dev_hdd0/game/BLUS41045/USRDIR/EBOOT.elf` (31,301,872 B, net-module TOC `0x1DB3530`).
 > Addresses do not carry over between builds and the opcode sets are not identical (`0x03FA`
-> is v1.10-only). §5.2 is dual-annotated for both builds; nothing else is.
+> is v1.10-only). §5.2 is dual-annotated for both builds; the `0x03EF` row in §4.1 and the §5.2.4
+> evidence list are v1.10; everything else is v1.00.
 
 **Tools:** `powerpc64-linux-gnu-objdump`, `readelf`, custom Python decoders. Full `.text` disassembly (`0x10230`–`0x17DFA54`, 251 MB) produced once and indexed.
 **The reference doc was not opened until the comparison section was written.**
@@ -54,14 +55,14 @@ three invasion modes) — see §5.2, resolved 2026-08-05.
 
 ## 0. Executive summary
 
-I recovered the game-service opcode table **from the binary**, not from a switch/jump table (there isn't one — see §6 negative results), but from the four *message-send / handler-register* helper functions and their call sites. The method was **independently validated against five byte-confirmed auth opcodes** before I trusted any game opcode (§2).
+The game-service opcode table was recovered **from the binary**, not from a switch/jump table (there is none — see §6 negative results), but from the four *message-send / handler-register* helper functions and their call sites. The method was **validated against five byte-confirmed auth opcodes** before any game opcode was trusted (§2).
 
-**Result: 105 opcodes**, spanning `0x0320` and `0x0386`–`0x03F9`. Nothing above `0x03F9`. The PC/SOTFS reference's `0x03FA`, `0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400` **do not exist in this binary**.
+**Result: 105 opcodes** in v1.00, spanning `0x0320` and `0x0386`–`0x03F9`; nothing above `0x03F9` in v1.00. The PC/SOTFS reference's `0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400` **do not exist in either build**; `0x03FA` is absent from v1.00 and present in v1.10 (§6.3).
 
 Headline contradictions vs. the PC-derived map:
 
 1. **BreakIn push opcodes are completely different.** Reference says `0x03FB/0x03FC/0x03FD`; PS3 registers a 16-opcode block at **`0x03B9`–`0x03C8`**. `0x03FB`–`0x03FD` appear nowhere.
-2. **Three PC-only "DS2 extras" are absent on PS3:** `0x03FA RequestGetRightMatchingArea`, `0x03FF RequestGetAreaBloodMessageList`, `0x0400 RequestGetAreaBloodstainList`. Strongly suggests these are SOTFS additions.
+2. **Three PC-only "DS2 extras" are absent from v1.00:** `0x03FA RequestGetRightMatchingArea` (added in v1.10, §6.3), `0x03FF RequestGetAreaBloodMessageList`, `0x0400 RequestGetAreaBloodstainList`. `0x03FF`/`0x0400` are absent from v1.10 too, which suggests they are SOTFS additions.
 3. **Five messages the reference calls "DS3-only" are present in DS2 on PS3:** `0x038D ServerPing`, `0x038E RequestMeasureUploadBandwidth`, `0x038F RequestMeasureDownloadBandwidth`, `0x03B5 RequestGetPlayerCharacterList`, `0x03B7 RequestBenchmarkThroughput`.
 4. **Four opcodes exist that the reference lists for neither game:** `0x0387`, `0x0388`, `0x038A`, `0x0390`.
 5. **Visitor and QuickMatch push blocks are supersets** of the reference's (9 and 8 aliases respectively, not 3 and 4).
@@ -69,16 +70,16 @@ Headline contradictions vs. the PC-derived map:
 
 ### 0.1 Live-capture confirmations of this table
 
-Confirmed against a real BLUS41045 client running against our server (these arrived *after* the
+Confirmed against a real BLUS41045 client running against this server (these arrived *after* the
 static analysis was complete, so they are independent checks of the method, not inputs to it):
 
 | Opcode | Message | Live behaviour |
 |---|---|---|
-| `0x0386` | `RequestWaitForUserLogin` | First message after the rUDP session establishes. Payload observed: protobuf `{1:"<psn-id>", 2:2, 3:0, 4:1, 5:2}`. Server replies `{1:steam_id, 2:player_id}`; client accepts. |
+| `0x0386` | `RequestWaitForUserLogin` | First message after the rUDP session establishes. Payload observed: protobuf `{1:"<psn-id>", 2:2, 3:0, 4:1, 5:2}`. Server replies `{1:psn_id, 2:player_id}`; client accepts. |
 | `0x03EC` | `RequestGetAnnounceMessageList` | Sent immediately after `0x0386`; 2-byte payload. |
 | `0x03B6` | `RequestUpdateLoginPlayerCharacter` | Request/response, with `character_id` allocation semantics — exactly as this table predicts. |
 
-Three-for-three against live traffic, on top of the six-for-six auth validation in §2.
+Three-for-three against live traffic, on top of the five-for-five auth validation in §2.
 
 Also confirmed live and unchanged from the existing notes: the reliable-UDP layer (7-byte header, magic `F5 02`, two packed 12-bit sequence counters, 1-byte opcode, trailing `0xFF`).
 
@@ -97,7 +98,7 @@ Also confirmed live and unchanged from the existing notes: the reliable-UDP laye
 | `0x01D1F068` (call it **TOC-A**) | 36,230 |
 | `0x01D2EFE0` (**TOC-B**) | 6,837 |
 
-**The entire Frpg2 network stack + protobuf runtime lives in the TOC-B group.** This matters enormously: a naive `lwz rD, disp(r2)` resolver that assumes one TOC base produces silent garbage. (I burned an hour on exactly that before catching it.) Verified: `lwz r0,-11156(r2)` at `0xF73E24` resolves under TOC-A to `0x1D1C4D4` (an EzState symbol table), not the login strings it superficially appeared to reference.
+**The entire Frpg2 network stack + protobuf runtime lives in the TOC-B group.** This matters enormously: a naive `lwz rD, disp(r2)` resolver that assumes one TOC base produces silent garbage. Verified: `lwz r0,-11156(r2)` at `0xF73E24` resolves under TOC-A to `0x1D1C4D4` (an EzState symbol table), not the login strings it superficially appeared to reference.
 
 ### 1.2 Protobuf is 2.5.0 LITE_RUNTIME
 
@@ -107,7 +108,7 @@ Also confirmed live and unchanged from the existing notes: the reliable-UDP laye
 
 There is **no serialized `FileDescriptorProto`** in the image — `grep -abo ".proto"` returns zero hits containing `Frpg2`. Consequence: **the opcode enum is not a protobuf enum in this build.** It is a C++ enum, materialised only as `li rX, imm` immediates at call sites. That is why no opcode array exists in `.rodata` (§6).
 
-### 1.3 The message-type name table (the key that unlocked everything)
+### 1.3 The message-type name table
 
 Because LITE_RUNTIME still generates `MessageLite::GetTypeName()`, every message class has a tiny function returning its fully-qualified name.
 
@@ -115,7 +116,7 @@ Because LITE_RUNTIME still generates `MessageLite::GetTypeName()`, every message
 - **212 `GetTypeName()` functions**, `0x15FEAA4` … `0x1601F64`, **exactly `0x40` bytes apart**, emitted in reverse `.proto` declaration order (`RequestQueryLoginServerInfo`, declared first, is last at `0x1601F64`).
 - **212 vtables**, first function slot at `0x1C5F948` and every `0x40` bytes thereafter. `GetTypeName` sits at vtable+8; three zero words precede each vtable.
 
-From this I built a complete map **vtable pointer → message class name**, and then found every `lwz rD, disp(r2)` that loads a message vtable pointer — i.e. every constructor / placement-new of a specific Frpg2 message, anywhere in the 30 MB image. That is the substrate for everything below.
+From this, a complete map **vtable pointer → message class name** was built, followed by every `lwz rD, disp(r2)` that loads a message vtable pointer — i.e. every constructor / placement-new of a specific Frpg2 message, anywhere in the 30 MB image. That is the substrate for everything below.
 
 **Confidence: high.** Every one of the 212 names resolves cleanly and the `0x40` stride is exact.
 
@@ -123,7 +124,7 @@ From this I built a complete map **vtable pointer → message class name**, and 
 
 ## 2. Validating the method against byte-confirmed ground truth
 
-Before trusting any game opcode I applied the identical technique to the **auth/login state machine**, whose opcodes are already byte-confirmed against the live client.
+Before any game opcode was trusted, the identical technique was applied to the **auth/login state machine**, whose opcodes are already byte-confirmed against the live client.
 
 Function `0x166DC88` (TOC-B) is the login task. Disassembly, in program order:
 
@@ -268,7 +269,7 @@ Message names come from the *nearest preceding* Frpg2 message-class vtable load 
 | `0x03EC` | R/R | `RequestGetAnnounceMessageList` | `0x1558870`; resp `0x155C2D4` — **confirmed live** |
 | `0x03ED` | M | `RequestNotifyKillPlayer` | `0x15654C4` |
 | `0x03EE` | M | `RequestNotifyRingBell` | `0x1566040` |
-| `0x03EF` | P | `PushRequestNotifyRingBell` | v1.10: reg `0x15CFCD8` (`li r4,0x3EF`); handler `0x15D0528` → `0x15D0630`; ctor `0x16418E4`, vtable `0x1CE1AE0`; `GetTypeName` confirms the name. Serializer `0x1634BA0`: `1 uint32`, `2 uint32`, `3 uint32`, `4 bytes`. **RECEIVE-SIDE DEAD:** the handler tests a listener at `manager+0x80`, nulled in the ctor (`0x15CFC9C`) and never assigned anywhere in either build, and the check precedes `ParseFromArray` — so the frame is dropped whole and no field value can matter. Field 1 is never read even if it were; 2 and 3 are copied with no comparison (no map check); 4 may be empty safely |
+| `0x03EF` | P | `PushRequestNotifyRingBell` | v1.10: reg `0x15CFCD8` (`li r4,0x3EF`); handler `0x15D0528` → `0x15D0630`; ctor `0x16418E4`, vtable `0x1CE1AE0`; `GetTypeName` confirms the name. Serializer `0x1634BA0`: `1 uint32`, `2 uint32`, `3 uint32`, `4 bytes`. **Received and acted on — confirmed live 2026-08-06** (a player outside the belfry heard a pushed toll; `internal/server/game/bell.go:174-180`). The body is inert: the consumer (v1.10 `0x6E4F14` / v1.00 `0x6AD174`) never reads payload or size and only sets a boolean latch the loaded map's script polls via `IsBellRung()` (`bell.go:202-214`). Field 1 is never read; 2 and 3 are copied with no comparison (no map check); 4 may be empty. Sent by `bell.go:397-402` |
 | `0x03F0` | R/R | `RequestGetTotalDeathCount` | `0x15675E0`; resp `0x1566E50` |
 | `0x03F1` | M | `RequestNotifyDeath` | `0x1564F04` |
 | `0x03F2` | M | `RequestNotifyOfflineDeathCount` | `0x1564D28` |
@@ -280,30 +281,25 @@ Message names come from the *nearest preceding* Frpg2 message-class vtable load 
 | `0x03F8` | R/R | `RequestGetPowerStoneRankingRecordCount` | `0x1567718`; resp `0x1566D20` |
 | `0x03F9` | M | `RequestNotifyDisconnectSession` | `0x15659D8` |
 
-## A note on "nothing in the binary does X"
+**Confidence: high** for every row that carries a message name and both a send and a response witness (≈80 rows). **Medium-high** for send-only rows. **Medium** for `0x03AA` (opcode certain, name inferred from the enclosing manager). `0x03EF` is
+**high**: its name was read directly off `GetTypeName`, and it is
+`PushRequestNotifyRingBell`, not a session-disconnect push. **Opcode certain / name unknown** for `0x0387`, `0x0388`, `0x038A`, `0x0390`. The three push blocks are resolved by role and mode in §5.2. `0x0389`, `0x038B` and `0x038C` are named and, for the first two, confirmed live.
 
-An analysis of `0x03EF` concluded the client could not receive it, because the listener pointer its
-handler checks appeared never to be assigned. A live test then had a player hear the bell, so the
-assignment plainly exists.
+### 4.1.1 Static negatives are hypotheses
 
-The post-mortem is worth keeping, because the failure was not a missed instruction form. The search
-found **1170** candidate store sites, filtered them with three heuristics down to ~40, triaged
-those, and reported the negative as exhaustive — in its own words, *"I never enumerated that set; I
-filtered it and reported the filtered negative as an exhaustive one."* A further 466 indexed stores
-were counted and never resolved at all.
+The `0x03EF` handler (v1.10 `0x15D0528`) tests a listener at `manager+0x80`. A
+static search reported that listener never assigned: it filtered 1170 candidate
+store sites with three heuristics down to ~40, triaged those, and left 466
+indexed stores unresolved. A live push then made a player outside the belfry
+hear the bell (`internal/server/game/bell.go:174-191`), so the assignment exists.
 
-So, for any future existence claim in this document:
+Rules for every existence claim in this document:
 
-- **Phrase the claim as what was actually tested.** "None of the ~40 sites surfaced by three
-  heuristics over 1170 candidates assigns it" is true and weak; "nothing anywhere assigns it" is
-  false and strong, and the strong version stops people testing.
-- **Say when indexed stores were not resolved.** They are a standing blind spot.
-- **A negative from static analysis is a hypothesis.** Where a runtime check is cheap — and on this
-  project it usually is, since we can trigger events on demand — the runtime check is the evidence.
-
-**Confidence: high** for every row that carries a message name and both a send and a response witness (≈80 rows). **Medium-high** for send-only rows. **Medium** for `0x03AA` (opcode certain, name inferred from the enclosing manager). `0x03EF` was
-in that category and is now **high**: its name was read directly off `GetTypeName`, and it is
-`PushRequestNotifyRingBell`, not the session-disconnect push it was previously guessed to be. **Opcode certain / name unknown** for `0x0387`, `0x0388`, `0x038A`, `0x0390`, and the three push blocks. `0x0389`, `0x038B` and `0x038C` are now named and, for the first two, confirmed live.
+- State what was tested: "none of the ~40 sites surfaced by three heuristics
+  over 1170 candidates assigns it", not "nothing assigns it".
+- State when indexed stores were not resolved; they are a standing blind spot.
+- Where a runtime check is available, the runtime check is the evidence; a
+  static negative is a hypothesis.
 
 ### 4.2 The "no response callback" set (M)
 
@@ -311,7 +307,12 @@ These 16 opcodes are sent via `0x1587DE8`, which — unlike `0x15899F0` — does
 
 `0x0320, 0x0391, 0x03A8, 0x03B8, 0x03D8, 0x03E8, 0x03E9, 0x03EA, 0x03EB, 0x03ED, 0x03EE, 0x03F1, 0x03F2, 0x03F6, 0x03F7, 0x03F9`
 
-**What I can say:** the PS3 client never parses a reply *body* for these. **What I cannot say:** whether the transport still expects a `Reply` frame (I did not locate the header serialiser — §6.6). Treat as **medium** confidence and a practical warning: the reference classifies most of these as request/response.
+The PS3 client never parses a reply *body* for these. The transport does not need a `Reply`
+frame either: the server routes 15 of the 16 as silent and sends nothing
+(`internal/server/game/boot.go:98,118,121-123,158-165,167-168`; `game.go:468-471`), and live
+clients reach in-game and play with them unanswered (`docs/proto-kaitai/ps3/README.md:65-67`).
+`0x0320` is answered with an empty `RequestSendMessageToPlayersResponse`
+(`internal/server/game/relay.go:80`). The reference classifies most of the 16 as request/response.
 
 ---
 
@@ -342,12 +343,8 @@ The map is populated by the 41 `0x1588900` calls. Two independent confirmations 
 
 Both sets match the reference's DS2 push numbers exactly. **Confidence: high.**
 
-### 5.2 The three large push *alias blocks* — **SOLVED**
+### 5.2 The three large push alias blocks
 
-> **This section was rewritten 2026-08-05.** The earlier text said the alias→message mapping
-> "could not be determined statically". That was wrong; it is fully determinable, and the
-> reason the earlier pass missed it is recorded at the end of this section so nobody repeats it.
->
 > **Addresses are given for both builds.** v1.00 = `PS3_GAME/USRDIR/EBOOT.elf` (30,756,464 B,
 > net TOC `0x1D2EFE0`); v1.10 = `dev_hdd0/game/BLUS41045/USRDIR/EBOOT.elf` (31,301,872 B,
 > net TOC `0x1DB3530`). **The two builds are byte-identical in logic here** — same masks, same
@@ -427,11 +424,9 @@ Visitor aliases**.
 
 #### 5.2.4 The mapping — QuickMatch `0x03E0`–`0x03E7` (CONFIRMED)
 
-> **CORRECTED 2026-08-05 (second pass).** This section previously said
-> `opcode = 0x03E0 + 2×role + mode`. **The venue parity is inverted**: mode 0 owns the ODD
-> aliases and mode 1 the EVEN ones. The correction is forced by a live capture (below) and
-> confirmed twice over in the binary. BreakIn (§5.2.2) and Visitor (§5.2.3) were re-checked
-> against their constructors and are **unaffected** — only QuickMatch was wrong.
+> `opcode = 0x03E0 + 2×role + mode` is wrong: the live capture (item 4 below) puts a mode-1
+> allow on `0x3E4`, and the constructor and relay builder (items 1–2) agree. BreakIn (§5.2.2)
+> and Visitor (§5.2.3) were re-checked against their constructors and are unaffected.
 
 QuickMatch is **mode-minor** (not role-minor like the others) **and mode-inverted**:
 
@@ -453,13 +448,13 @@ The jump table sends indices `{0,1}`, `{2,3}`, `{4,5}`, `{6,7}` to four targets.
 3. **`this+0x30` is the wire `mode`.** The `RequestRegisterQuickMatch` builder reads the same
    slot (`lwz r9,48(r30)` @ `0x15DD190`) straight into the request sent at
    `li r4,0x3D9` (`0x15DD264`).
-4. **Live capture.** A BLUS41045 v1.10 client duelling at Undead Purgatory — for which our
+4. **Live capture.** A BLUS41045 v1.10 client duelling at Undead Purgatory — for which this
    server decoded `mode = QuickMatchGameMode_Brotherhood (1)` out of its own
    `RequestRegisterQuickMatch` — relayed a **client-built** `PushRequestAllowQuickMatch`
    with `push_message_id = 996 = 0x3E4`. `0x3E4` is the even (mode-1) allow alias.
-   The old formula predicted `0x3E5`.
+   The formula `0x03E0 + 2×role + mode` predicts `0x3E5`.
 
-**Why the old formula still worked live.** Both manager instances are constructed
+**Why the other parity is accepted.** Both manager instances are constructed
 unconditionally, back to back, at `0x15C25E0` (`li r5,0`) and `0x15C25F4` (`li r5,1`), so every
 client has **all eight** aliases registered at all times. Both aliases of a role reach the same
 jump-table branch, and the venue is carried in the message body
@@ -476,26 +471,23 @@ the role is.**
 | 2 | `0x3E4` `0x3E5` | `Frpg2RequestMessage.PushRequestAllowQuickMatch` | jt→`0x1572D80`/`0x15E1048`; vt `0x1C60488`/`0x1CE2120`; `GetTypeName` `0x15FF5E4`/`0x16465E0`; str `0x1896F30`/`0x190C9D0` |
 | 3 | `0x3E6` `0x3E7` | `Frpg2RequestMessage.PushRequestRemoveQuickMatch` | jt→`0x1573120`/`0x15E13EC`; vt `0x1C60448`/`0x1CE20E0`; `GetTypeName` `0x15FF5A4`/`0x16465A0`; str `0x1896F00`/`0x190C9A0` |
 
-#### 5.2.5 Correction to the previously recorded group structure
+#### 5.2.5 Registration groups are per mode
 
-The old "four groups of four in call-site order" is **real but semantically inverted**. Those
-groups are **per-instance (mode) groups**, not per-message-type groups; each group contains one of
-*each* message type. Reading them as "four aliases of one type, take the leader" is what produced
-three wrong live-test candidates (`0x3BD`, `0x3C1`, `0x3C5` — all three are in fact
-`PushRequestBreakInTarget` for modes 1/2/3, which is exactly why an invader ignored them).
+The BreakIn registration call sites fall in four groups of four. Each group is one mode
+instance and contains one of *each* message type; it is not four aliases of one type.
+`0x3BD`, `0x3C1`, `0x3C5` are `PushRequestBreakInTarget` for modes 1/2/3, which is why a
+mode-0 invader ignored them in live testing.
 
 Within a BreakIn mode group the *call-site* order is Target, Reject, **Remove, Allow** (e.g. mode 0
 registers `0x3B9, 0x3BA, 0x3BC, 0x3BB`) — the last two are swapped relative to numeric order.
 Numeric order is the authoritative one: `+0` Target, `+1` Reject, `+2` Allow, `+3` Remove.
 
-#### 5.2.6 Why the earlier pass missed this
+#### 5.2.6 Method note: follow the callback
 
-The earlier conclusion ("the distinguishing state is passed through the callback object") was a
-half-truth that stopped one step early. All 16 registration nodes really are identical 16-byte
-`{vtable, this, member-fn OPD, adjust}` records differing only in the map key — but the
-*distinguishing state* is `this`, one of four manager instances, **and the callback re-derives the
-role from the opcode it is handed**. The mapping was never in the registration sites; it was always
-in the one shared callback. **Do not stop at the registration site — always follow the callback.**
+All 16 BreakIn registration nodes are identical 16-byte `{vtable, this, member-fn OPD, adjust}`
+records that differ only in the map key. The distinguishing state is `this`, one of four
+manager instances, and the shared callback re-derives the role from the opcode it is handed.
+The alias mapping is read from that callback, not from the registration sites.
 
 The reference explicitly notes DS3's QuickMatch pushes have "7 further aliases", so the alias
 mechanism is real and known — but the **DS2 alias values on PS3 do not match the PC reference's DS2 `.inc`**.
@@ -580,7 +572,7 @@ session exists (`0x18C4010` send, `0x18C45D0` receive, with `ID/Type/Ope/Data` r
 channel never touches the game server. Anything negotiated after the join, arena map included,
 travels there.
 
-**Gap now closed (2026-08-05).** Three `0x0320` captures from the SAME sender across THREE
+**Statue and map selection never reach the server.** Three `0x0320` captures from the SAME sender across THREE
 different statues at Undead Purgatory differ at exactly one byte offset — the trailing session
 counter — and are byte-identical everywhere else. Combined with the five byte-identical
 `RequestRegisterQuickMatch` payloads, **no part of the statue or map selection crosses the network
@@ -589,9 +581,9 @@ packets, which never touch this server.
 
 ---
 
-## 6. Negative results (please read these; they are load-bearing)
+## 6. Negative results
 
-1. **There is no opcode dispatch switch or jump table.** I scanned the entire image for runs of ≥24 consecutive plausible code addresses within a `0x30000` span: 13 candidates, all in `.data` regions that decode as float/audio data. I also scanned all data (`0x17D38E0`→EOF) for u32 values in `[0x300,0x4A0]`: **only 417 total**, none in an arithmetic progression consistent with an opcode table. **The opcode enum exists only as immediates in code.**
+1. **There is no opcode dispatch switch or jump table.** A scan of the entire image for runs of ≥24 consecutive plausible code addresses within a `0x30000` span found 13 candidates, all in `.data` regions that decode as float/audio data. A scan of all data (`0x17D38E0`→EOF) for u32 values in `[0x300,0x4A0]` found **only 417**, none in an arithmetic progression consistent with an opcode table. **The opcode enum exists only as immediates in code.**
 
 2. **The one large PPC switch in the net module is not the opcode dispatch.** Function `0x1586190`:
    ```
@@ -603,23 +595,13 @@ packets, which never touch this server.
    ```
    806-entry offset table at `0x1586254`, 92 distinct targets, index groups `0–4, 100–115, 200–206, 300–314, 400–408, 500–507, …`. That grouping is an **internal client job/state enum**, not the wire opcode space (which is `0x320`/`0x386`–`0x3F9`). Do not mistake it for the protocol table.
 
-3. **`0x03FA`, `0x03FB`, `0x03FC`, `0x03FD`, `0x03FE` appear nowhere as opcodes — *in v1.00*.** No `li r4` with those values exists anywhere in `.text`. The maximum `r4` constant across all 132 send/register call sites is `0x03F9`.
-
-   > **VERSION CAVEAT (added 2026-08-05).** This whole document was written against the **v1.00**
-   > EBOOT. **`0x03FA` does exist in the v1.10 title update** — `li r4,0x03FA` occurs twice there,
-   > zero times in v1.00 — and live v1.10 clients send it at boot with a 29-byte
-   > `{1: MatchingParameter}` payload (i.e. `RequestGetRightMatchingArea`). The scan method is
-   > sound; it was applied to the wrong build. Re-verify any negative result against
-   > `dev_hdd0/game/BLUS41045/USRDIR/EBOOT.elf` before relying on it. Note that
-   > `Frpg2RequestMessage.RequestGetRightMatchingArea` is **not** in the v1.00 `GetTypeName`
-   > string run (212 distinct `Frpg2RequestMessage.*` names, none containing "Matching" except
-   > `MatchingParameter`), which is consistent with the message being new in v1.10.
+3. **`0x03FA`–`0x03FE` appear nowhere as opcodes in v1.00.** No `li r4` with those values exists in the v1.00 `.text`; the maximum `r4` constant across all 132 send/register call sites is `0x03F9`. In v1.10, `0x03FA` exists: `li r4,0x03FA` occurs twice, and live v1.10 clients send it at boot with a 29-byte `{1: MatchingParameter}` payload (`RequestGetRightMatchingArea`; `internal/server/game/versions.go:43-53`). `Frpg2RequestMessage.RequestGetRightMatchingArea` is not in the v1.00 `GetTypeName` string run (212 names, none containing "Matching" except `MatchingParameter`), consistent with the message being new in v1.10.
 
 4. **`0x03FF` and `0x0400` are not opcodes here.** All `0x400` immediates in the net region are `li r8,0x400` / `li r5,0x400` (buffer sizes, at `0x1586F84`, `0x1587044`, `0x1587104`, `0x15871C4`, `0x1587284`, `0x1587344`, `0x1659F3C`, `0x1659F54`, `0x1679050`); the sole `0x3FF` (`0x1669834`) is `cmplwi cr7,r4,1023` in a boolean range predicate, not a dispatch.
 
 5. **Unused within the block:** `0x0399`, `0x03A3`, `0x03B4`, `0x03DF`. Also nothing in `0x0321`–`0x0385`.
 
-6. **I did not locate the 12-byte message-header serialiser**, so I can neither confirm nor contradict `header_size=12` / BE `msg_type` / LE `msg_index` from the binary. Two dead ends worth recording so nobody repeats them:
+6. **The 12-byte message-header serialiser was not located statically.** The layout (`header_size = 12`, BE `msg_type`, LE `msg_index`, plus a 16-byte `{0,1,0,0}` LE response header on replies) is confirmed from live traffic instead (`docs/proto-kaitai/ps3/README.md:32-37`; `internal/frpg/rudp/message.go:46-56`). Two dead ends:
    - There are **zero** byte-reverse instructions (`stwbrx`, `lwbrx`, `sthbrx`, `lhbrx`) in the whole `.text`. LE conversion, if any, is done with shifts, so that shortcut does not exist.
    - The `li rX,12` sites in the net module (`0x165F8C0`, `0x1663498`) are **not** header code — see §7.
 
@@ -629,7 +611,7 @@ packets, which never touch this server.
 
 ## 7. Bonus: the client's own default transport-parameter block
 
-Since `Frpg2GameServerInfo` carries **ten trailing u32 transport params from offset 16**, this is worth flagging. At `0x165F890`–`0x165F930` and again at `0x1663470`–`0x16634F0` the client builds **two adjacent 10×u32 blocks on the stack** before handing them to the connection setup:
+Since `Frpg2GameServerInfo` carries **ten trailing u32 transport params from offset 16**, the client's own defaults for them are relevant. At `0x165F890`–`0x165F930` and again at `0x1663470`–`0x16634F0` the client builds **two adjacent 10×u32 blocks on the stack** before handing them to the connection setup:
 
 `0x165F890` block 1 (stack `+112`…`+148`):
 `[16384, 16384, 20480, 20480, 128, 16384, 20480, 300000, 25000, 12]`
@@ -637,7 +619,7 @@ Since `Frpg2GameServerInfo` carries **ten trailing u32 transport params from off
 `0x165F890` block 2 (stack `+152`…`+188`):
 `[0x01000000, 0x01000000, 0x01100000, 0x01100000, 128, 16384, 20480, 20000, 300000, 15]`
 
-(`0x1663470` builds a near-identical pair with `163840` in place of `16384`.) These are almost certainly the client-side *defaults* for the same ten fields the server sends in the 56-byte `Frpg2GameServerInfo` struct — useful as a sanity range if any of those params turn out to matter. **Confidence: medium** (the 10-wide grouping and the timing are strong; I did not trace them into the struct).
+(`0x1663470` builds a near-identical pair with `163840` in place of `16384`.) These are almost certainly the client-side *defaults* for the same ten fields the server sends in the 56-byte `Frpg2GameServerInfo` struct; the server sends block 1 verbatim (`internal/server/auth/gameserverinfo.go:30-46`), and the first two are applied as `SO_SNDBUF`/`SO_RCVBUF` (`gameserverinfo.go:38-40`). **Confidence: medium** (the 10-wide grouping and the timing are strong; they were not traced into the struct).
 
 ---
 
@@ -645,7 +627,7 @@ Since `Frpg2GameServerInfo` carries **ten trailing u32 transport params from off
 
 ### 8.1 Confirmed (binary agrees with the PC-derived map)
 
-- **Auth message types** `0=Reply, 1=KeyMaterial, 2=GetServiceStatus, 3=ticket, 5=RequestQueryLoginServerInfo, 6=RequestHandshake` — six-for-six (§2). **High.**
+- **Auth message types** `0=Reply, 1=KeyMaterial, 2=GetServiceStatus, 3=ticket, 5=RequestQueryLoginServerInfo, 6=RequestHandshake` — the five non-zero types match §2; `0 = Reply` is the transport reply type. **High.**
 - **`0x0320 = RequestSendMessageToPlayers`, client→server.** Confirmed at two sites (`0x1575DFC`, `0x1597DA4`). **High.**
 - The reference's claim that `PushRequestAllowQuickMatch` / `PushRequestAllowBreakInTarget` are **"client-relayed only"** is directly visible: both `0x0320` send sites sit inside functions that construct exactly those two push classes (`0x1575B1C`, `0x1597C38`). **High.**
 - **`0x0386 RequestWaitForUserLogin`** — derived independently at `0x166FF4C` inside the login task that constructs `RequestWaitForUserLogin` (`0x166F494`); also confirmed by live capture. **High.**
@@ -659,51 +641,63 @@ Since `Frpg2GameServerInfo` carries **ten trailing u32 transport params from off
 | # | Reference says | Binary says | Confidence |
 |---|---|---|---|
 | 1 | BreakIn pushes are `0x03FB`/`0x03FC`/`0x03FD` | Those values **do not exist**. BreakIn registers **16** push handlers at `0x03B9`–`0x03C8` | **High** on the numbers; the reference's values would never be dispatched by a PS3 client |
-| 2 | DS2 has `0x03FA RequestGetRightMatchingArea` | **Absent** | High |
+| 2 | DS2 has `0x03FA RequestGetRightMatchingArea` | **Absent in v1.00**; present in v1.10 (§6.3) and routed by this server (`internal/server/game/boot.go:139`) | High |
 | 3 | DS2 has `0x03FF RequestGetAreaBloodMessageList` | **Absent** | High |
 | 4 | DS2 has `0x0400 RequestGetAreaBloodstainList` | **Absent** | High |
 | 5 | `0x038D ServerPing` is DS3-only | Present in DS2/PS3 as a full request/response pair | High |
 | 6 | `0x038E`/`0x038F` bandwidth measurement are DS3-only | Present in DS2/PS3, **same numbers**, request/response | High |
 | 7 | `RequestGetPlayerCharacterList` is DS3-only at `0x03A1` | Present in DS2/PS3 at **`0x03B5`** | High |
 | 8 | `RequestBenchmarkThroughput` is DS3-only at `0x03A3` | Present in DS2/PS3 at **`0x03B7`** | High |
-| 9 | `RegulationFileUpdatePushMessage` (`0x038B`) is DS3-only, never sent | PS3 DS2 **special-cases `0x038B`**, and we have **driven it live**: the client accepted a pushed resource and applied it mid-session | Certain — observed, not inferred |
+| 9 | `RegulationFileUpdatePushMessage` (`0x038B`) is DS3-only, never sent | PS3 DS2 **special-cases `0x038B`**, and this server **drives it live** (`internal/server/game/regulationpush.go:21`): the client accepted a pushed resource and applied it mid-session | Certain — observed, not inferred |
 | 10 | `0x03C9` is `PushRequestNotifyRingBell`, "not registered" | `0x03C9` **is** registered — as the first entry of the Visitor push block | High |
 | 11 | Visitor pushes are `0x03CF`/`0x03D0`/`0x03D1` | Those three exist, but they are the **last group of nine** (`0x03C9`–`0x03D1`) | High |
 | 12 | QuickMatch pushes are `0x03E1`/`0x03E3`/`0x03E5`/`0x03E7` | Those four exist, but so do `0x03E0`/`0x03E2`/`0x03E4`/`0x03E6` — **eight** total | High |
-| 13 | Only `0x0391` is "no reply" in DS2 | **16 opcodes** are sent with no response callback (§4.2) | Medium (see caveat) |
-| 14 | "~90 opcodes, roughly `0x0320`–`0x0463`" | **105 opcodes**, `0x0320` + `0x0386`–`0x03F9`. Nothing at or above `0x03FA` | High |
+| 13 | Only `0x0391` is "no reply" in DS2 | **16 opcodes** are sent with no response callback, and none needs a `Reply` frame (§4.2) | High (live) |
+| 14 | "~90 opcodes, roughly `0x0320`–`0x0463`" | **105 opcodes** in v1.00, `0x0320` + `0x0386`–`0x03F9`. Nothing at or above `0x03FA` in v1.00; v1.10 adds `0x03FA` | High |
 
 **New on PS3, present in neither the reference's DS2 nor DS3 tables:** `0x0387`, `0x0388`, `0x038A` (all three sent from function `0x16633A8` via `bl 0x1798AA0`), and `0x0390` (sent from `0x1667770`, the `NRLoggingMessage` builder).
 
-### 8.3 Neither source can currently answer
+### 8.3 Open questions
 
-- **What `0x0387`, `0x0388`, `0x038A`, `0x0390` are.** They are emitted from TOC-B net-module functions that contain no Frpg2 message-class construction in the reachable window, so the vtable trick yields nothing. Raising confidence would need dynamic tracing or reading the encrypted-blob layout at those call sites.
-- ~~**Which alias in each push block corresponds to which push message type**~~ — **RESOLVED 2026-08-05, see §5.2.** Static analysis *can* separate them; the mapping lives in the shared push callback, not in the registration sites.
-- **Whether the push transport opcode is `0x0320` with `msg_index = 0xFFFFFFFF`, as the reference claims.** The PS3 dispatcher (`0x158C138`) keys on a u32 that the *caller* has already deposited at `148(r1)`; I could not determine statically whether that u32 came from the transport header or from a parsed protobuf field. Both models are consistent with what I see. **This is an open question and I am explicitly not resolving it.**
-- **Whether the "M" opcodes still require a `Reply` frame on the wire.**
-- **The 12-byte message header layout** — not derivable from this pass (§6.6). The existing byte-confirmed facts remain the only source.
+- **What `0x0387`, `0x0388`, `0x038A`, `0x0390` are.** They are emitted from TOC-B net-module
+  functions that contain no Frpg2 message-class construction in the reachable window, so the
+  vtable trick yields nothing. None has been observed on the wire
+  (`tasks/remaining-opcodes.md` §C). Raising confidence needs dynamic tracing or reading the
+  encrypted-blob layout at those call sites.
+
+Answered since this analysis:
+
+- **Alias → push type:** §5.2.
+- **Push transport:** `0x0320` with `msg_index = 0xFFFFFFFF`, real id in protobuf field 1, as
+  the reference says. The dispatcher's u32 at `148(r1)` is therefore the protobuf field: every
+  push arrives under `0x0320`, yet the dispatcher separates `0x0389`/`0x038B`/`0x038C`. Confirmed
+  live on PS3 and in FromSoftware PC captures (`docs/proto-kaitai/ps3/README.md:38-39`); the
+  server sends this shape (`internal/frpg/rudp/message.go:15-18`, `:242-245`).
+- **"M" opcodes and `Reply` frames:** none needed (§4.2).
+- **12-byte message header:** confirmed from live traffic (§6.6).
 
 ---
 
-## 9. Suggested next steps, in value order
+## 9. Remaining work, in value order
 
-1. ~~Capture which of `0x03B9`–`0x03C8` the server must use~~ — **done statically, §5.2.** Use
-   `0x03BA` for `PushRequestRejectBreakInTarget` on a mode-0 invasion (`0x03BE`/`0x03C2`/`0x03C6`
-   for modes 1/2/3). Do **not** send a `RemoveBreakInTarget` push — the client has no handler.
-2. ~~Same for a visit and an arena match~~ — **done statically, §5.2.**
-3. Log what the client sends for `0x0387`/`0x0388`/`0x038A`/`0x0390` during boot — they fire early (the `0x0390` path is the `NRLoggingMessage` uploader, so it may be an opt-in telemetry channel you can safely stub).
-4. **Do not implement `0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400`.** No code for them in
-   either build. **`0x03FA` is the exception — it is absent in v1.00 but present and actively sent
-   in v1.10** (`RequestGetRightMatchingArea`); implement it, since the live clients are v1.10.
-5. Re-run every negative result in §6 against the **v1.10** EBOOT
-   (`dev_hdd0/game/BLUS41045/USRDIR/EBOOT.elf`, net TOC `0x1DB3530`). This document was written
-   against v1.00; the two builds differ.
+1. Identify `0x0387`/`0x0388`/`0x038A`/`0x0390`. The server logs any unhandled opcode with its
+   payload (`internal/server/game/game.go:472-478`). The `0x0390` path is the `NRLoggingMessage`
+   uploader, so it may be an opt-in telemetry channel a stub can absorb.
+2. Re-run the §6 negatives against the **v1.10** EBOOT
+   (`dev_hdd0/game/BLUS41045/USRDIR/EBOOT.elf`, net TOC `0x1DB3530`); except where marked, they
+   were measured on v1.00.
+
+Settled and implemented: the BreakIn reject push is `0x03BA` for mode 0 (`0x03BE`/`0x03C2`/`0x03C6`
+for modes 1/2/3) and no `RemoveBreakInTarget` push is sent (`internal/server/game/breakin.go:300-336`);
+visit and arena aliases follow §5.2 (`visitor.go:41-71`, `quickmatch.go:70-87`); `0x03FA` is routed
+(`boot.go:139`); `0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400` are never implemented
+(`internal/server/game/opcodes_test.go:37-41`).
 
 ---
 
 ## 10. `RequestQueryLoginServerInfoResponse` — PS3 wire format (decompiled)
 
-**This is a hard contradiction of the PC/SOTFS proto and it breaks LAN play if you follow the PC map.**
+**This is a hard contradiction of the PC/SOTFS proto: a PS3 client given the PC shape dials `0.0.0.0`, which breaks LAN play** (`internal/server/login/serverinfo.go:29-33`). This server emits the PS3 form (`serverinfo.go:43-61`).
 
 The PC reference proto (`Shared_Frpg2RequestMessage.proto:29`) declares:
 
@@ -834,8 +828,8 @@ what the schema implies and is smaller.
 
 **Confidence: high.** Sole-owner parser (no code folding), explicit wire-type gates, hardcoded
 expected tag `0x10`, a matching 4-byte/2-byte consumer split, and a swap-free `MakeSockAddrIn`.
-The one thing not proven exhaustively is that `ctx+0xE0`/`ctx+0xE4` have no other writer; I found
-only `0x166ACAC`/`0x166ACA8` within the login module.
+The one thing not proven exhaustively is that `ctx+0xE0`/`ctx+0xE4` have no other writer; only
+`0x166ACAC`/`0x166ACA8` were found within the login module.
 
 Note this is the **same convention as the 56-byte `Frpg2GameServerInfo`** (binary `u32` IP at offset
 8, `u16` port at 12, no swap) — the PS3 client is consistent: **it never parses an IP as a string.**

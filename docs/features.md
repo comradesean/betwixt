@@ -1,18 +1,18 @@
 # What the player sees, and which opcodes make it happen
 
 > **Purpose.** `docs/protocol-map-ps3.md` says what the wire carries. This document says what a
-> person sitting in front of a PS3 is *doing* when that traffic happens, and whether Lands Betwixt Reborn answers.
-> It is organised by feature, not by opcode, and it is deliberately blunt about where the mapping is
-> inference rather than fact.
+> player at a PS3 is *doing* when that traffic happens, and whether Lands Betwixt Reborn answers.
+> It is organised by feature, not by opcode, and marks where the mapping is inference rather
+> than fact.
 >
 > **Target: original Dark Souls II on PS3, BLUS41045.** Not Scholar of the First Sin, not DS1, not
 > DS3. Where an edition or patch changed a mechanic and it matters, it is called out.
 >
-> **One thing to get straight before reading:** the last old-gen patch, **1.10 (5 February 2015)**,
-> shipped to PS3/360/DX9-PC and backported a pile of things people call "SotFS changes" — most
-> importantly the **Agape Ring** and relaxed NG/NG+ matchmaking. `tools/rpcs3/dso.yml` carries a
-> patch block for v1.10, so **our target can be either side of that line**. "SotFS-only" and
-> "1.10-only" are different claims and this document keeps them apart.
+> **Patch 1.10 matters.** The last old-gen patch, **1.10 (5 February 2015)**, shipped to
+> PS3/360/DX9-PC and backported several changes commonly called "SotFS changes", including the
+> **Agape Ring** and relaxed NG/NG+ matchmaking. `tools/rpcs3/dso.yml` carries patch blocks for
+> v1.00 and v1.10, so the target can be either side of that line. "SotFS-only" and "1.10-only"
+> are different claims and this document keeps them apart.
 
 ## Rules this document follows
 
@@ -22,8 +22,8 @@
    fourteen places, and five opcodes it lists — `0x03FB`–`0x03FD`, `0x03FF`, `0x0400` — have no code
    at all in this binary. (`0x03FA` also appears in the PC map; on PS3 it exists from v1.10 on —
    see `versions.go` — and is routed.)
-3. **Inference is labelled.** Anything marked **INFERRED** is a bridge *this document* built between
-   a wiki fact and an opcode fact. Neither source states it outright.
+3. **Inference is labelled.** Anything marked **INFERRED** is a bridge between a wiki fact and an
+   opcode fact that neither source states outright.
 4. **Enum member names are PC-derived.** Message *class* names (`RequestCreateSign`) were recovered
    from the PS3 binary's own vtables. Enum *members* (`SignType_SmallWhiteSoapstone`,
    `VisitorType_BellKeepers`) were not — they come from the PC reference protos in
@@ -39,22 +39,21 @@
 | **Implemented, unconfirmed** | Code exists and unit tests pass, but no console has driven it. Usually because an unverified push alias sits in the path. |
 | **Not built** | No handler. The client's request goes unanswered. |
 
-An unanswered request/response opcode is **not** harmless: the client silently retries and **will not
-open other online UI while one is outstanding**. That is how several "broken menu" symptoms were
-eventually explained.
+An unanswered request/response opcode is **not** harmless: the client silently retries and **does not
+open other online UI while one is outstanding**. This explains several "broken menu" symptoms.
 
 ---
 
 ## 1. Blood messages
 
-**What the player does.** There is **no soapstone item for this in DS2** — writing a message is a
-menu function available from the moment you leave Things Betwixt. You open the pause menu, pick the
-message icon, and assemble a line from a fixed template plus a word list. **Each character may have
-ten messages placed at once**, and you can revisit your own to edit or delete and free a slot. Other
-players walking the same ground see the sigil, read it, and rate it. When a message of yours is rated
-positively you get a **partial health restore, wherever you are**, shown as a small point of light —
-and the amount scales with how many ratings that message has accumulated. That, and nothing else, is
-why every ledge in Drangleic is fenced with "try jumping".
+**What the player does.** DS2 has **no soapstone item for messages**: writing one is a menu
+function available from leaving Things Betwixt onward. The player opens the pause menu, picks the
+message icon, and assembles a line from a fixed template plus a word list. **Each character may
+have ten messages placed at once**, and can revisit its own to edit or delete one and free a slot.
+Other players walking the same ground see the sigil, read it, and rate it. A positive rating gives
+the author a **partial health restore wherever the author is**, shown as a small point of light,
+scaled by how many ratings that message has accumulated. That reward is why every ledge in
+Drangleic carries "try jumping".
 
 **Opcodes**
 
@@ -78,13 +77,14 @@ PS3** and is what proved the push transport model.
   only genuine free text server→client is `AnnounceMessageData`'s header/message and
   `ManagementTextMessage` — everything else is a PSN id or a template id.
 - The health restore is the *client's* reaction to the `0x03AA` push. The server only forwards.
-- **The ten-message cap is enforced client-side.** Our store has no per-character limit. A modified
-  client could flood the world; the reference has the same hole.
-- **Open question — negative ratings.** Wiki sources describe DS2 rating as positive *or* negative,
-  while `BloodMessageData` exposes only a `good` counter and our `EvaluateBloodMessage` handler
-  unconditionally increments. Either the client never sends a negative evaluation on this platform,
-  or we are silently converting downvotes into upvotes. `RequestEvaluateBloodMessage`'s payload has
-  never been examined for a sign or type field. Cheap to check in a log.
+- **The ten-message cap is enforced client-side.** The store has no per-character limit, so a
+  modified client could flood the world; the reference has the same hole.
+- **Negative ratings are not representable.** Wiki sources describe DS2 rating as positive *or*
+  negative, but `RequestEvaluateBloodMessage` carries only `online_area_id`, `cell_id` and
+  `message_id` (`proto/DS2_Frpg2RequestMessage.proto:247-251`) and `BloodMessageData` exposes only
+  a `good` counter, so `handleEvaluateBloodMessage` counts every evaluation as praise
+  (`internal/server/game/bloodmessage.go:134-166`). Whether the PS3 client offers a negative rating
+  at all is unverified; one logged payload from a downvote attempt settles it (gap 2).
 - `0x03AA`'s message *name* is inferred from the enclosing manager; the *opcode* is certain — a
   directly registered push handler at `0x158ECEC`, not an alias.
 - **`RequestGetAreaBloodMessageList` (`0x03FF`) does not exist here.** Area-wide message queries are
@@ -122,8 +122,8 @@ reference's default.
   `0x0393` serves the second on touch, and an unknown id must still get a reply with empty data, or
   the client retries forever over a stain that has simply expired from memory.
 - **SotFS pools multiple deaths at one spot into a single stain that plays every replay.** The
-  original build shows one death per stain, which is what our one-blob-per-stain model assumes. If
-  anyone ever targets SotFS, this is a schema-shaped difference, not a cosmetic one.
+  original build shows one death per stain, which is what the one-blob-per-stain model assumes. For
+  SotFS this is a schema-shaped difference, not a cosmetic one.
 - **`RequestGetAreaBloodstainList` (`0x0400`) does not exist on PS3.** SOTFS addition.
 
 ---
@@ -131,10 +131,10 @@ reference's default.
 ## 3. Ghosts — the drifting apparitions of other players
 
 **What the player does.** Nothing. Translucent phantoms of players who are online *right now* drift
-through your world, replaying their movement. They render in full detail — you can see the other
-player's actual armour and weapons, and near bonfires they resolve clearly enough to read their
-equipment and whether they are human. Non-interactive, on by default. In practice they are the
-game's live population indicator, which makes them a useful smoke test on a private server.
+through the world, replaying their movement. They render in full detail: the other player's actual
+armour and weapons are visible, and near bonfires they resolve clearly enough to read equipment and
+whether the player is human. Non-interactive, on by default. In practice they are the game's live
+population indicator, which makes them a useful smoke test on a private server.
 
 **Opcodes**
 
@@ -151,37 +151,40 @@ game's live population indicator, which makes them a useful smoke test on a priv
   resending an identical 1367-byte `RequestCreateGhostData` twice. An unanswered
   `RequestCreateGhostData` was what made the Message menu appear broken. This is the canonical
   example of why "harmless" unimplemented opcodes are not harmless.
-- Response field numbering is a trap: `ghosts` is field **3** and field 2 is skipped. Hand-rolling it
-  as field 2 produces a message the client silently ignores.
-- **The Name-engraved Ring biases which ghosts you see** toward players who chose the same god. That
-  is a matchmaking rule applied to `RequestGetGhostDataList`, and we ignore it — see §13.
+- Response field numbering is a trap: on PS3 `ghosts` is field **2**
+  (`proto/DS2_Frpg2RequestMessage.proto:962`). The PC/reference proto's field 3 makes the client
+  discard every list silently, because its parser tests only fields 1 and 2
+  (`tasks/remaining-features.md` §7b). `TestGhostListResponseWireTags`
+  (`internal/server/game/ghost_test.go:30`) asserts the wire bytes.
+- **The Name-engraved Ring biases which ghosts appear** toward players who chose the same god. That
+  is a matchmaking rule applied to `RequestGetGhostDataList`, and the server ignores it (§13).
 
 ---
 
 ## 4. Summon signs — ordinary co-op
 
-**What the player does.** You place a sign and wait to be pulled into a stranger's world.
+**What the player does.** A player places a sign and waits to be pulled into a stranger's world.
 
 - **White Sign Soapstone** (Mild-Mannered Pate, Forest of Fallen Giants). The full co-op item.
   **66m 40s**, minus time for every enemy the host kills, paused inside boss rooms. Pays a **Token of
   Fidelity** per boss cleared. **Cannot be used to enter an area whose boss is already dead** — this
   restriction is the entire reason the Small version exists.
-- **Small White Sign Soapstone** (locked chest above Cardinal Tower). A DS2 novelty. You arrive as a
-  **shade**, not a white phantom; the session is **8m 20s** with the screen darkening as a warning at
-  two minutes and one minute; **it works in areas whose boss is already dead**, and in areas with no
-  boss; and **you are sent home the instant the host walks through a fog gate**. Pays a Smooth &
-  Silky Stone regardless of outcome, and **does not** advance Heirs of the Sun or earn Tokens of
-  Fidelity.
-- **Heirs of the Sun** membership turns your white sign and your phantom **gold** and swaps the boss
-  reward to a Sunlight Medal.
+- **Small White Sign Soapstone** (locked chest above Cardinal Tower). A DS2 novelty. The summoned
+  player arrives as a **shade**, not a white phantom; the session is **8m 20s**, with the screen
+  darkening as a warning at two minutes and one minute; **it works in areas whose boss is already
+  dead**, and in areas with no boss; and **the shade is sent home the instant the host walks through
+  a fog gate**. Pays a Smooth & Silky Stone regardless of outcome, and **does not** advance Heirs of
+  the Sun or earn Tokens of Fidelity.
+- **Heirs of the Sun** membership turns the member's white sign and phantom **gold** and swaps the
+  boss reward to a Sunlight Medal.
 - **Red Sign Soapstone** (bought from Titchy Gren for 5,000 souls after joining the Brotherhood of
-  Blood; reusable, and it keeps working after you leave). Places a **red** sign — the host summons
-  you in as a hostile dark spirit for a consensual duel, which **incurs no sin**.
+  Blood; reusable, and it keeps working after leaving the covenant). Places a **red** sign: the host
+  summons its owner as a hostile dark spirit for a consensual duel, which **incurs no sin**.
 - **Dragon Eye** (Dragon Remnants: give Magerold the Petrified Egg). Places a dragon sign for a duel
   worth a Dragon Scale.
 - Red and white signs are **mutually exclusive** — placing one removes the other.
-- The host must be **human**; the person placing the sign need not be, and is restored to human on
-  being summoned. Cap: **2 friendly phantoms** in the original release, **3 in SotFS**.
+- The host must be **human**; the sign's owner need not be, and is restored to human on being
+  summoned. Cap: **2 friendly phantoms** in the original release, **3 in SotFS**.
 
 **Opcodes**
 
@@ -221,71 +224,62 @@ two consoles.
   steps out. Everything after that is peer-to-peer.
 - `0x0399` is unused within the block — the sequence is `0x0394`–`0x0398`, then `0x039A`.
 - **Sign types are not filtered by the server.** A red duelling sign and a white co-op sign go into
-  the same store and are listed to whoever asks for that cell; the client filters. Fine for two
-  players, wrong for a busy server — and note that the *game's* Soul Memory range differs per sign
-  type (§13), so type-blind listing is doubly wrong once matchmaking exists.
-- **The `SmallWhiteSoapstone` semantics are not modelled and probably should be.** Its whole point is
-  that it works where the boss is dead and the full soapstone does not. Neither our store nor the
-  client's request carries boss state, so this is presumably enforced entirely client-side — but it
-  is worth confirming, because if the server is expected to filter, small-soapstone co-op will look
-  subtly broken rather than obviously broken.
+  the same store and are listed to whoever asks for that cell; the client filters. That works for
+  two players and is wrong for a busy server. The game's Soul Memory range also differs per sign
+  type (§13), and sign listings carry no Soul Memory filter at all (`sign.go` has none;
+  `matchmaking.go` filters break-in and visitor lists only).
+- **`SmallWhiteSoapstone` semantics are not modelled.** Its point is that it works where the boss is
+  dead and the full soapstone does not. Neither the store nor the client's request carries boss
+  state, so the rule is presumably enforced client-side. Unverified: if the server is expected to
+  filter, small-soapstone co-op looks subtly broken rather than obviously broken.
 - **"Dragon Talon" is not the dragon-sign item.** It exists in DS2, but as a *key item* that opens
   the door to Shulva for the Crown of the Sunken King DLC — nothing multiplayer about it. The dragon
-  sign comes from the **Dragon Eye**. (One of our research passes claimed DS2 has no Dragon Eye; that
-  is wrong — the Dragon Remnants covenant hands one out, and it has its own documented Soul Memory
-  range and 25-minute timer.)
+  sign comes from the **Dragon Eye**, which the Dragon Remnants covenant hands out; it has its own
+  documented Soul Memory range and 25-minute timer.
 - `awareOf` tracking exists so a removed or disconnected host's sign vanishes from other worlds
   immediately rather than at the next poll.
 - **`RequestGetRightMatchingArea` (`0x03FA`) exists on PS3 from v1.10 on.** The v1.00 binary has no
-  code for it, and it sat on the "nonexistent" list until two v1.10 clients were seen sending it at
-  boot. The area-matching path is built regardless (`matchingarea.go`, routed in boot.go): answering
-  a v1.10 opcode is harmless to a v1.00 client, which never sends it. See `versions.go`.
+  code for it; v1.10 clients send it at boot. It feeds the bonfire warp screen's population
+  highlight (*Not gaps*) and is answered by `matchingarea.go`, routed in `boot.go`. Answering a
+  v1.10 opcode is harmless to a v1.00 client, which never sends it. See `versions.go`.
 
 ---
 
 ## 5. Invasions
 
-**What the player does.** You use a **Cracked Red Eye Orb** — consumable, and DS2 has **no unlimited
-Red Eye Orb at all**, in any edition, which was one of the loudest complaints about its PvP. You need
-to be human, in a PvP-enabled area. The invasion lasts fifteen minutes; killing the host pays a Token
-of Spite and about 10% of their level-up cost in souls, and **accrues sin**. In NG+ Titchy Gren sells
-Cracked Red Eye Orbs without limit, which is as close to unlimited invading as the game gets.
+**What the player does.** An invader uses a **Cracked Red Eye Orb** — consumable; DS2 has **no
+unlimited Red Eye Orb at all**, in any edition, one of the loudest complaints about its PvP. The
+invader must be human, in a PvP-enabled area. The invasion lasts fifteen minutes; killing the host
+pays a Token of Spite and about 10% of the host's level-up cost in souls, and **accrues sin**. In
+NG+ Titchy Gren sells Cracked Red Eye Orbs without limit, which is as close to unlimited invading as
+the game gets.
 
-The **Cracked Blue Eye Orb** is the mirror image: Blue Sentinels only, and it hunts a player carrying
-**sin** rather than a random target. It pays no souls.
+The **Cracked Blue Eye Orb** is the mirror image: Blue Sentinels only, and it hunts a player
+carrying **sin** rather than a random target. It pays no souls.
 
-On the receiving end: **you can be invaded while hollow in DS2**, unlike DS1 — hollow hosts are just
-lowest priority in the queue. You cannot be invaded at a bonfire. Burning a Human Effigy blocks
+On the receiving end, **a hollow host can be invaded in DS2**, unlike DS1; hollow hosts are only
+lowest priority in the queue. A host at a bonfire cannot be invaded. Burning a Human Effigy blocks
 invasions in that area for about thirty minutes, and killing the area boss does it permanently and
 for free — **except in the belfries, where neither works** (§6).
 
-> **Two invadability rules the protocol never carries.**
+> **Two invadability rules the server does not model.**
 >
-> - **The red invasion cap is client-side, and it scales with the release.** The server never counts
->   how many phantoms a host's world already holds — it will broker a second red invasion into a
->   world that already has one, and the game decides who gets in. DS2 allows **two** hostile
->   phantoms at once in SotFS (community consensus; two simultaneous guests were observed in our own
->   captures, `tasks/invasion-timeline.md` rows 51/52, though both were Bell Keeper kind), against a
->   stricter original release — the same 2→3 scaling the game applies to friendly phantoms (§4) and
->   Bell Keeper greys (§6). **INFERRED** for the original's exact red cap; the not-gaps list already
->   records the cap itself as a client-side rule invisible to the protocol.
+> - **The red invasion cap is client-side, and it scales with the release.** The server brokers
+>   invasions statelessly and never counts how many phantoms a host's world holds, so it will
+>   broker a second red invasion into a world that already has one; the game decides who gets in.
+>   SotFS allows **two** hostile phantoms at once (community consensus; two simultaneous guests
+>   appear in the capture corpus, `tasks/invasion-timeline.md` rows 51/52, both Bell Keeper kind
+>   14). The limit also rises as co-op phantoms are summoned (wiki.gg PvP), the same 2→3 scaling
+>   the game applies to friendly phantoms (§4) and Bell Keeper greys (§6). **INFERRED** for the
+>   original release's exact red cap; the wiki gives no formula. Modelling it needs per-host world
+>   occupancy built from the session join/leave notifies (`0x03E8`/`0x03E9`, `0x03EA`/`0x03EB`).
 > - **Dried Fingers resets the invasion cooldown.** DS2 runs an invisible timer after an invasion
->   ends: the host cannot be invaded again until it expires. **Dried Fingers** (item `62000000`)
->   resets that timer immediately — in DS2 it is *not* a cap-raiser, which is what DS1's Dried Finger
->   was. The wire presence is `ItemUsingInfo.using_dried_fingers` on the `0x03B8` status blob, which
->   `matchmaking.go` captures in its diagnostic sweep but nothing gates on. We do not model the
->   cooldown at all: a host who was just invaded can be offered again at once.
-
-- **Red invasion cap scales with co-op phantoms.** Real DS2 mechanic: typically one red phantom per
-  host, but the limit rises as co-op phantoms are summoned (wiki.gg PvP). Not implemented — server
-  brokers invasions statelessly with zero occupancy tracking. To implement: per-host world occupancy
-  using session join/leave notifies (0x03E8/0x03E9, 0x03EA/0x03EB). Label formula **INFERRED** (wiki
-  gives no exact numbers).
-- **Dried Fingers resets the invasion cooldown timer.** Real DS2 mechanic: once invaded, a timer must
-  expire before the player can be invaded again; Dried Fingers resets it so you can be invaded
-  sooner. Unlimited uses. Distinct from DS1's Dried Finger (which raises the invader cap). Server
-  support: parsed as diagnostic mirror only (matchmaking.go:244), NOT enforced. To implement:
-  per-player invasion timestamps, cooldown-window model. Duration **UNVERIFIED**.
+>   ends: the host cannot be invaded again until it expires. **Dried Fingers** (item `62000000`,
+>   unlimited uses) resets that timer immediately; in DS2 it is *not* a cap-raiser, which is what
+>   DS1's Dried Finger was. The wire presence is `ItemUsingInfo.using_dried_fingers` on the `0x03B8`
+>   status blob, which `matchmaking.go:244` logs in its diagnostic sweep and nothing gates on. The
+>   cooldown is not modelled: a host who was just invaded can be offered again at once. Duration
+>   **UNVERIFIED**.
 
 **Opcodes**
 
@@ -299,12 +293,12 @@ for free — **except in the belfries, where neither works** (§6).
 | `0x0320` | `RequestSendMessageToPlayers` — carries the host's "allow" back to the invader | M / relay |
 | `0x03ED` | `RequestNotifyKillPlayer` | M |
 
-`BreakInType` on the request (schema-derived names): `0 = RedEyeOrb`, `1` = the Dark Chasm of Old
-variant, `2 = BlueEyeOrb`. **BreakInType=1 is now live-backed:** the Dark Chasm test 2026-08-05
-pushed `0x03BD`, and `breakInPushIDFor` uses the RAW `BreakInType` as mode, so `0x3BD` = mode 1,
-role 0. The PS3 client requests BreakInType 1 for chasm invasions. Session kind 7 = Dark Chasm
-break-in (`telemetry.go:84`). This upgrades the earlier guess from speculation to live evidence +
-wiki corroboration. Keep **INFERRED** label (no binary string names mode 1).
+`BreakInType` on the request (schema-derived names): `0 = RedEyeOrb`, `2 = BlueEyeOrb`; the proto
+enum has no member for `1` (`proto/DS2_Frpg2RequestMessage.proto:851-857`). **`1` is the Dark
+Chasm of Old variant — INFERRED**, since no binary string names mode 1: a Dark Chasm invasion on
+2026-08-05 sent BreakInType 1 and drew push `0x03BD` (mode 1, role 0; `breakInPushIDFor` uses the
+raw `BreakInType` as the mode), and the session arrived as kind 7, chasm break-in
+(`telemetry.go:84-86`). Wiki descriptions of the chasm agree.
 
 **Status in Lands Betwixt Reborn: Working.** `internal/server/game/breakin.go` plus `relay.go`. A real invasion
 completed between two consoles.
@@ -332,48 +326,48 @@ completed between two consoles.
 - **The chasm variant is why the area filter is coarse.** The Dark Chasm of Old is one 8-digit area
   (`40030000`) spread over three cells, and a Cracked Red Eye Orb reaches any of the three chasms in
   a single use — so target matching compares the coarse area id and never the cell. A cell filter
-  broke cross-chasm invasions twice before that was understood, and the break-in push must carry the
-  **host's** cell, not the invader's, or the host's client refuses the invasion in ~100 ms. The
-  Abyss Phantom variant also explains the second session kind: chasm break-ins arrive as kind 7,
-  ordinary red-orb break-ins as kind 5.
+  breaks cross-chasm invasions, and the break-in push must carry the **host's** cell, not the
+  invader's, or the host's client refuses the invasion in ~100 ms. The Abyss Phantom variant also
+  explains the second session kind: chasm break-ins arrive as kind 7, ordinary red-orb break-ins as
+  kind 5.
 - **Abyss invasion.** Dark Chasm of Old is the Pilgrims of Dark covenant area — three chasms (cells
   `400310`/`400320`/`400330`). Multiplayer items used inside invade as an **ABYSS SPIRIT**. Area
   enemies hostile to Abyss Spirits; all Abyss Spirits hostile to each other; sessions can hold 6
-  players. Cross-chasm brokering works via area-level filter. Type 1 flows through as pass-through
-  but unnamed (proto enum has no member for 1). To fully support: name the enum member, verify no
-  server-side Abyss-specific behaviour needed, the 6-player cap rides on the red invasion cap's
-  occupancy work above.
+  players. Cross-chasm brokering works via area-level filter. Type 1 passes through unnamed (the
+  proto enum has no member for 1). Open: whether any server-side Abyss-specific behaviour is
+  needed; the 6-player cap depends on the occupancy model above.
 - **`PushRequestAllowBreakInTarget` is never sent by the server.** The host's client serialises it
-  itself and tunnels it through `0x0320`. Invasions timed out for a while even though the break-in
-  push was landing, purely because that relay went unhandled. Any invasion-adjacent feature should
-  assume the same shape.
-- `pushBreakInRejected` assumes `breakInPushID + 1`. **A declined invasion may silently fail to
-  notify the invader.** This is a minutes-long live test and the cheapest open item in the project.
+  itself and tunnels it through `0x0320`. With that relay unhandled, invasions time out even though
+  the break-in push lands. Any invasion-adjacent feature has the same shape.
+- **A declined invasion is untested.** `pushBreakInRejected` sends the role-1 alias, `0x03BA` for
+  mode 0 (`breakin.go:311-325`), overridable with `DSO_BREAKIN_REJECT_PUSH_ID`. If that alias is
+  wrong, a declined invasion silently fails to notify the invader. A minutes-long live test settles
+  it (`tasks/remaining-opcodes.md` §F item 1).
 - `0x03ED` is the *killer's* report of a death the victim already reported with `0x03F1`. Counting
-  both doubles every PvP death — our capture shows the pair arriving 55 ms apart from two consoles.
-  We deliberately do not count it.
+  both doubles every PvP death — a capture shows the pair arriving 55 ms apart from two consoles.
+  The server does not count `0x03ED` (`TestNotifyKillPlayerDoesNotCount`,
+  `internal/server/game/deathcount_test.go:125`).
 - **The Crushed Eye Orb is not an invasion in the protocol sense.** It is a scripted, single-use NPC
   invasion against Licia of Lindeldt in the Majula rotunda. No second player is involved, so it
-  should produce no BreakIn traffic at all. Worth knowing so nobody hunts for an opcode for it.
-- **Sin does have a representation: `StatsInfo.sinner_points` on the status blob**, in a sub-message
-  the profile used not to read. The Cracked Blue Eye Orb gate enforces it server-side — the client
-  does not. See gap 2 (resolved) and `breakin.go`.
+  produces no BreakIn traffic and has no opcode.
+- **Sin is `StatsInfo.sinner_points` on the status blob.** The Cracked Blue Eye Orb gate enforces it
+  server-side, because the client does not (`breakin.go`; *Not gaps*).
 
 ---
 
 ## 6. Covenant auto-summons — pulled into a world without a sign
 
 This is what the protocol calls **Visitor**: three distinct covenant mechanics sharing one message
-family. None involves placing a sign. You equip a ring, go about your business, and the game moves
+family. None involves placing a sign: a member equips a ring and plays on, and the game moves
 somebody.
 
 **What the player does.**
 
-- **Bell Keepers** — join the marionette in **Belfry Luna** (Lost Bastille, Servants' Quarters) or
+- **Bell Keepers** — joined at the marionette in **Belfry Luna** (Lost Bastille, Servants' Quarters) or
   **Belfry Sol** (Iron Keep, Ironhearth Hall); both entrances need a Pharros' Lockstone.
 
-  > **Which side is which — get this right before touching the code.** The two roles are
-  > asymmetric and trivially swapped in one's head, and doing so has already produced a real bug.
+  > **Which side is which.** The two roles are asymmetric and easy to swap; swapping them produced a
+  > bug.
   >
   > | | **DEFENDER** | **TRESPASSER** |
   > |---|---|---|
@@ -382,45 +376,44 @@ somebody.
   > | Role | is **summoned to** the trespasser, as a grey spirit | is **invaded** |
   > | On the wire | offered as a target in the visitor list | **sends `RequestGetVisitorList`**, on entering the zone |
   >
-  > So the *trespasser* is the requester. The defender never asks for anything — they are the
-  > answer. Saying "the trespasser is summoned" is backwards and will send you looking for a
-  > position check on the wrong player.
+  > The *trespasser* is the requester; the defender never asks for anything. "The trespasser is
+  > summoned" is backwards and points a position check at the wrong player.
 
-  Wearing the **Bell Keeper's Seal**, you are auto-summoned as a **grey spirit** into the world of
-  anyone trespassing in either belfry. **No healing items**, and you **cannot unequip the ring
+  A member wearing the **Bell Keeper's Seal** is auto-summoned as a **grey spirit** into the world
+  of anyone trespassing in either belfry. **No healing items**, and the ring **cannot be unequipped
   mid-invasion**. Ten-minute timer. Winning pays a Titanite Chunk (~83%) or better; ranks at
-  10 / 30 / 100 trespassers. From the victim's side, entering a belfry online *will* get you
-  invaded — human status is irrelevant and burning an effigy does not help. **Two grey phantoms at
+  10 / 30 / 100 trespassers. On the trespasser's side, entering a belfry online gets the player
+  invaded: human status is irrelevant and burning an effigy does not help. **Two grey phantoms at
   once in the original release, three in SotFS.**
 
-  **The defender can be almost anywhere, but not everywhere.** An earlier version of this line said
-  "almost anywhere ... standing in or near a belfry only biases which one", and that "almost" is
-  carrying real weight: from play, there are a few places the covenant icon simply does not glow,
-  and the client decides which. The likely explanation is already modelled — `online_activity_area_id`
-  is 0 wherever the game does not host sessions, and `visitorPoolFor` returns None on that — so the
-  discriminating test is whether a dark spot reports a *non-zero* activity area. Unresolved; see §13.
-- **Rat King** — join via the Rat King after the Royal Rat Vanguard (Grave of Saints) or Royal Rat
-  Authority (Doors of Pharros). **This one is inverted.** Wearing the **Crest of the Rat** inside
-  either rat territory, a non-member who walks into that area *in their own world* is dragged into
-  **yours** as a hostile grey phantom. You never leave home; every enemy in the area is friendly to
-  you and hostile to them; you can pre-arm Pharros' Contraptions with Lockstones. Ten minutes. The
-  trespasser's objective is to reach the boss fog, not to kill you, and they lose no souls if they
-  die. Kill reward: a Rat Tail and a Lockstone.
+  **The defender can be almost anywhere, but not everywhere.** From play, the covenant icon does
+  not glow in a few places, and the client decides which. The likely explanation is already
+  modelled — `online_activity_area_id` is 0 wherever the game does not host sessions, and
+  `visitorPoolFor` returns None on that — so the discriminating test is whether a dark spot reports
+  a *non-zero* activity area. Unmeasured (`tasks/remaining-opcodes.md` §F item 5).
+- **Rat King** — joined via the Rat King after the Royal Rat Vanguard (Grave of Saints) or Royal
+  Rat Authority (Doors of Pharros). **This one is inverted.** A member wearing the **Crest of the
+  Rat** inside either rat territory pulls a non-member who walks into that area *in their own world*
+  into **the member's** world as a hostile grey phantom. The member never leaves home; every enemy
+  in the area is friendly to the member and hostile to the trespasser; the member can pre-arm
+  Pharros' Contraptions with Lockstones. Ten minutes. The trespasser's objective is to reach the
+  boss fog, not to kill the member, and the trespasser loses no souls on death. Kill reward: a Rat
+  Tail and a Lockstone.
 - **Blue Sentinels + Way of Blue** — Way of Blue is joined from Saulden in Majula immediately, with
   no prerequisites. Blue Sentinels needs a Token of Fidelity and Targray in the Cathedral of Blue.
-  Wearing the **Guardian's Seal** (and being **human**, in a PvP-enabled area, without having burned
-  an effigy), you are auto-summoned as a blue **Arbiter Spirit** into the world of a Way of Blue
-  member who is being invaded. A pulsing covenant icon by your HP bar means you are eligible; on
-  arrival a **red eye floats above the invader's head**. You cannot attack the host's regular
-  enemies. **You have no timer of your own** — you last as long as the invader's remaining clock.
-  Crucially, on the *victim's* side, being rescued needs **only Way of Blue membership**: not
-  humanity, not the Blue Seal equipped. The one blocker is the host already being at the phantom cap.
+  A Sentinel wearing the **Guardian's Seal** (and **human**, in a PvP-enabled area, without having
+  burned an effigy) is auto-summoned as a blue **Arbiter Spirit** into the world of a Way of Blue
+  member who is being invaded. A pulsing covenant icon by the HP bar marks eligibility; on arrival a
+  **red eye floats above the invader's head**. The Sentinel cannot attack the host's regular
+  enemies and **has no timer of its own**: it lasts as long as the invader's remaining clock. On the
+  *victim's* side, being rescued needs **only Way of Blue membership** — not humanity, not the Blue
+  Seal equipped. The one blocker is the host already being at the phantom cap.
 
 
 > ### Two "bell" filters, and they are not the same thing
 >
-> This is the trap that produced a wrong code change. The names are nearly identical and they
-> answer different questions on different id spaces.
+> The names are nearly identical; they answer different questions on different id spaces, and
+> confusing them produced a wrong code change.
 >
 > | | **Who HEARS a rung bell** | **Who is a Bell Keeper trespasser** |
 > |---|---|---|
@@ -431,18 +424,18 @@ somebody.
 > | Override | `DSO_BELL_REGION_<mapid>` | `DSO_BELL_KEEPER_CELLS` |
 > | Write-up | `tasks/bell-broadcast.md` | this section, and §13 |
 >
-> **CONFIRMED 2026-08-08 that the toll filter is REQUIRED.** An unfiltered synthetic toll claiming
+> **The toll filter is required (confirmed 2026-08-08).** An unfiltered synthetic toll claiming
 > Belfry Luna rang in Belfry Sol and in Sinner's Rise. The client reads none of the message body —
 > it sets a latch and the loaded map's script asks `IsBellRung()` — so a toll sent to the wrong map
 > rings the wrong bell. The map id in the message decides nothing; only the server's choice of
 > recipients does.
 >
-> They fail closed and open respectively **on purpose**. For the toll, a false positive rings the
-> wrong bell and players notice, while a false negative costs one person one toll — so silence is
-> the safer error. For the summon it is the reverse: the client already gates on position when it
-> enters the belfry, so a server-side cell list can only ever be a hand-built subset of what the
-> client already knows. It cannot add correctness, only subtract by being incomplete — and it was,
-> silently, until two cells from FromSoftware's own captures were found missing.
+> The toll filter fails closed and the summon list fails open. For the toll, a false positive
+> rings the wrong bell and players notice, while a false negative costs one person one toll, so
+> silence is the safer error. For the summon it is the reverse: the client already gates on
+> position when it enters the belfry, so a server-side cell list can only be a hand-built subset
+> of what the client knows. It cannot add correctness, only subtract by being incomplete; the
+> hand-built list missed two cells present in FromSoftware's own captures (`visitor.go:123-141`).
 
 **Opcodes**
 
@@ -474,36 +467,34 @@ player's world, killed the invader, and everyone went home. Session kinds: 11 Se
 
 **Notes**
 
-- **~~The push ids are the open risk.~~ RESOLVED — they are confirmed on the wire.** The block is
-  `0x3C9 + 3*mode + role`, and Bell Keepers (mode 1) landing on `0x03CC`/`0x03CD` and Rat King
-  (mode 2) on `0x03CF`/`0x03D0` were each watched producing a joined session. Corroborated
-  independently by FromSoftware's own live PC traffic, where `0x03CC` appears carrying
-  `PushRequestVisit` at a belfry, field for field with ours.
-- **`PushRequestRemoveVisitor` (`0x03D1`) is deliberately never sent.** Telling a host their visitor
-  left requires knowing which host a departing player was in, and no visit session is tracked. The
-  phantom clears on the clients' own timeout instead.
+- **The push ids are confirmed on the wire.** The block is `0x3C9 + 3*mode + role`; Bell Keepers
+  (mode 1) on `0x03CC`/`0x03CD` and Rat King (mode 2) on `0x03CF`/`0x03D0` each produced a joined
+  session. FromSoftware's live PC traffic corroborates it: `0x03CC` carries `PushRequestVisit` at a
+  belfry, field for field with the server's.
+- **`PushRequestRemoveVisitor` (`0x03CB`/`0x03CE`/`0x03D1` by mode) is never sent.** Telling a host
+  its visitor left requires knowing which host a departing player was in, and no visit session is
+  tracked. The phantom clears on the clients' own timeout instead.
 - **The Rat King direction inversion is real, and the client absorbs it.** For Bell Keepers the
   covenant member travels to the trespasser; for Rat King the trespasser is dragged into the
   *member's* world. In BOTH cases the covenant member is the one who sends `RequestVisit`, and the
   client works out who actually moves from `type` — so one symmetric handler serves both, which is
-  why a live Rat King summon worked without any direction-specific code. Confirmed 2026-08-05.
+  why a live Rat King summon worked without any direction-specific code. Confirmed 2026-08-05: the
+  rat sent `RequestVisit` and the log recorded host=rat, guest=victim (`telemetry.go:97-100`).
 
-  Note this is the opposite asymmetry from the Bell Keeper *list* request, where the trespasser is
-  the requester. Visit and get-list are asked by different sides; do not generalise from one.
-- **The Blue Sentinel path has an asymmetry our model cannot express.** The Sentinel is the one who
-  polls, but the *trigger* is an invasion happening to a third party. See gap 1 — this is the single
-  most interesting hole in the whole map.
+  This is the opposite asymmetry from the Bell Keeper *list* request, where the trespasser is the
+  requester: visit and get-list are asked by different sides.
+- **The Blue Sentinel path has an asymmetry the server's model cannot express.** The Sentinel
+  polls, but the *trigger* is an invasion happening to a third party. See gap 1.
 - **The PC map claims `0x03C9` is `PushRequestNotifyRingBell`, "not registered".** On PS3 `0x03C9`
   *is* registered — as the first entry of the Visitor block. The ring-bell push id on this platform
   is `0x03EF`, not `0x03C9` (§15).
-- **~~Matchmaking is not applied~~ — it is, and it is confirmed live.** Target lists are filtered by
-  soul memory tier, pool and activity area (`matchmaking.go`); rejections went from 54 of 55 to
-  zero. Bell Keeper's Seal reaches 1 tier down and 3 up. Guardian's Seal is **disputed** — sources
-  split between 5/4 and 7/6, and the code uses the narrower majority figure deliberately, because
-  being slightly too strict shows up as "found nobody", which is far easier to recognise than being
-  too loose. See §13.
-- **Range may also include PHYSICAL distance, and we ignore it.** Believed real from play, unmeasured.
-  `PlayerLocation.position` carries three floats in every status heartbeat and `applyStatus` reads
+- **Matchmaking is applied and confirmed live.** Target lists are filtered by soul memory tier,
+  pool and activity area (`matchmaking.go`); rejections went from 54 of 55 to zero. Bell Keeper's
+  Seal reaches 1 tier down and 3 up. Guardian's Seal is **disputed** — sources split between 5/4 and
+  7/6 — and the code uses the narrower 5/4 (`matchmaking.go:631`), because being slightly too
+  strict shows up as "found nobody", which is easier to recognise than being too loose. See §13.
+- **Range may also include physical distance, which the server ignores.** Believed real from play,
+  unmeasured. `PlayerLocation.position` carries three floats in every status heartbeat and `applyStatus` reads
   only the two area ids from that message — so the server has every player's coordinates and does
   nothing with them. Either FromSoftware filtered on it, or it is transport for a summoned phantom's
   spawn point. The cheap test is two eligible players in one activity area, far apart.
@@ -512,21 +503,17 @@ player's world, killed the invader, and everyone went home. Session kinds: 11 Se
 
 ## 7. Mirror Knight — the Looking Glass Knight's summoned phantom
 
-**⚠️ Correction to our own notes.** `internal/server/game/mirrorknight.go` (file header) and
-`tasks/remaining-features.md` §6 both describe this as "the Belfry Sol arena". **That is wrong, and
-so is the framing in the task that produced this document.** *Mirror Knight* is the pre-release name
-of the **Looking Glass Knight**, the boss in **King's Passage, Drangleic Castle**. Belfry Sol is a
-Bell Keeper belfry with no boss in it at all. The two are unrelated.
-
-**What the player does.** Partway through the Looking Glass Knight fight, the boss plants its mirror
-shield into the ground and summons an ally — usually an NPC, but it can pull in a **real player, as a
-hostile**. To be that player you leave a **Red Sign Soapstone** sign anywhere in Drangleic Castle,
-by convention around the last two bonfires in King's Passage, re-placing it every five or ten seconds
-to cycle through worlds faster and to avoid being summoned by an ordinary host first. You get the
-prompt *"The Looking Glass Knight summons you! Become a mirror squire, and vanquish the world
-master."* As a Mirror Squire you can even **heal the boss** with Warmth or Great Heal. The boss holds
-up to two phantoms and replaces them as they die. No covenant is required on either side, and it
-still works after you have beaten the boss yourself. Real-player summons are **rare** in practice.
+**What the player does.** *Mirror Knight* is the pre-release name of the **Looking Glass Knight**,
+the boss in **King's Passage, Drangleic Castle** — not Belfry Sol, which is a Bell Keeper belfry
+with no boss. Partway through the fight the boss plants its mirror shield into the ground and
+summons an ally: usually an NPC, but it can pull in a **real player, as a hostile**. A volunteer
+leaves a **Red Sign Soapstone** sign anywhere in Drangleic Castle, by convention around the last
+two bonfires in King's Passage, re-placing it every five or ten seconds to cycle through worlds
+faster and to avoid being summoned by an ordinary host first. The prompt reads *"The Looking Glass
+Knight summons you! Become a mirror squire, and vanquish the world master."* A Mirror Squire can
+even **heal the boss** with Warmth or Great Heal. The boss holds up to two phantoms and replaces
+them as they die. No covenant is required on either side, and it still works after the volunteer
+has beaten the boss. Real-player summons are **rare** in practice.
 
 **Opcodes**
 
@@ -544,16 +531,15 @@ still works after you have beaten the boss yourself. Real-player summons are **r
 | `0x03D8` | `RequestNotifyMirrorKnight` | M |
 
 **Status in Lands Betwixt Reborn: Working.** `internal/server/game/mirrorknight.go`. Two full fights
-completed live 2026-08-05, both outcomes, including the return to the summoner's own world
-(commit 6e8f542; STATUS.md table); the summon sign had to be spammed deliberately, as this section
-predicted.
+completed live 2026-08-05, both outcomes, including the return to the summoner's own world (commit
+44e701f). Landing a summon took repeated sign re-placement.
 
 **Notes**
 
 - Unlike Visitor and QuickMatch there is **no alias guesswork**: all six requests and all three pushes
   are individually confirmed, with `cmpwi` on `0x3A6`/`0x3A7`/`0x3A5` visible in the MirrorKnight
   manager's own dispatcher.
-- **The structural oddity — no placement — now makes sense.** `RequestCreateMirrorKnightSign` carries
+- **No placement, by design.** `RequestCreateMirrorKnightSign` carries
   no `online_area_id` and no `cell_id`. That fits the mechanic exactly: the sign is placed *anywhere
   in the castle* and the boss, not a host walking over it, picks who to pull in. It is one global
   pool, so listing cannot filter by position. `SignData` still declares those fields `required`, so
@@ -562,21 +548,21 @@ predicted.
   stores seed independently and the client caches by sign id without distinguishing the systems.
 - `0x03A3` is unused within the block.
 - `RequestGetMirrorKnightSignListResponse` has no `SignInfo` field, so unlike ordinary signs there is
-  no "you already have this one" optimisation; every match is sent in full each poll.
-- `0x03D8 RequestNotifyMirrorKnight` is fire-and-forget. **INFERRED:** it is the host's client
-  announcing that the shield-plant summon has fired, or that the fight has begun. We accept and log
-  it; nothing is known about its payload beyond the name. **Because the boss decides when to summon,
-  this is the natural candidate for "the boss is now looking for a phantom"** — and if so, the server
-  is expected to *react* to it rather than merely record it. That would make it the one place where
-  Mirror Knight is not just a sign system with the placement removed. Worth capturing.
-- Community lore claims you can predict from the animation whether an NPC or a player is coming
-  (shield-plant vs sword-plant). Unsourced; ignore it.
+  no known/new split; every match is sent in full each poll.
+- `0x03D8 RequestNotifyMirrorKnight` is fire-and-forget; the server accepts and logs it
+  (`mirrorknight.go:213-218`), and its `field_1` is unidentified (`tasks/unknown-fields.md:472`).
+  **INFERRED:** it is the host's client announcing that the shield-plant summon has fired or that
+  the fight has begun. Because the boss decides when to summon, it is the natural candidate for
+  "the boss is now looking for a phantom", in which case the server is expected to *react* to it.
+  Unverified (gap 4).
+- Community lore claims the animation predicts whether an NPC or a player is coming (shield-plant vs
+  sword-plant). Unsourced.
 
 ---
 
 ## 8. The duelling arenas
 
-**⚠️ Terminology correction.** *"Undead Match"* is **Dark Souls III** terminology, and DS3's version
+**Terminology.** *"Undead Match"* is **Dark Souls III** terminology, and DS3's version
 is the one with 2v2, 3v3 and brawl modes. **DS2's arenas are 1v1 duels only.** There is no team mode
 and no battle royale in this game.
 
@@ -585,17 +571,18 @@ and no battle royale in this game.
 - **Brotherhood of Blood** — Titchy Gren, in **Undead Purgatory** past the Executioner's Chariot,
   off Huntsman's Copse. Needs a **Token of Spite** present in inventory (never consumed).
 - **Blue Sentinels** — Targray, at the **Cathedral of Blue** bonfire in Heide's Tower of Flame. Needs
-  a **Token of Fidelity** present *each time you queue*, which is why this arena is close to dead
+  a **Token of Fidelity** present *on every queue*, which is why this arena is close to dead
   compared to the Brotherhood's.
 
-Either way you pray at one of **three statues**, each a vote for a different map — a bridge over a
-lethal drop, a two-level labyrinth, a circular scaffolded stage on the Brotherhood side; a labyrinth,
-a cross-shaped bridge over a pit, and an open stepped arena on the Blue side. If nobody is queued at
-your map you get paired with someone from another, and **the higher covenant rank decides which map
-is used**. Matches are capped at ten minutes. Healing items are barred; healing spells are not.
+Either way the player prays at one of **three statues**, each a vote for a different map — a
+bridge over a lethal drop, a two-level labyrinth, a circular scaffolded stage on the Brotherhood
+side; a labyrinth, a cross-shaped bridge over a pit, and an open stepped arena on the Blue side. If
+nobody is queued at that map, the player is paired with someone from another, and **the higher
+covenant rank decides which map is used**. Matches are capped at ten minutes. Healing items are
+barred; healing spells are not.
 
 Brotherhood rank is a **points** system: +1 per arena win *or* per blue phantom killed while
-invading, **−1 per loss**, with ranks at 50 / 150 / 500. **The game shows you no win/loss record and
+invading, **−1 per loss**, with ranks at 50 / 150 / 500. **The game shows no win/loss record and
 there is no arena leaderboard** — players track it themselves.
 
 **Opcodes**
@@ -617,42 +604,42 @@ with only one match format, and the schema's own sample `online_area_id` values 
 `10310000`, with cells `102350` and `103140`) are two distinct places, exactly as expected.
 
 **Status in Lands Betwixt Reborn: Working.** `quickmatch.go` implements all six handlers
-(`0x03D9`–`0x03DE`) with auto-pairing and removal pushes. STATUS.md evidence: a full duel completed
-at Undead Purgatory.
+(`0x03D9`–`0x03DE`) and the removal pushes. Introducing two players who are both waiting is
+opt-in: `DSO_QUICKMATCH_AUTOPAIR`, off by default (`internal/config/config.go:198-210`,
+`TestAutoPairIsOffByDefault`). A full duel completed live at Undead Purgatory.
 
 **Notes**
 
 - **Soul Memory is ignored entirely in the arenas.** A tier-1 character can be matched against a
-  tier-45 one; this is the only place in DS2 with no range filter at all. That is a *simplification*
-  for us — arena matchmaking needs the venue and nothing else — but it must be a deliberate
-  exemption, not an accident of not having filters yet.
+  tier-45 one; this is the only place in DS2 with no range filter at all. Arena matchmaking needs
+  the venue and nothing else; the absence of a Soul Memory filter here is intended, not a missing
+  feature.
 - The push block is **interleaved**, not grouped: odds `0x3E1, 0x3E3, 0x3E5, 0x3E7` are registered
   first, then evens `0x3E0, 0x3E2, 0x3E4, 0x3E6`. That interleaving is the documented precedent for
   suspecting the Visitor aliases might be interleaved too.
 - `PushRequestAllowQuickMatch` is **client-relayed through `0x0320`**, exactly like
   `PushRequestAllowBreakInTarget` — both `0x0320` send sites in the binary sit inside functions that
-  construct precisely those two classes. Whoever builds this must handle the relay path, not just the
-  pushes.
+  construct precisely those two classes. The generic `0x0320` relay (`relay.go`) carries it.
 - `RequestRegisterQuickMatchResponse` and `RequestRejectQuickMatchResponse` are annotated "never
   received" in the schema, so the reply may be empty or absent. `0x03DF` is unused.
 - **Map selection has no home in the protocol** — and needs none. Three statues per venue, and the
   higher-ranked player's choice wins, but `RequestRegisterQuickMatch` carries only area, cell,
   matching parameter and mode, and five captures from *different* statues are byte-identical. Map
-  selection is negotiated peer-to-peer once the match is brokered. RESOLVED; see gap 5.
-- **Nothing in the protocol carries arena rank points**, which is consistent with the game not
-  showing you a record.
+  selection is negotiated peer-to-peer once the match is brokered (*Not gaps*).
+- **Nothing in the protocol carries arena rank points**, which is consistent with the game showing
+  no record.
 
 ---
 
 ## 9. The leaderboard — Champion's Tablet and Awestones
 
 **What the player does.** Joining the **Company of Champions** at the **Victor's Stone** in Majula
-hands you the **Champion's Tablet**. Using it opens the game's one real online leaderboard: the **top
-100 members**, each with their **name and the number of Awestones they have offered**, scrollable
-across several pages. Awestones drop from defeated red-phantom invaders (players and NPCs) and from a
-few PvE enemies; you offer them at the Victor's Stone for rank at 10 / 25 / 50. **Awestones offered
-while offline count toward your rank but never appear on the tablet** — the ranking is explicitly a
-server-side aggregate.
+hands the player the **Champion's Tablet**. Using it opens the game's one real online leaderboard:
+the **top 100 members**, each with **name and number of Awestones offered**, scrollable across
+several pages. Awestones drop from defeated red-phantom invaders (players and NPCs) and from a few
+PvE enemies, and are offered at the Victor's Stone for rank at 10 / 25 / 50. **Awestones offered
+while offline count toward rank but never appear on the tablet**: the ranking is a server-side
+aggregate.
 
 **Opcodes**
 
@@ -664,16 +651,20 @@ server-side aggregate.
 | `0x03F8` | `RequestGetPowerStoneRankingRecordCount` | R/R |
 
 **"Power Stone" is the Victor's Stone, and this board is the Champion's Tablet — INFERRED, but about
-as well-supported as an inference gets.** There is **no item called a Power Stone in DS2**; both
-research passes searched for one and found nothing. Meanwhile: DS2 has exactly one player-visible
-global leaderboard and it is the Champion's Tablet; the covenant's currency is a *stone* offered to a
-*stone*; `RequestRegisterPowerStoneData` carries an **`increment`, not a total**, which is precisely
-"I just offered N Awestones"; and `RequestGetPowerStoneRanking` takes `offset` + `count` with a
-separate `RecordCount` call, which is precisely the paging UI the tablet presents. Neither the
-decompilation nor any wiki says "power stone" — this is our bridge.
+as well-supported as an inference gets.** There is **no item called a Power Stone in DS2**.
+Meanwhile: DS2 has exactly one player-visible global leaderboard and it is the Champion's Tablet;
+the covenant's currency is a *stone* offered to a *stone*; `RequestRegisterPowerStoneData` carries
+an **`increment`, not a total**, which is precisely "N Awestones were just offered"; and
+`RequestGetPowerStoneRanking` takes `offset` + `count` with a separate `RecordCount` call, which is
+precisely the paging UI the tablet presents. Neither the decompilation nor any wiki says "power
+stone"; the link is this document's inference.
 
-**Status in Lands Betwixt Reborn: Implemented, unconfirmed in-game.** `internal/server/game/ranking.go`, persisted in
-`power_stone_rankings` with unit tests. No console has opened a Champion's Tablet against it.
+**Status in Lands Betwixt Reborn: Implemented; tablet opened in game.**
+`internal/server/game/ranking.go`, persisted in `power_stone_rankings`, with unit tests. The tablet
+has been opened under RPCS3: its *Confirm* option renders Player Info from the served record, and
+its *Profile* option hangs on a loading spinner because RPCS3 stubs `sceNpLookupNpIdAsync`,
+`sceNpLookupPollAsync` and `sceNpProfileCallGui` — an emulator limitation, not a protocol fault
+(`ranking.go:48-65`, commit 03062ea).
 
 **Notes**
 
@@ -685,16 +676,14 @@ decompilation nor any wiki says "power stone" — this is our bridge.
 - **Cap the board at 100.** The real tablet shows a top 100. `maxRankingPage` currently bounds a
   single page at 100 but nothing bounds the board's depth; matching the game is both cheaper and more
   faithful.
-- **Keyed by `character_id`, which the protocol dictates** — `RequestGetPowerStoneMyRanking` looks up
-  by character alone. Character ids are still per-run and in memory, so a reused id would inherit a
-  previous character's score. Persisting characters is the fix.
-- **The name problem is now concrete.** The tablet shows player *names*, and
-  `PowerStoneRankingData` carries `player_id`, `character_id`, ranks, score, and an opaque `data`
-  blob — **no name field**. Either the name is inside `data` (in which case our server must echo a
-  blob the client itself supplied on `RequestRegisterPowerStoneData`, which we do), or the client
-  resolves it through `RequestGetPlayerCharacter` (`0x03A9`). **We do echo the blob**, so the first
-  case should already work. If the board renders nameless, the second case is true and the two
-  features are coupled.
+- **Keyed by `(player_id, character_id)`.** `RequestGetPowerStoneMyRanking` names only a character,
+  but `character_id` is the client's local slot number, so the player id comes from the session
+  (`ranking.go:100-103,177`; `internal/server/store/migrate.go:64-77`;
+  `TestPowerStoneBoardIsKeyedByPlayerAndCharacter`).
+- **The name rides in the record's `data` blob.** `PowerStoneRankingData` has no name field. Live
+  submissions carry a 56-byte blob holding a couple of counters and the player's name in UTF-16,
+  which the server stores and echoes; the client reads a fixed 50 bytes from it with no length
+  check, so the blob stays 56 bytes (`ranking.go:67-73`).
 
 ---
 
@@ -703,7 +692,7 @@ decompilation nor any wiki says "power stone" — this is our bridge.
 **What the player does.** Reads the plaque on the **stone monument in Majula** — the tall memorial by
 the sea where Crestfallen Saulden sits. **Online it reports deaths worldwide**, across the whole
 player base, a number that ran into the tens of millions on retail. **Offline the same plaque shows
-your own character's death count instead.** It is not on a loading screen and not on the main menu;
+the character's own death count instead.** It is not on a loading screen and not on the main menu;
 this one interactable is the entire feature.
 
 **Opcodes**
@@ -719,23 +708,21 @@ this one interactable is the entire feature.
 
 **Notes**
 
-- `RequestGetTotalDeathCount` has a **zero-byte payload** — no area, character or scope — which is
-  why a single world-wide total was the only available reading. Later confirmed by the in-game label
-  "deaths worldwide". It is the *only* one of the four that needs a reply, and it *is* retried (twice,
-  5.3 s apart); that unanswered retry is what originally made the counter time out.
+- `RequestGetTotalDeathCount` has a **zero-byte payload** — no area, character or scope — so it can
+  only be one world-wide total, and the in-game label reads "deaths worldwide". It is the *only* one
+  of the four that needs a reply, and it *is* retried (twice, 5.3 s apart); that unanswered retry is
+  what originally made the counter time out.
 - `total_death_count` is `required`, so it must be set even at zero.
-- `RequestNotifyOfflineDeathCount` exists precisely because the plaque counts your offline deaths
-  locally and uploads them on reconnect. The batch is client-supplied and clamped at 10000; the
-  counter is persistent, so damage from a modified client would outlive the session.
+- `RequestNotifyOfflineDeathCount` exists because the client counts offline deaths locally and
+  uploads them on reconnect. The batch is client-supplied and clamped at 10000; the counter is
+  persistent, so damage from a modified client would outlive the session.
 - **This monument is the same object as "the Majula obelisk".** Its reverse face carries the line
-  *"The letters are worn beyond recognition."* — which `docs/STATUS.md` identifies as **string id 100
-  in `regulation<Language>.fmg`**. So the obelisk investigation and the death-counter investigation
-  were always looking at two faces of one monument. Recorded because it took a long time to
-  disentangle them.
-- **The obelisk face is writable again** (2026-08-07). Not through an opcode of its own: the FMG is
-  replaced wholesale over `0x038B`, keyed as the bare resource name `regulation.fmg`. That is the
-  channel FromSoftware used to announce all three Lost Crowns DLCs — those messages, and how to
-  send new ones, are in `docs/worn-writing.md`.
+  *"The letters are worn beyond recognition."* — **string id 100 in `regulation<Language>.fmg`**
+  (`docs/worn-writing.md`). The obelisk text and the death counter are two faces of one monument.
+- **The obelisk face is writable** (since 2026-08-07). Not through an opcode of its own: the FMG is
+  replaced wholesale over `0x038B`, keyed as the bare resource name `regulation.fmg`
+  (`obelisk.go:28`). FromSoftware used the same message to announce all three Lost Crowns DLCs;
+  those messages, and how to schedule new ones, are in `docs/worn-writing.md`.
 
 ---
 
@@ -751,7 +738,8 @@ of the screen**.
 | `0x0389` | `ManagementTextMessage` | P (special-cased in the dispatcher) |
 
 **Status in Lands Betwixt Reborn: Working.** `internal/server/game/managementtext.go`, driven by
-`Config.ManagementText`.
+`DSO_MANAGEMENT_TEXT` (`Config.ManagementText`, `internal/config/config.go:109-115,311`); empty
+disables the push.
 
 **Notes**
 
@@ -759,19 +747,19 @@ of the screen**.
   red-black-tree lookup (`0x0389` → `0x1587F60`, `0x038B` → `0x158B150`, `0x038C` → `0x1588218`), and
   handler `0x1587F60` builds an object whose `GetTypeName` returns
   `Frpg2RequestMessage.ManagementTextMessage`. No ambiguity, unlike the alias blocks.
-- **It is not the Majula obelisk.** That was assumed for a long time. The obelisk's text is game data
-  in the regulation archive (§10). Only a live console settled it.
+- **It is not the Majula obelisk.** The obelisk's text is game data in the regulation archive (§10);
+  a live console settled it.
 - All five fields are genuinely required: `IsInitialized` at `0x162A6F8` masks the has-bits with
   `0x1F` and demands all five, recursing into the timestamp. An omitted field means the push is
   dropped in silence.
 - It must be queued **behind** the login reply — the client will not proceed while a request/response
   is outstanding.
-- **This is an abusable channel and it is worth knowing why.** In DS2 an ordinary player who could
-  impersonate the matchmaking server was able to broadcast arbitrary text to other clients, used for
-  harassment and — with malformed format strings — for crashes. The DS2 anti-cheat mod Blue Acolyte
-  simply blocks incoming server announcement text for this reason, and the same class of bug in DS3
-  is CVE-2022-24125, which our relay recipient cap already guards against (§18). Anything we ever add
-  that lets one client influence another's banner text needs that history in mind.
+- **This channel is abusable.** In DS2 an ordinary player who could impersonate the matchmaking
+  server could broadcast arbitrary text to other clients, used for harassment and — with malformed
+  format strings — for crashes. The DS2 anti-cheat mod Blue Acolyte blocks incoming server
+  announcement text for this reason, and the same class of bug in DS3 is CVE-2022-24125, which the
+  relay recipient cap guards against (§18). Any feature that lets one client influence another's
+  banner text inherits that history.
 
 ---
 
@@ -799,10 +787,11 @@ present and empty.
   parser rejects — an empty list is not the same as an absent one.
 - The reference uses this channel to deliver bans and warnings: return an announcement, then
   disconnect.
-- **We have never seen a non-empty response rendered.** Where the two lists appear in the DS2 UI,
-  whether both are shown, and what `unknown_1` (observed as 20 / 104 / 24) selects is all untested.
-  Cheap and interesting: it is one of only two free-text server→client channels in the schema, and
-  the obvious place to put a "welcome to this private server" notice.
+- **A non-empty response has never been rendered.** Where the two lists appear in the DS2 UI,
+  whether both are shown, and what `AnnounceMessageData.unknown_1` selects are untested on PS3
+  (observed as 20 / 104 / 24; the reference schema notes that changing it makes no visual
+  difference, `proto/DS2_Frpg2RequestMessage.proto:98`). It is one of only two free-text
+  server→client channels in the schema and the natural place for a server welcome notice (gap 3).
 
 ---
 
@@ -823,7 +812,7 @@ into **45 tiers**, and each multiplayer item reaches a different distance throug
 | Cracked Blue Eye Orb | −3 / +3 | 15m |
 | Bell Keeper's Seal | −1 / +3 (Name-engraved does **not** widen this) | 10m |
 | Crest of the Rat | −1 / +3 | 10m |
-| Guardian's Seal | −7 / +6 | invader's remaining clock |
+| Guardian's Seal | −7 / +6 (disputed; the server uses −5 / +4, `matchmaking.go:631`) | invader's remaining clock |
 | **Arena duels** | **no restriction at all** | 10m |
 
 Tier 44 spans 45,000,000 to 359,999,999 souls, which is why the community calls anything past ~45M
@@ -835,14 +824,14 @@ Two rings modify this:
   gods** — Nehma, Caitha, Galib, Kremmel, Evlana, Hanleth, Nahr Alma, Zinder, Quella, Caffrey — and
   can be re-chosen freely by re-equipping. Between two players who **both wear it and picked the same
   god** it roughly doubles the co-op range (a −3/+1 White Sign becomes about −6/+4) and extends every
-  session timer by **50%**. It also makes same-god players appear more often as ghosts. And it cuts
-  both ways: **your sign becomes invisible to a ring-wearer who chose a different god**, while
-  players not wearing the ring are unaffected. It does not touch invasions, red signs or the Dragon
-  Eye.
+  session timer by **50%**. It also makes same-god players appear more often as ghosts. It cuts
+  both ways: **a wearer's sign is invisible to a wearer who chose a different god**, while players
+  not wearing the ring are unaffected. It does not touch invasions, red signs or the Dragon Eye.
 - The **Agape Ring** (Straid, 5,000 souls, available once Soul Memory ≥ 30,000) absorbs every soul
-  you gain so Soul Memory freezes — the enabler for stable low-tier duel builds, and the thing that
-  undid Soul Memory's anti-twinking rationale. **It is not SotFS-exclusive: it arrived in Patch 1.10
-  on PS3/360/DX9.** Whether our target has it depends on which title update the console is running.
+  the wearer gains, so Soul Memory freezes — the enabler for stable low-tier duel builds, and the
+  thing that undid Soul Memory's anti-twinking rationale. **It is not SotFS-exclusive: it arrived in
+  Patch 1.10 on PS3/360/DX9.** Whether the target has it depends on which title update the console
+  runs.
 
 **Opcodes.** There is **no matchmaking opcode.** Matchmaking is a filter applied inside the listing
 calls, using a `MatchingParameter` the client attaches to nearly every multiplayer request:
@@ -862,24 +851,20 @@ Carried on `0x0394` (create sign), `0x0397` (list signs), `0x03D2` (break-in tar
 — also arrives continuously as the opaque `AllStatus` blob on `0x03B8` `RequestUpdatePlayerStatus`.
 
 **Status in Lands Betwixt Reborn: Working for break-in and visitor lists.** `matchmaking.go` parses
-the AllStatus blob with `applyStatus`, feeds soul-memory tiers and covenant pools into the filters.
-Confirmed live 2026-08-06. Sign listings still unfiltered.
+the AllStatus blob with `applyStatus` and feeds soul-memory tiers and covenant pools into the
+filters. Confirmed live 2026-08-06. Sign listings are not filtered.
 
 **Notes**
 
-- Right for a two-console test server, wrong for a busy one — and it is also *why* the invasion and
-  visit paths work today: no filter can exclude the only other player.
-- **The ranges are per-item, and the item is knowable.** `SignType` tells us which soapstone;
-  `BreakInType` and `VisitorType` tell us which orb or seal. So a faithful implementation is a table
-  lookup on data we already receive, not a research project. The one exception is the arena, which is
-  exempt entirely.
+- Unfiltered sign listings work on a two-console test server and are wrong for a busy one.
+- **The ranges are per-item, and the item is knowable.** `SignType` names the soapstone;
+  `BreakInType` and `VisitorType` name the orb or seal. A faithful implementation is a table lookup
+  on data the server already receives. The arena is exempt entirely.
 - The Name-engraved Ring **must** be honoured symmetrically if implemented — a sign hidden from
   mismatched ring-wearers is a rule about *listing*, not about summoning — and it is a **mutual**
   condition, applying only when both parties wear it.
 - **The Agape Ring is invisible to the server.** It suppresses soul *gain*, so the server only ever
   sees a frozen `soul_memory`. Nothing to implement.
-- Consuming the status blob is the prerequisite for all of this, and is a listed next step in
-  `docs/STATUS.md`.
 
 ---
 
@@ -901,22 +886,29 @@ their PSN name and their character over a summon sign, in a rating notification,
 | `0x03B5` | `RequestGetPlayerCharacterList` | R/R |
 
 **Status in Lands Betwixt Reborn: Working for the write side, implemented for the read side.**
-`internal/server/game/playerdata.go`. Player ids are persisted and stable per PSN account.
+`internal/server/game/playerdata.go`. Player ids are persisted and stable per PSN account; characters
+are persisted and keyed `(player_id, character_id)`.
 
 **Notes**
 
-- **`tasks/remaining-opcodes.md` §A3 is now stale.** It lists `0x03A9` and `0x03B5` as unbuilt, but
-  both are dispatched in `boot.go` and handled in `playerdata.go`. The registry routes **66**
-  opcodes — **65** of them Requests; the extra is `ServerPing`, which is not one.
+- The registry routes **66** opcodes (`newRoutes`, `internal/server/game/boot.go`) — **65** of them
+  Requests; the extra is `ServerPing`, which is not one.
 - `RequestUpdateLoginPlayerCharacter` is the "Initializing online mode…" step. `character_id = 0`
-  means "allocate me one"; the store is consulted as well as the client's own list, because a client
-  only volunteers slots it knows about.
-- `RequestGetPlayerCharacterList`'s **response has no fields at all**, so an empty reply is complete.
-  Its request looks more like an update than a query, and the schema even misspells the field
-  `charatcer_id`. Logged in full pending a capture.
-- **The id-reuse hazard is live here.** Character ids are per-run and in memory. Anything that caches
-  one — the leaderboard does, by protocol necessity — will attribute it to the wrong character after
-  a restart. Same class of bug as the blood message that showed up already rated.
+  asks the server to allocate one; the store is consulted as well as the client's own list, because
+  a client only volunteers slots it knows about.
+- **`RequestGetPlayerCharacterList` is answered from the character store.** The response echoes
+  `player_id` and `character_id` from the request and sets `character_data` to the stored blob for
+  `(player_id, character_id)`, empty when none is stored (`handleGetPlayerCharacterList`,
+  `internal/server/game/playerdata.go`). All three response fields are required
+  (`proto/DS2_Frpg2RequestMessage.proto:1533-1537`); before this handler set them, the empty response
+  failed to marshal and the request went unanswered. The request carries the same three fields,
+  including a `character_data` blob; what the client means by it is unconfirmed by capture, so it
+  is logged in full.
+- **Character ids are slot numbers, not global ids.** `character_id` is the client's local slot, so
+  every player has a character 1; characters and the leaderboard are keyed
+  `(player_id, character_id)` and persist across restarts (`internal/server/store/migrate.go:50-77`).
+  Player ids are `AUTOINCREMENT` from 100000 and stable per PSN account (`store/characters.go:19`,
+  `TestPlayerIDIsStablePerAccount`).
 - The PC map puts `RequestGetPlayerCharacterList` at `0x03A1`, which on PS3 is
   `RequestGetMirrorKnightSignList`. Do not follow it.
 
@@ -924,23 +916,19 @@ their PSN name and their character over a summon sign, in a rating notification,
 
 ## 15. Ringing the bell
 
-The task that produced this document flagged `RequestNotifyRingBell` as genuinely unknown, and asked
-whether the wikis clarify what "ringing a bell" means as an online action in DS2. **They do, and the
-answer is the opposite of what we hoped.**
-
-**What the player does.** There are exactly two bells in DS2, in **Belfry Luna** (from the Servants'
+**What the player does.** DS2 has exactly two bells, in **Belfry Luna** (from the Servants'
 Quarters bonfire in the Lost Bastille) and **Belfry Sol** (from Ironhearth Hall in Iron Keep). Each
-entrance needs a Pharros' Lockstone and an illusory wall. Neither bell is struck: you **pull a lever**
-in a side tower. Ringing is a **gate opener** — in Belfry Luna it raises the portcullis blocking
-the fog to the Belfry Gargoyles; in Belfry Sol it opens the fog gate onward — **and it has an
-online consequence too**: the server rebroadcasts the ring as `0x03EF` `PushRequestNotifyRingBell`,
-and other connected players hear the toll.
+entrance needs a Pharros' Lockstone and an illusory wall. Neither bell is struck: the player
+**pulls a lever** in a side tower. In game, ringing is a **gate opener** — in Belfry Luna it raises
+the portcullis blocking the fog to the Belfry Gargoyles; in Belfry Sol it opens the fog gate
+onward. Online, the server rebroadcasts the ring as `0x03EF` `PushRequestNotifyRingBell`, and other
+connected players in that belfry's map hear the toll.
 
 **Ringing does not trigger, end, or affect invasions.** Bell Keeper invasions are triggered by the
-host's *presence* in the belfry — you are flagged a trespasser by being there, and you will be
-invaded on the way up, long before the bell. There is **no bell that summons the Bell Keepers**, no
-third bell, and no bell in the Majula mansion. DS2 deliberately dropped DS1's Bells of Awakening
-model, where ringing set a persistent world-state flag.
+host's *presence* in the belfry: a player is flagged a trespasser by being there and is invaded on
+the way up, before reaching the bell. There is **no bell that summons the Bell Keepers**, no third
+bell, and no bell in the Majula mansion. DS2 dropped DS1's Bells of Awakening model, where ringing
+set a persistent world-state flag.
 
 **Opcodes**
 
@@ -949,52 +937,39 @@ model, where ringing set a persistent world-state flag.
 | `0x03EE` | `RequestNotifyRingBell` | M (no reply) |
 | `0x03EF` | `PushRequestNotifyRingBell` | P |
 
-**Status in Lands Betwixt Reborn: Working.** `bell.go`. Both directions live-confirmed 2026-08-06
-(muted non-participant heard the bell); filter proven REQUIRED 2026-08-08. The handler moved from
-`telemetry.go` to `bell.go`: it now parses the payload instead of hexdumping it, logs the ring, and
-rebroadcasts the toll as `0x03EF` to the other connected clients.
+**Status in Lands Betwixt Reborn: Working.** `bell.go`. Both directions confirmed live 2026-08-06
+(a muted non-participant heard the bell); the recipient filter proven required 2026-08-08. The
+handler parses the payload, logs the ring, and rebroadcasts the toll as `0x03EF` to players whose
+area is the ringing belfry's map (`bellRegions`, `bell.go:313`). Full write-up:
+`tasks/bell-broadcast.md`.
 
-**Notes — this closes an open question, in the negative**
+**Notes**
 
-- **Both candidate hypotheses in `tasks/remaining-features.md` are now weak.**
-  - *Bell Keeper mechanics:* ringing cannot end an invasion, because it does not. The bell's one
-    online consequence is the `0x03EF` toll broadcast — a sound in other players' worlds, not an
-    invasion state.
-  - *The Majula Mansion event chest:* the mansion has no bell, and the chest's contents were set by
-    a completely different mechanism (§17). The "suggestively named" connection was a coincidence.
-- **~~INFERRED, and now the best-supported reading: `0x03EE` is pure telemetry.~~ Refuted by
-  `bell.go` (correction 2, below).** The case for it was real: fire-and-forget, registers no
-  response callback, sits in the same family as `RequestNotifyKillEnemy`, `RequestNotifyBuyItem` and
-  `RequestNotifyDeath` — all of which report a thing the player did so FromSoftware could count it —
-  and "How many players have rung each belfry bell" is exactly the kind of progression funnel a
-  publisher instruments. But the outbound half is confirmed live: the handler parses the ring and
-  rebroadcasts the toll as `0x03EF`, so `0x03EE` is not idle telemetry but the toll announcing a
-  successful belfry defence — script command 130631, observed live 2026-08-06. What survives of the
-  old reading is only the warning to **stop expecting it to be the chest trigger**: the chest runs
+- **`0x03EE` announces a successful belfry defence**, not idle telemetry. The host's client sends
+  it after a covenant defender has beaten the host and the lever is pulled; the send is gated on
+  EzState script command 130631 (`bell.go:39-47`). Observed live 2026-08-06.
+- **`0x03EE` is not the event-chest trigger.** The Majula mansion has no bell, and the chest runs
   over `0x038B` (§17).
-- One loose thread worth recording: Fextralife states Bell Keeper **rank 3 additionally requires
-  having rung the bells in both belfries**, while wiki.gg lists only the 100 kills. **The sources
-  conflict.** Even on Fextralife's reading it is a flag on your own save, not a server event — but if
-  a capture ever shows the server *replying* to `0x03EE`, this is the mechanic to look at.
-- Corroborating detail on why the message name misleads: the reference schema comment on
-  `RequestNotifyRingBell` reads *"Bells, this is for archdragon peak I believe"* — a **DS3** guess
-  (DS3's Archdragon Peak bell summons a phantom). DS2 has no Archdragon Peak. The message name is
-  shared across both games' schemas, so that comment says nothing about DS2.
+- One captured frame: `08 80 8f ec 04 12 00` — field 1 = 10160000 (Belfry Luna's map id), field 2
+  empty, the serialiser's predicted shape. The receiving client reads none of the push body: it
+  sets a latch and the loaded map's script plays that map's bell (§6).
+- **Bell Keeper rank 3: the sources conflict.** Fextralife states rank 3 additionally requires
+  having rung the bells in both belfries; wiki.gg lists only the 100 kills. On Fextralife's reading
+  it is a flag on the player's own save, not a server event. A server *reply* to `0x03EE` in a
+  capture would point at this mechanic.
+- The reference schema comment on `RequestNotifyRingBell` reads *"Bells, this is for archdragon
+  peak I believe"* — a **DS3** guess (DS3's Archdragon Peak bell summons a phantom). DS2 has no
+  Archdragon Peak, and the message name is shared across both games' schemas, so the comment says
+  nothing about DS2.
 - The PC map lists a `PushRequestNotifyRingBell` at `0x03C9` and calls it "not registered". On PS3
-  `0x03C9` **is** registered — as the first alias of the Visitor push block. The ring-bell push does
-  exist on PS3, at **`0x03EF`** — confirmed by the message's own `GetTypeName`, after our binary
-  notes had mis-documented it as a session-disconnect push. The channel back is real; the server
-  uses it.
-- ~~**Still worth capturing the payload** during a Belfry Luna run~~ — **done 2026-08-06**: one
-  frame captured and logged in `bell.go` — `08 80 8f ec 04 12 00`, field 1 = 10160000 (Belfry
-  Luna's map id), field 2 empty — exactly the serialiser's predicted shape. Map-specific, yes;
-  "pure telemetry," no: the server consumes the ring to drive the `0x03EF` toll.
+  `0x03C9` **is** registered, as the first alias of the Visitor push block. The ring-bell push on
+  PS3 is **`0x03EF`**, confirmed by the message's own `GetTypeName`.
 
 ---
 
 ## 16. Staying connected
 
-**What the player does.** Nothing visible — until it fails, and they get dropped mid-invasion.
+**What the player does.** Nothing visible, until a connection fails and the player is dropped mid-invasion.
 
 **Opcodes**
 
@@ -1007,37 +982,34 @@ rebroadcasts the toll as `0x03EF` to the other connected clients.
 | `0x03EA` / `0x03EB` | `RequestNotifyJoinSession` / `LeaveSession` | M |
 | `0x03E8` / `0x03E9` | `RequestNotifyJoinGuestPlayer` / `LeaveGuestPlayer` | M |
 | `0x03F9` | `RequestNotifyDisconnectSession` | M |
-| `0x03EF` | `PushRequestNotifyRingBell` | P — sent on the bell toll (§15) |
 
-**Status in Lands Betwixt Reborn: Working.** `connection.go`, `telemetry.go` and `bell.go`.
+**Status in Lands Betwixt Reborn: Working.** `connection.go` and `telemetry.go`.
 
 **Notes**
 
 - **The PC map calls all four of the first group DS3-only.** They are present in DS2 on PS3, at the
-  same numbers, as full request/response pairs. The PC reference implements none of them for DS2, so
-  there was nothing to copy — but every one of the eight messages involved is defined with **no fields at
-  all**, so an empty reply is the complete answer rather than a stub.
-- An unanswered `ServerPing` was a plausible cause of the periodic disconnects nobody had
-  investigated. Now that it is answered, the hypothesis is testable by leaving a client connected.
-- ~~`0x03EF` would let the server evict a client cleanly instead of waiting out the 60 s idle
-  timeout. We never send it.~~ **It is not an eviction channel at all:** `0x03EF` is
-  `PushRequestNotifyRingBell`, the bell-toll broadcast of §15 — confirmed by `GetTypeName`, sent on
-  every belfry bell ring and live since 2026-08-06 (`bell.go`).
-- `RequestNotifyDisconnectSession` is not acted on: it carries a session identifier we do not track,
-  and dropping the wrong session would be worse than reaping it late.
-- The guest join/leave notifies are the only record we get of a co-op or invasion session actually
-  forming, since the peer-to-peer half is invisible to us. They are the raw material for the visit-
-  session concept QuickMatch will need.
+  same numbers, as full request/response pairs. The PC reference implements none of them for DS2, but
+  every one of the eight messages involved is defined with **no fields at all**, so an empty reply is
+  the complete answer rather than a stub.
+- The periodic disconnects were reliable-UDP faults (RACK handling, sequence wrap, auth-token TTL),
+  not an unanswered `ServerPing`; fixed and confirmed live 2026-08-05 (`tasks/remaining-features.md`
+  §1).
+- `RequestNotifyDisconnectSession` is not acted on: it carries a session identifier the server does
+  not track, and dropping the wrong session would be worse than reaping it late.
+- The guest join/leave notifies are the only record the server gets of a co-op or invasion session
+  forming, since the peer-to-peer half is invisible to it. Their `field_2` is the session kind
+  (`telemetry.go:77-95`). They are the raw material for per-host occupancy (the red invasion cap,
+  §5) and for `PushRequestRemoveVisitor` (§6).
 
 ---
 
-## 17. World statistics, and the content channel we can now drive
+## 17. World statistics, and the content channel
 
-**What the player does.** Kills things and buys things; the game reports both. Separately — and this
-is the part worth reading — DS2 was a **live service with a real content channel**, and the players
-of the day knew it as *the chest in the basement of the Majula Mansion*.
+**What the player does.** Kills things and buys things; the game reports both. Separately, DS2 was
+a **live service with a real content channel**, known to players as *the chest in the basement of
+the Majula Mansion*.
 
-**The event chest, as it actually worked.** Its contents were **set by the server**. Offline players
+**The event chest.** Its contents were **set by the server**. Offline players
 found the **default contents** — the Soul Vessel; "empty" is only true *after* a claim. While online
 an item appeared in it automatically, and **the chest re-closed itself** to hold each new item,
 including for players who had already opened it — the claim latch is **per-character**, not
@@ -1087,7 +1059,7 @@ and the verification recipe live in `tasks/majula-event-chest.md`. Obelisk prove
 |---|---|---|---|
 | `0x03F6` | `RequestNotifyKillEnemy` | M | Working — feeds `world.enemies_killed` |
 | `0x03F7` | `RequestNotifyBuyItem` | M | Working — feeds `world.items_bought`, `world.souls_spent` |
-| `0x038B` | `RegulationFileUpdatePushMessage` | P | **In use** — regulation-push transport; chest & obelisk, schedule-driven (§17) |
+| `0x038B` | `RegulationFileUpdatePushMessage` | P | **In use** — regulation-push transport; chest and obelisk, schedule-driven |
 | `0x038C` | `PlayerInfoUploadConfigPushMessage` | P | Never sent — ruled out as a content channel: upload scheduling only |
 | `0x0390` | NRLogging-related | — | Unidentified, never seen live |
 
@@ -1097,23 +1069,25 @@ and the verification recipe live in `tasks/majula-event-chest.md`. Obelisk prove
 - **The event schedule confirmed `0x038B` as the transport.** Every documented event has a **start
   date and an end date** — "5–12 February 2015", "26 August to 5 September" — and
   `RegulationFileDiffData` inside `RegulationFileUpdatePushMessage` carries **`start_at` and
-  `end_at`**. That shape match is now the implementation: chest and obelisk content is driven from
-  `config/schedules/` over `0x038B`, and §15 has removed the ring-bell rival.
+  `end_at`**. That shape match is the implementation: chest and obelisk content is driven from the
+  schedule file named by `DSO_SCHEDULE_FILE` over `0x038B`;
+  `config/schedules/majula-events-schedule.json` is the shipped reference.
 - `0x038B` is **confirmed to parse and to apply**: the client special-cases it, calls
   `ParseFromArray`, and replaces the resource in the running client. Confirmed live 2026-08-06 —
   the chest was armed and paid out.
 - **The chest is not a calibration problem.** Calibration 0114 — the only payload that changes
   `ItemLotParam2_SvrEvent.param` — installed successfully and the chest stayed empty. The lots are in
-  the client's regulation and nothing appears, so something must *select* an active lot. Given the
-  dated event windows above, that selection looks exactly like a time-bounded server push.
-- **The mechanism is identified; the candidate list is closed.** `0x038C` is ruled out — upload
+  the client's regulation and nothing appears, so something must *select* an active lot: the
+  time-bounded `0x038B` push.
+
+- **The candidate list is closed.** `0x038C` is ruled out — upload
   scheduling only, with no field that can carry an item, a file or a flag. The chest arms on a
   per-object claim counter compared against a threshold in `OnlineEventParam`; a new, higher
   threshold re-arms it exactly once, and both edits ride `0x038B`
   (`internal/server/game/eventchest.go`).
 - **Operator note — the chest re-arms at map load.** The arm method may fire only when the chest's
   object is registered at area load, so a fresh push does not refresh a player already standing in
-  the room: they must leave and return.
+  the room: the player must leave and return.
 
 ---
 
@@ -1135,154 +1109,106 @@ Two push classes are never built by the server at all — `PushRequestAllowBreak
 `PushRequestAllowQuickMatch`. The client serialises them itself and tunnels them through here; both
 `0x0320` send sites in the binary sit inside functions constructing exactly those two classes.
 
-Push transport was an open question the decompilation could not answer — the dispatcher at
-`0x158C138` keys on a u32 that could have come from the header or from a parsed field. **It is
-resolved:** the PC model (msg_type `0x0320`, `msg_index 0xFFFFFFFF`, identity in the protobuf's first
-field) is correct on PS3, proven by a rating notification arriving live.
+Push transport: the dispatcher at `0x158C138` keys on a u32 that could come from the header or from
+a parsed field, which the decompilation cannot settle. The PC model (msg_type `0x0320`,
+`msg_index 0xFFFFFFFF`, identity in the protobuf's first field) is correct on PS3, proven by a
+rating notification arriving live and by the PC capture corpus (`tasks/remaining-opcodes.md`,
+*Confirmed from live PC captures*).
 
 ---
 
-# The gap list — player-facing features we cannot account for
+# The gap list — player-facing features without a server answer
 
-This is the most valuable part of the document. Everything below is something a DS2 player can
-observe or do, that **no opcode in `docs/protocol-map-ps3.md` explains**. These are the things to
-look for next.
+Everything below is something a DS2 player can observe or do that **no opcode in
+`docs/protocol-map-ps3.md` explains**, or that the server does not yet model.
 
 ### Genuine gaps — a real mechanic, no candidate opcode
 
-1. **Way of Blue's side of the Blue Sentinel rescue.** *The highest-value item here.* A Way of Blue
-   member who is being invaded is supposed to have a Sentinel pulled in to defend them, and the
-   victim needs **only covenant membership** to qualify — not humanity, not an equipped ring, no
-   action at all. Our Visitor implementation is entirely *requester-driven*: a Sentinel asks for a
-   list and picks a target. But nothing in the protocol lets a host announce *"I am being invaded,
-   send help"*, and nothing lets the server tell a Sentinel *"go here now"* unprompted. Three
-   possibilities, and they are distinguishable by capture:
-   - the Sentinel polls `RequestGetVisitorList` continuously and the **server** is expected to answer
-     only with currently-invaded Way of Blue hosts — which makes this a *matchmaking* gap, since the
-     server would need to know an invasion is in progress (it does: `0x03D3` passed through it);
-   - the host's `RequestUpdatePlayerStatus` blob carries an "under invasion" flag we have never
-     parsed;
-   - one of the four unidentified opcodes is involved.
-   This matters beyond completeness: Way of Blue was the most visibly broken covenant in the original
-   release, and knowing which of the three is true would tell us whether that was a client bug or a
-   server policy.
+1. **Way of Blue's side of the Blue Sentinel rescue.** A Way of Blue member who is being invaded is
+   supposed to have a Sentinel pulled in to defend them, and the victim needs **only covenant
+   membership** — not humanity, not an equipped ring, no action at all. The Visitor implementation
+   is *requester-driven*: a Sentinel asks for a list and picks a target. Nothing in the protocol
+   lets a host announce that it is being invaded and needs help, and nothing lets the server tell a
+   Sentinel *"go here now"* unprompted. Three possibilities, distinguishable by capture:
+   - the Sentinel polls `RequestGetVisitorList` continuously and the **server** is expected to
+     answer only with currently-invaded Way of Blue hosts — a *matchmaking* gap, since the server
+     would need to know an invasion is in progress (it can: `0x03D3` passes through it);
+   - the host's `RequestUpdatePlayerStatus` blob carries an unparsed "under invasion" flag;
+   - one of the four unidentified opcodes (gap 5) is involved.
+   Way of Blue was the most visibly broken covenant in the original release; the answer separates a
+   client bug from a server policy.
 
-2. **~~Sin~~ RESOLVED — parsed and implemented.** Sin lives in `StatsInfo.sinner_points` inside the
-   `0x03B8` status blob — ordinary protobuf in a sub-message the profile was not reading
-   (`matchmaking.go` parses it per-field now), which is why a hunt across `PlayerStatus` and
-   `ItemUsingInfo` came up empty while a player was actively earning it. The Cracked Blue Eye Orb gate is enforced **server-side, because the client does not
-   enforce it at all**: at least ten points, failing OPEN when StatsInfo has never arrived so an
-   absent field cannot silently exclude everybody. CONFIRMED WORKING 2026-08-06 — with one sinner and
-   one innocent online, a blue orb reported `skipped_no_sin=1`, returned only the sinner, and the
-   resulting session (kind 12) landed on the sinner. `sinner_points` was observed falling 10→9 at the
-   moment the Sentinel killed the sinner: being slain absolves a point, which closes the loop the
-   covenant exists for. The client owns that arithmetic and the Cromwell payment; we only read the
-   result, so nothing else needs to "reach the server".
+2. **Negative blood-message ratings.** `RequestEvaluateBloodMessage` has no field for a rating sign
+   and the handler always increments (§1). Whether the PS3 client offers a negative rating at all
+   is unverified; one logged payload settles it.
 
-3. **The bonfire warp screen's "best chance of connecting" hint.** Patch 1.10 made the warp menu
-   **highlight the three areas with the most online activity**. That is a server-supplied population
-   statistic, and **no opcode we know of carries it.** It is a strong candidate for one of `0x0387`,
-   `0x0388`, `0x038A` — they fire early in boot from a single function, which is where you would ask
-   for a population summary. **This is a new gap that nothing in our existing docs records.** It only
-   applies to v1.10 clients, which is testable: warp on a v1.00 install versus a v1.10 one and
-   compare the traffic.
+3. **Where announcements render.** The server answers `0x03EC` with empty lists, and non-empty
+   content has never been sent (§12). A live-test gap.
 
-4. **~~The event-item chest in the Majula mansion~~ RESOLVED — not a gap.** The mechanism is
-   identified and implemented: two param edits (the `ItemLotParam2_SvrEvent` lot row and the
-   `OnlineEventParam` claim threshold) pushed over `0x038B`, driven by the event schedule (§17,
-   `internal/server/game/eventchest.go`). Live-verified 2026-08-06: chest armed and paid out.
+### Ambiguities in features already built
 
-5. **~~Arena map selection~~ RESOLVED — not a gap; map selection is peer-to-peer and never reaches
-   the server.** Five captured `RequestRegisterQuickMatch` payloads from *different* statues are
-   byte-identical, MatchingParameter included, so the cell id does not distinguish them either. The
-   one client-to-client channel we relay (`0x0320`) carries only a NexusRevolution2 join handshake —
-   signature, version, the sender's PSN id twice, a session id — with no map field; that library
-   exchanges "session properties" directly once the P2P session is up, which is where anything like a
-   map choice lives. Nothing to implement; see `quickmatch.go` and `docs/protocol-map-ps3.md` §5.2.8.
+4. **Whether `RequestNotifyMirrorKnight` (`0x03D8`) expects the server to act.** The boss decides
+   when to summon, so a message announcing that is the one part of Mirror Knight that is not just
+   "signs without placement". The server only logs it (§7).
 
-6. **Negative blood-message ratings.** DS2 rating is described as positive *or* negative; our schema
-   exposes only a `good` counter and our handler always increments. Either the client never sends a
-   negative on this platform or we are silently inverting downvotes. One log line settles it.
+5. **Four unidentified opcodes: `0x0387`, `0x0388`, `0x038A`, `0x0390`.** All client→server, sent
+   from TOC-B net functions with no reachable Frpg2 message construction, so the vtable method
+   yields nothing. **None has been observed live.** `0x0390` is the `NRLoggingMessage` uploader;
+   the other three fire from one function (`0x16633A8`) early in boot. The leading hypothesis is
+   that `0x038C` `PlayerInfoUploadConfigPushMessage`, whose three upload periods match the three
+   opcodes, switches them on; sending `0x038C` once as a probe tests it
+   (`tasks/remaining-opcodes.md` §C).
 
-7. **Where announcements render.** We answer `0x03EC` and have never put content in it. Purely a
-   live-test gap, and an easy one.
+### Not gaps — recorded so they are not re-investigated
 
-### Ambiguities that block features we have already written
-
-8. **~~28 unassigned push aliases~~ RESOLVED — all assigned by three formulas.** BreakIn
-   `0x3B9+4*mode+role`; Visitor `0x3C9+3*mode+role`; QuickMatch `0x3E0+2*role+(1-mode)`. Static
-   analysis could not separate them: every registration site in a manager loads the same callback
-   vtable and the distinguishing state passes through the callback object at runtime — but the
-   layout is confirmed at the instruction level in both v1.00 and v1.10, and implemented in
-   `breakin.go`, `visitor.go` and `quickmatch.go`. Each group holds one of every message type for
-   one mode, with the role re-derived from the opcode offset; the QuickMatch venue parity is
-   inverted (`1 - mode`), and the venue also travels in the message body.
-
-9. **The Rat King direction inversion** (§6). Our visit handler is symmetric; the game's Rat King
-   mechanic is not. Untested, and one Grave of Saints session would settle it.
-
-10. **Whether `RequestNotifyMirrorKnight` (`0x03D8`) expects the server to act.** The boss decides
-    when to summon, so a message announcing that is the one part of Mirror Knight that is not just
-    "signs without placement". We only log it.
-
-11. **Four unidentified opcodes: `0x0387`, `0x0388`, `0x038A`, `0x0390`.** All emitted from TOC-B net
-    functions with no reachable Frpg2 message construction, so the vtable trick yields nothing. **None
-    has ever been observed live.** `0x0390` is the `NRLoggingMessage` uploader and is probably opt-in
-    telemetry. The other three all fire from the same function (`0x16633A8`) early in boot — see gap
-    3, which gives them their first concrete hypothesis.
-
-12. **Whether the Champion's Tablet can render names.** We echo the client's own opaque `data` blob,
-    so it should. If it renders blank, the client is resolving names through
-    `RequestGetPlayerCharacter` and the two features are coupled.
-
-### Not gaps — recorded so nobody re-investigates
-
-- **Ringing a bell** is implemented, not a gap: a gate opener in-game, and a `0x03EF` toll
-  broadcast online — live-confirmed 2026-08-06. §15.
-- **The Majula obelisk** is string id 100 in `regulation<Language>.fmg`, and it is the **same
-  monument** whose plaque shows the world death count. Not a push of its own — but reachable, by
-  replacing that FMG over `0x038B`. Done live 2026-08-07; see `docs/worn-writing.md`.
+- **Sin** is `StatsInfo.sinner_points` inside the `0x03B8` status blob, a sub-message `matchmaking.go`
+  parses per-field; `PlayerStatus` and `ItemUsingInfo` do not carry it. The Cracked Blue Eye Orb
+  gate is enforced **server-side, because the client does not enforce it**: at least ten points,
+  failing open when `StatsInfo` has never arrived so an absent field cannot exclude everybody.
+  Confirmed 2026-08-06: with one sinner and one innocent online, a blue orb reported
+  `skipped_no_sin=1`, returned only the sinner, and the session (kind 12) landed on the sinner.
+  `sinner_points` fell 10→9 when the Sentinel killed the sinner; the client owns that arithmetic and
+  the Cromwell payment.
+- **The bonfire warp screen's population hint** (Patch 1.10 highlights the areas with the best
+  chance of connecting) is `0x03FA` `RequestGetRightMatchingArea`, v1.10 only. The reply carries
+  three `(online_area_id, population)` entries sorted by population, as in all 97 captured
+  FromSoftware responses, and drives the orange glow on the bonfire travel screen, confirmed live
+  2026-08-06 (`matchingarea.go`). `0x0387`/`0x0388`/`0x038A` are not involved.
+- **The Majula event chest** is two param edits (the `ItemLotParam2_SvrEvent` lot row and the
+  `OnlineEventParam` claim threshold) pushed over `0x038B`, driven by the event schedule (§17,
+  `eventchest.go`). Confirmed live 2026-08-06: the chest armed and paid out.
+- **Arena map selection** is negotiated peer-to-peer and never reaches the server. Five captured
+  `RequestRegisterQuickMatch` payloads from different statues are byte-identical, MatchingParameter
+  included, and the only relayed client-to-client message (`0x0320`) carries a NexusRevolution2
+  join handshake — signature, version, the sender's PSN id twice, a session id — with no map field
+  (`docs/protocol-map-ps3.md` §5.2.8, `quickmatch.go`).
+- **Push aliases** are assigned by three formulas: BreakIn `0x3B9+4*mode+role`; Visitor
+  `0x3C9+3*mode+role`; QuickMatch `0x3E0+2*role+(1-mode)`. Each manager is instantiated once per
+  mode and registers every message type at its own slice of the block; the shared callback
+  re-derives the role from the opcode offset, and the QuickMatch venue parity is inverted. Confirmed
+  at the instruction level in v1.00 and v1.10 and implemented in `breakin.go`, `visitor.go` and
+  `quickmatch.go` (`docs/protocol-map-ps3.md` §5.2, `tasks/remaining-opcodes.md` §D).
+- **The Rat King direction inversion** needs no server code: one symmetric visit handler serves
+  both covenants, and a live Rat King summon on 2026-08-05 recorded host=rat, guest=victim (§6,
+  `telemetry.go:97-100`).
+- **Champion's Tablet names** ride in the record's `data` blob, which the server echoes (§9).
+- **Ringing a bell** is implemented: a gate opener in game and a `0x03EF` toll broadcast online,
+  confirmed live 2026-08-06 (§15).
+- **The Majula obelisk** is string id 100 in `regulation<Language>.fmg`, on the **same monument**
+  whose plaque shows the world death count. It has no push of its own; it is written by replacing
+  that FMG over `0x038B`, done live 2026-08-07 (`docs/worn-writing.md`).
 - **The Agape Ring** suppresses soul gain client-side; the server sees a frozen number.
 - **The Crushed Eye Orb** is a scripted NPC invasion against Licia. No second player, no traffic.
 - **Covenant rank for everything except Company of Champions** — Bell Keeper kills, Blue Sentinel
   Tokens, Brotherhood duel points, Rat Tails, Sunlight Medals, Dragon Scales. None has an opcode
-  because none needs one: they are local save counters, and the game deliberately shows no arena
-  record. Only the Awestone board is server-side, and that is §9.
+  because none needs one: they are local save counters, and the game shows no arena record. Only
+  the Awestone board is server-side (§9).
 - **Seed of a Tree of Giants**, arena healing restrictions, Company of Champions damage multipliers,
   phantom time limits, the 10-message cap, the 2-phantom cap — all client-side rules, invisible to
   the protocol.
-- **`0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400`.** Not gaps, not features: they do not
-  exist in this binary. `opcodes_test.go` fails the build if any is dispatched. `0x03FA` was on
-  this list until two v1.10 clients were seen sending it; it exists from v1.10 on only
-  (`versions.go`) and is routed as `opRequestGetRightMatchingArea`.
-
----
-
-## Corrections this document makes to our own notes
-
-1. **Mirror Knight is the Looking Glass Knight in King's Passage, Drangleic Castle — not "the Belfry
-   Sol arena".** `internal/server/game/mirrorknight.go` (file header) and `tasks/remaining-features.md`
-   §6 both say Belfry Sol, which is a Bell Keeper belfry with no boss in it. The summoned player is
-   **hostile**, fights *for* the boss, and gets there with a Red Sign Soapstone placed anywhere in
-   the castle — which is exactly why `RequestCreateMirrorKnightSign` carries no area or cell.
-2. **`RequestNotifyRingBell` is ~~almost certainly plain telemetry~~, and is not the event-chest
-   trigger.** The telemetry half is refuted by `bell.go`: `0x03EE` is the toll announcing a
-   successful belfry defence — issued by script command 130631 when a Bell Keeper beats the host
-   and the lever is pulled, observed live 2026-08-06 — and the server rebroadcasts the ring as the
-   `0x03EF` toll (§15). The chest half stands: `tasks/remaining-features.md` §2 and
-   `tasks/calibration-reverse-engineering.md` both named it as the leading chest candidate;
-   retired — the effort moved to `0x038B`, whose `start_at`/`end_at` fields match the documented
-   event windows, and the chest is now implemented over it (§17).
-3. **`tasks/remaining-opcodes.md` §A3 is stale.** `RequestGetPlayerCharacter` (`0x03A9`) and
-   `RequestGetPlayerCharacterList` (`0x03B5`) are implemented in `playerdata.go`. The registry
-   routes **66** opcodes — **65** Requests, the extra being `ServerPing`.
-4. **DS2's arenas are 1v1 only, and there are two of them.** "Undead Match" is DS3 terminology.
-   `QuickMatchGameMode_Blue` / `_Brotherhood` are two *venues* — Cathedral of Blue and Undead
-   Purgatory — not two match formats. Soul Memory does not apply in either.
-5. **The world-death-count monument and the "Majula obelisk" are the same object.** Two faces, two
-   investigations, one stone.
-6. **A new gap nothing in our docs records:** the v1.10 warp screen's top-three-areas-by-population
-   hint has no known opcode, and gives `0x0387`/`0x0388`/`0x038A` their first testable hypothesis.
+- **`0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`, `0x0400`** do not exist in this binary.
+  `opcodes_test.go` (`TestNoForbiddenOpcodes`) fails the build if any is dispatched. `0x03FA` exists
+  from v1.10 on only (`versions.go`) and is routed as `opRequestGetRightMatchingArea`.
 
 ---
 

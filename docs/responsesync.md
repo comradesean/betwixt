@@ -15,10 +15,12 @@ instead of against original bytes.
 
 ## Correlation strategy
 
-A response header is `size(4) + opcode=0(4) + index(4) + 16 unexplained
-bytes`. The only thing in it that says what the response answers is the
+A response header is `header_size(4, BE, =12) + opcode=0(4) + index(4, LE)`
+plus a 16-byte response header `{0,1,0,0}` written little-endian, meaning
+unknown. The only thing in it that says what the response answers is the
 message-layer Index at `full[8:12]` (little-endian), which the server echoes
-from the request it is replying to (`rudp.MessageConn.SendReply`).
+from the request it is replying to (this repository's server does the same:
+`internal/frpg/rudp/message.go:238-239`).
 `dsotool corpus` used that at ingest time to annotate every response file
 with a `replies-to:` line. responsesync re-derives the same pairing from the
 corpus itself, independently, and cross-checks:
@@ -108,8 +110,8 @@ observed in this corpus. JSON mirrors all of it, including truncation counts.
 
 ## Limitations
 
-- The 16 unexplained bytes in the response header are not analyzed: corpus
-  files store the post-header payload, so those bytes were never captured.
+- The 16-byte response header is not checked: corpus files store only the
+  post-header payload.
 - `bytes` and `string` field contents are opaque — no inner-structure checks
   (e.g., the 28-byte player blobs inside sign data).
 - Nested-message recursion is capped at depth 8 (`depth-limit` finding).
@@ -120,5 +122,5 @@ observed in this corpus. JSON mirrors all of it, including truncation counts.
 - Push messages (12-byte header under wrapper opcode `0x0320`, real push id
   in protobuf field 1) are out of scope; PUSH_ buckets are skipped.
 - One capture environment, 79 sessions: "never observed" means never
-  observed *here*, and latency numbers describe this server's tick, not a
-  general property.
+  observed *here*, and latency numbers describe FromSoftware's PC server during those
+  captures (`tasks/live-capture-corpus.md:1-3`), not a general property.

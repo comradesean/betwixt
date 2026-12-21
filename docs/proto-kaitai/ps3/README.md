@@ -6,7 +6,7 @@ speaks. Written 2026-08-05; updated 2026-12-20.
 ## Why this exists separately from `../pc/`
 
 `../pc/` was derived from the community PC reference, which targets **PC / Scholar
-of the First Sin**. Our client is **PS3 / original Dark Souls 2**, differing on both
+of the First Sin**. This server's client is **PS3 / original Dark Souls 2**, differing on both
 platform and edition — and the two genuinely diverge.
 
 **Where these disagree, `ps3/` wins.** This directory is built from disassembly of
@@ -26,8 +26,7 @@ Login and auth *framing* is unchanged from PC and is byte-verified for both — 
 
 ## What a live capture corpus added (2026-08-07)
 
-Reading FromSoftware's own traffic settled three things these specs had left open
-or wrong, all of them in the message layer:
+FromSoftware's own traffic established three message-layer facts:
 
 - **`msg_index` is little-endian**, while the two fields before it are big-endian.
   Proven 6,515/6,515. It is not cosmetic: a reply echoes its request's index, and
@@ -36,12 +35,12 @@ or wrong, all of them in the message layer:
   instead of deriving it from the header put 42% of a corpus at the wrong offset,
   with the index parsed as protobuf.
 - **The push model is the PC model** — `0x0320`, `msg_index = 0xFFFFFFFF`, real id
-  in protobuf field 1. Previously marked UNRESOLVED here.
+  in protobuf field 1.
 
 Also: the payload can contain protobuf **groups** (wire types 3/4), which DS2 still
 uses; and zlib streams use a 4 KB window, so they begin `58 c3`, not `78 9c`.
 
-## The differences that will bite you
+## Differences from PC
 
 **1. `game_server_info` is 56 bytes, not 184.** Hard equality check at vaddr
 `0x167091c`. On mismatch the client skips the entire struct copy silently — no
@@ -51,12 +50,12 @@ ASCII), no `stack_data` block, and ten trailing u32 rather than eleven.
 **2. FIVE PC opcodes do not exist here** — `0x03FB`, `0x03FC`, `0x03FD`, `0x03FF`,
 `0x0400`. On the launch disc the opcode space is `0x0320` plus `0x0386`–`0x03F9`.
 
-> **Corrected 2026-08-07.** This used to say six, including `0x03FA`. That opcode
-> **does** exist, in **v1.10 only**: `li r4,0x03fa` occurs zero times in the v1.00
-> EBOOT and twice in the title update, and two real v1.10 clients were seen sending
-> it at boot. It is `RequestGetRightMatchingArea`, it feeds the bonfire warp
-> screen's population hints, and it is implemented. "Absent from the binary" is
-> only ever true of the build it was measured on.
+`0x03FA` exists in **v1.10 only**: `li r4,0x03fa` occurs zero times in the v1.00 EBOOT
+and twice in the title update, and real v1.10 clients send it at boot. It is
+`RequestGetRightMatchingArea`, it feeds the bonfire warp screen's population hints, and
+it is implemented (`internal/server/game/matchingarea.go:33`, routed at
+`internal/server/game/boot.go:139`). An opcode's absence holds only for the build it was
+measured on.
 
 **3. BreakIn pushes are `0x03B9`–`0x03C8`**, sixteen aliases — *not* the
 `0x03FB`/`0x03FC`/`0x03FD` the PC reference lists. A server built from the PC map
@@ -73,23 +72,22 @@ opcodes than DS3 uses (`0x03B5`, `0x03B7`).
 
 Opcodes marked **LIVE** in the enums were driven end to end by a real BLUS41045
 client against this server: `0x0386`, `0x03A8`, `0x03B2`, `0x03B6`, `0x03B8`,
-`0x03EC`. Outgoing pushes confirmed live the same way: `0x0389` (banner),
+`0x03EC`, and `0x03FA` (v1.10). Outgoing pushes confirmed live the same way: `0x0389` (banner),
 `0x038B` (regulation update), `0x03EF` (bell toll). Everything else is
 decomp-derived at the confidence levels recorded in `../../protocol-map-ps3.md`.
 
-What this section used to list as **unresolved** is now settled, and the specs
-have been updated to match:
+Settled:
 
-- **The alias mapping is SOLVED.** `../../protocol-map-ps3.md` §5.2 (2026-08-05)
-  gives exact formulas for all 33 push aliases -- BreakIn `0x03B9 + 4*mode +
-  role`, Visitor `0x03C9 + 3*mode + role`, QuickMatch `0x03E0 + 2*role +
-  (1-mode)` -- cross-checked by a live invasion capture on 2026-08-08. The names
-  in `outgoing/frpg2_game_out_ps3.ksy` encode the resolved role and mode.
-- **The push model is the PC model** -- resolved 2026-08-07, see "What a live
-  capture corpus added" above.
+- **Alias mapping.** `../../protocol-map-ps3.md` §5.2 gives exact formulas for all 33
+  push aliases — BreakIn `0x03B9 + 4*mode + role`, Visitor `0x03C9 + 3*mode + role`,
+  QuickMatch `0x03E0 + 2*role + (1-mode)` — cross-checked by a live invasion capture on
+  2026-08-08 and used by the server (`internal/server/game/breakin.go:312-313`,
+  `visitor.go:54-71`, `quickmatch.go:80-87`). The names in
+  `outgoing/frpg2_game_out_ps3.ksy` encode role and mode.
+- **Push model.** Same as PC; see "What a live capture corpus added" above.
 
-What genuinely remains open is small: the four opcodes `0x0387`, `0x0388`,
-`0x038A` and `0x0390` are still unidentified in the incoming enum.
+Open: the four opcodes `0x0387`, `0x0388`, `0x038A` and `0x0390` are unidentified
+(`tasks/remaining-opcodes.md` §C).
 
 ## See also
 

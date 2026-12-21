@@ -7,7 +7,7 @@ player has seen since the servers went down. It is not a placeholder: FromSoftwa
 stone as a live noticeboard, rewriting it three times in 2014 to announce the Lost Crowns
 trilogy, and the worn-letters line is the resting state between announcements.
 
-We can write to it again. See [the mechanism](#how-it-was-delivered) below.
+The server can write to it again over the same channel: see [How it was delivered](#how-it-was-delivered) and [Writing to it](#writing-to-it).
 
 ## What it actually is
 
@@ -37,8 +37,7 @@ Each teaser named the way in to the DLC it was announcing, not the DLC's own nam
 | **Crown of the Old Iron King** | 2014-08-26 | Seek the land of an ancient king,<br>past the Iron Keep, upon a sea of flame | Iron Keep → Brume Tower |
 | **Crown of the Ivory King** | 2014-09-30 | Seek the land of an ancient king,<br>sealed away, at the Shrine of Winter | Shrine of Winter → Eleum Loyce |
 
-Every line opens the same way — *Seek the land of an ancient king* — and then gives a place. Two
-lines, always.
+Every line opens with *Seek the land of an ancient king* and then gives a place, on two lines.
 
 *On the third line's casing: mod #1093 capitalizes it — "Sealed away" — but capitalizes the other
 two teasers as well, which is normalization, not evidence. The original casing is unknown; the
@@ -57,7 +56,7 @@ seas, perhaps to return home"). The line was recovered byte-exact from
 included — and at ~54 characters it outruns the 40-character English slot, so the per-language
 files differ in shape as well as wording.
 
-> **Deliberately not seeded.** The shipped reference schedule
+> **Not seeded.** The shipped reference schedule
 > (`config/schedules/majula-events-schedule.json`) carries only the three
 > all-version teasers: its text serves one slot for all clients, so seeding
 > this line would push Portuguese to everyone — and in rotation mode would
@@ -73,13 +72,10 @@ files differ in shape as well as wording.
 - **Crown of the Ivory King** — <https://youtu.be/lA2_2nxymqg?t=1> (a gameplay guide, not an
   obelisk capture)
 
-> **Settled — the table is right, the notes were wrong.** The notes had the Sunken King and Old
-> Iron King links against the opposite lines — Sunken King against *past the Iron Keep*, Old Iron
-> King against *in the Black Gulch* — and the swap is explained by the misfiled captures above:
-> the Black Gulch-line capture and the item-menu thumbnail sat under Old Iron King, and the Old
-> Iron King guide sat under Sunken King. The table pairs by the in-game entrances instead, which
-> are not in doubt: Shulva is entered from the Black Gulch with the Dragon Talon, and Brume Tower
-> from the Iron Keep with the Scorching Iron Scepter.
+> **Pairing.** The table pairs each line with its DLC by the in-game entrance, which is not in
+> doubt: Shulva is entered from the Black Gulch with the Dragon Talon, and Brume Tower from the
+> Iron Keep with the Scorching Iron Scepter. The links above are filed by that pairing; source
+> captures filed under the opposite DLC do not change it.
 
 ## How it was delivered
 
@@ -109,18 +105,22 @@ plus a `text` field:
 The server builds the whole FMG around the text — there is no file to edit. `\n` starts a new
 line, since a JSON string cannot carry a real one.
 
-Two constraints, both worth respecting:
+Two constraints:
 
-- **489 characters.** The client's buffer for this resource is 1024 bytes and *neither* apply
-  route compares the payload against it, so overrunning corrupts the client rather than failing.
-  Oversize is refused rather than truncated.
+- **489 UTF-16 units.** The client's buffer for this resource is 1024 bytes and *neither* apply
+  route compares the payload against it (`internal/server/game/obelisk.go:39-46`), so overrunning
+  corrupts the client rather than failing. Schedule validation refuses oversize text rather than
+  truncating it (`internal/config/schedule_test.go:86-126`).
 - **Push before Majula loads.** The `.fmg` route writes into the loaded buffer, but Majula copies
-  the string into its own display state at map load. Push while the player is already standing
-  there and the stone will not change until they leave and come back. The default of sending at
-  login is the right order.
+  the string into its own display state at map load. A push while the player is already standing
+  there does not change the stone until the player leaves and comes back. The server pushes at
+  login (the push delay is 0 and set in code, `internal/config/config.go:135,148-149`), which is
+  the right order.
+- **A pushed text persists until a full game restart.** It stays in client memory after the
+  obelisk state ends (`config/schedules/majula-events-schedule.json`, `obelisk._note`).
 
 The event chest carries the same caveat: its arm method may only fire at map load, so a fresh
-push does not refresh a player already standing in the room — they must leave and return.
+push does not refresh a player already standing in the room; the player must leave and return.
 
-Keeping to the original's shape — one opening line, one place, no more than about forty
-characters a line — is what makes a new message read like it belongs on the stone.
+New messages that keep the original's shape — one opening line, one place, at most about forty
+characters a line — match the stone's history.

@@ -147,19 +147,18 @@ types:
       - id: msg_index
         type: u4le
         doc: |
-          LITTLE-ENDIAN. RESOLVED 2026-08-07 - the two fields before it are
-          big-endian and this one is not, which is as odd as it looks.
+          LITTLE-ENDIAN, while the two fields before it are big-endian
+          (established 2026-08-07).
 
           Proof: across a 15,573-message corpus, every message whose payload was
           mistakenly taken to start at offset 8 had its first four bytes equal
           the message index read as a little-endian u32. 6,515 of 6,515, zero
           mismatches.
 
-          This is NOT cosmetic, and assuming otherwise cost real work: a reply
-          echoes the index of the request it answers, so it is the only thing
-          that pairs a response with its request. Half a capture corpus is
-          responses, whose header carries no opcode at all, and they are
-          anonymous without it.
+          A reply echoes the index of the request it answers, so the index is the
+          only thing that pairs a response with its request. Half a capture corpus is
+          responses, whose header carries no opcode at all, and they are anonymous
+          without it.
       - id: protobuf_body
         size-eos: true
         doc: |
@@ -167,9 +166,9 @@ types:
 
           The body starts at offset 12 for a request, and NEVER at 8 - offset 8
           is the msg_index above. Four bytes of index parse as valid protobuf
-          often enough to fool a decoder that probes offsets, which is exactly
-          what happened to dsotool corpus: 42% of its output carried the index
-          prepended to the payload and a decoded tree built from it.
+          often enough to fool a decoder that probes offsets: an earlier dsotool
+          corpus build did, and 42% of its output carried the index prepended to
+          the payload.
 
           The body may contain protobuf GROUPS (wire types 3 and 4), the
           deprecated construct. DS2 still uses them - RequestNotifyKillEnemy and
@@ -200,14 +199,12 @@ enums:
   # diverges in places - e.g. the 0x03EF bell-push registration is v1.10 - and
   # lives in ../outgoing/frpg2_game_out_ps3.ksy.)
   #
-  # CORRECTED 2026-08-07: 0x03FA DOES exist, in v1.10 only. `li r4,0x03fa`
-  # occurs zero times in the v1.00 EBOOT and twice in the title update, and two
-  # real v1.10 clients were seen sending it at boot. It is implemented. The
-  # never-implement list is therefore FIVE opcodes - 0x03FB, 0x03FC, 0x03FD,
-  # 0x03FF, 0x0400 - not six.
-  #
-  # The lesson generalises: "absent from the binary" is only ever true of the
-  # build it was measured on.
+  # 0x03FA exists in v1.10 only: `li r4,0x03fa` occurs zero times in the v1.00
+  # EBOOT and twice in the title update, and real v1.10 clients send it at boot.
+  # It is implemented (internal/server/game/matchingarea.go:33). The
+  # never-implement list is five opcodes - 0x03FB, 0x03FC, 0x03FD, 0x03FF,
+  # 0x0400 (internal/server/game/opcodes_test.go:37-41). An opcode's absence
+  # holds only for the build it was measured on.
   #
   # Names marked LIVE were driven by a real BLUS41045 client against this server
   # on 2026-08-05. The rest are decomp-derived.

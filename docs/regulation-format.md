@@ -3,17 +3,16 @@
 Complete specification of the two files the client fetches over HTTP at boot
 (`contents_NNNN.bin`, `regulation_NNNN.bin`) and of everything inside them.
 
-**All five layers are now solved, including the 256-byte RSA header that was previously the
-blocker.** The layout was recovered by differencing all twenty archived files and is confirmed
-by exact byte-for-byte reconstruction of all twenty headers (see §3.5).
+**All five layers are solved, including the 256-byte RSA header.** The layout was recovered by
+differencing all twenty archived files and is confirmed by exact byte-for-byte reconstruction of
+all twenty headers (see §3.5).
 
 Evidence labels used throughout: **CONFIRMED (bytes)** = reproduced from the archived files;
 **CONFIRMED (EBOOT 0x…)** = read out of the decrypted EBOOT; **INFERRED** = consistent with all
 evidence but not directly witnessed; **SPECULATION** = plausible, untested.
 
 Related: `docs/STATUS.md` (the working delivery loop), `tasks/calibration-reverse-engineering.md`,
-[`regulation-push.md`](regulation-push.md) (how to add a new patchable resource over `0x038B`),
-memory `dso-ds2-calibration-capture`.
+[`regulation-push.md`](regulation-push.md) (how to add a new patchable resource over `0x038B`).
 
 ---
 
@@ -59,10 +58,10 @@ have never been read** (0108, 0109, 0111, 0112, 0113; see `calibration-urls.md`)
 `Version` field is 1 in every published calibration and carries no information. Two consequences
 for regulation work: the version a `0x038B` push must target is the client's version, which only
 a debugger read of the holder at `0x1E1D388` produces — see [`regulation-push.md`](regulation-push.md)
-(the task doc's "Unresolved tensions" section notes that whether this is the build number or the
-loaded regulation's version is not fully adjudicated); and the choice of calibration to serve and
-the choice of version gate are **independent knobs** — nothing about a calibration tells you what
-version number its clients will hold.
+(`tasks/regulation-push-038b.md`, "Unresolved tensions" 3, records that whether this is the build
+number or the loaded regulation's version is unsettled); and the choice of calibration to serve
+and the choice of version gate are **independent knobs** — nothing about a calibration indicates
+the version number its clients will hold.
 
 ---
 
@@ -76,7 +75,7 @@ SizeEnc = 256 + ceil16(SizeOrg)         <- the on-disc file size
 ```
 
 Tail padding after the last plaintext byte is **uninitialised heap, not PKCS#7** — do not rely on
-it and do not reproduce it. Our writer zero-pads; the client only ever reads `plain[:SizeOrg]`.
+it and do not reproduce it. `calibration.py` zero-pads; the client only ever reads `plain[:SizeOrg]`.
 **CONFIRMED (bytes)**
 
 ### 2.1 Keys
@@ -109,9 +108,8 @@ The EBOOT contains **exactly two** RSA public keys, both PKCS#1 PEM, 426 bytes, 
 immediately followed (`0x188ACF2`+) by the UTF-16 `Patch.List.Count` / `Patch.List.File%d.*`
 format strings, which is independent corroboration that this key belongs to the patch subsystem.
 
-> Correction to earlier notes: `0x189AB48` was previously described as the login key. It is not —
-> it is the calibration key, and `0x17FB338` is the login key. `cmd/dsotool/main.go` already
-> defaults to the correct login address.
+`cmd/dsotool/main.go:205` defaults `ps3-patch` to the login key, `0x17FB338`, and its usage text
+warns against patching `0x189AB48` (`main.go:62-66`).
 
 Modulus (n), 2048-bit, e = 3:
 
@@ -128,7 +126,7 @@ GbzDc3BoHdjrm1sws/ZAMZNexY6VTOpxhwIBAw==
 
 ---
 
-## 3. The 256-byte RSA header — SOLVED
+## 3. The 256-byte RSA header
 
 ### 3.1 Recovering the plaintext
 
@@ -137,7 +135,7 @@ c = int(header[0:256], big-endian)
 M = n - (c^3 mod n)          # 256 bytes, big-endian
 ```
 
-**The negation is the part that hid this for so long.** `c^3 mod n` on its own gives a
+**The negation is the non-obvious step.** `c^3 mod n` on its own gives a
 structured-but-unreadable value; the readable struct is its additive inverse mod n. Because
 e = 3 is odd this is equivalent to saying the stored header is `n - sig` where
 `sig^3 mod n = M`, i.e. `(n - c)^3 mod n = M`. Either formulation works. **CONFIRMED (bytes,
@@ -181,7 +179,7 @@ Read as a struct starting at the magic, it is a clean 0x70-byte record:
 Notes:
 
 - The leading `0x6B` guarantees `M < n` for any 2048-bit modulus (top byte ≥ 0x80), so the
-  header is valid under our own key too. **INFERRED** (that this is *why* 0x6B was chosen).
+  header is valid under a substitute key too. **INFERRED** (that this is *why* 0x6B was chosen).
 - The header's digest is **HMAC-SHA1 of the container plaintext**, i.e. of the DCX for a
   regulation and of the ASCII text for a manifest. It is **not** the same value as the
   manifest's `DIGEST` field, which is HMAC-SHA1 of the *inflated BND4*. Two different digests
@@ -194,7 +192,7 @@ Notes:
   **INFERRED** — so a header that gets those two fields right will probably be accepted even if
   the pad is wrong, but reproduce the template anyway.
 
-### 3.3 Signing your own
+### 3.3 Signing a header
 
 ```
 sig = (n - M)^d mod n        # d = private exponent of whichever key the client trusts
@@ -206,14 +204,15 @@ plaintext, the HMAC checks, and the inflated BND4 is byte-identical to the input
 **CONFIRMED (bytes)**
 
 Because the client verifies with FromSoftware's public key, authoring requires **replacing that
-key**. `tools/rpcs3/dso.yml` already carries a (currently disabled) patch that overwrites the
-calibration key at `0x189AB48`. Generate the replacement with
-`dsotool keygen --exponent 3` — an e=3 2048-bit PKCS#1 PEM is exactly 426 bytes, the same length
-as the original, so it drops in without shifting anything.
+key**. `tools/rpcs3/dso.yml` carries patches that overwrite the calibration key at `0x189AB48`
+(v1.00) and `0x1910670` (v1.10), to be left off for normal play (`dso.yml:74-94`, `117-129`).
+Generate the replacement with `dsotool keygen --out DIR --exponent 3` (`cmd/dsotool/main.go:59`)
+— an e=3 2048-bit PKCS#1 PEM is exactly 426 bytes, the same length as the original, so it drops
+in without shifting anything.
 
-### 3.4 Reading without solving anything (still valid)
+### 3.4 Reading without the RSA layer
 
-If you only want to *read* an archived file, the IV can be recovered from known plaintext,
+To *read* an archived file, the IV can be recovered from known plaintext,
 since CBC gives `IV = D(C1) XOR P1`:
 
 - manifests always begin `Patch.List.Count` (exactly 16 bytes)
@@ -221,9 +220,9 @@ since CBC gives `IV = D(C1) XOR P1`:
 
 Both routes agree on all twenty IVs.
 
-### 3.5 How it was solved (so it can be re-derived)
+### 3.5 How the layout was derived
 
-Model discovery, not guesswork: differencing the twenty `c^3 mod n` values left three varying
+Differencing the twenty `c^3 mod n` values left three varying
 byte runs. Brute-forcing `int(m[a:b]) ± value << shift == constant` over candidate values found
 three exact fits across all twenty samples simultaneously:
 
@@ -234,7 +233,7 @@ int(m[189:212]) + int(HMAC-SHA1(plain[:SizeOrg])) << 8               == 0x22434b
 ```
 
 Solving for the single global constant K gave `K = m + fields`, identical for all twenty, and
-`n - K` turned out to be the 0x6B/0xBB/0xBA/`ENCR`/0xCC pad — which is what revealed that the
+`n - K` is the 0x6B/0xBB/0xBA/`ENCR`/0xCC pad, which shows that the
 whole thing is one big-integer negation, not three independent fields. (The "little-endian
 SizeOrg / big-endian IV" asymmetry above is real and is a property of the struct, not of the
 negation.)
@@ -441,7 +440,7 @@ threshold, so `0 >= 0` held forever in every published regulation and the chest 
 Raising that `u16` at runtime over `0x038B` is the settled chest solution — confirmed live
 2026-08-06, the chest visibly reset and paid out. The server builds a modified copy of this file
 in code (`internal/server/game/eventchestparam.go`, layout pinned by
-`TestBuildOnlineEventParamLayout`); see `docs/STATUS.md` ("The event-item chest — SOLVED") and
+`TestBuildOnlineEventParamLayout`); see `docs/STATUS.md` ("The event-item chest works") and
 `tasks/majula-event-chest.md`. The weekly rotation never needed to ship in a calibration because
 it rides the push channel. **CONFIRMED (bytes) + live 2026-08-06**
 
@@ -468,7 +467,7 @@ open('regulation_XXXX.bin','wb').write(sig.to_bytes(256,'big') + ct)
 Working implementation: **`tools/calibration/calibration.py`**.
 
 ```
-# read, with no key material of ours at all
+# read, with no private key material
 python3 tools/calibration/calibration.py unpack calibrations/regulation_0114.bin out.bnd
 python3 tools/calibration/calibration.py unpack calibrations/contents_0114.bin out.txt
 
@@ -480,8 +479,8 @@ python3 tools/calibration/calibration.py pack out.bnd regulation_9999.bin \
 Verified: repacking the 0114 BND4 yields `SizeOrg=828921 SizeEnc=829184` — FromSoftware's own
 values for that file — and a full pack→unpack round trip returns the BND4 byte for byte.
 
-Remaining requirement: the client must trust our key (RPCS3 patch at `0x189AB48`), or we must
-have FromSoftware's private key, which we do not.
+Remaining requirement: the client must trust the signing key (RPCS3 patch at `0x189AB48` on
+v1.00, `0x1910670` on v1.10). FromSoftware's private key is not available.
 
 ---
 
@@ -543,7 +542,7 @@ of the whole inflated BND4 for `11000`, `11180`, `11240`, `11250`, `11280` finds
   by `ResultEventParam` to one (occasionally two or three) result-event rows. Three of them
   (`11090`, `11100`, `11130`) are empty in every version.
 - `10045500` — one guaranteed item `60420000` (**Torch ×1**), unchanged in all ten calibrations.
-  **NOW CONFIRMED as the mansion event chest**, not merely inferred (2026-08-06):
+  **Confirmed as the mansion event chest (2026-08-06):**
 
   Majula is `m10_04_00_00`, and the mansion holds **two chest objects at identical coordinates**,
   both model `o04_0230`, entries #563/#564 of `map\m10_04_00_00\m10_04_00_00.msb`:
@@ -569,10 +568,9 @@ So the 28 baseline lots are a **static per-result-event reward table**, one lot 
 documented in-game rotation was weekly and only ten calibrations were ever published, **the
 rotation cannot have been driven by calibration content.** **INFERRED (strong)**
 
-### 11.2 What 0114 actually did
+### 11.2 What 0114 changed
 
-0114 is not a one-file change. It changed **four** files in the chain, and it wired them
-together:
+0114 changed **four** files in the chain and wired them together:
 
 | lot | contents | bound to ResultEvent row | that row before 0114 |
 |---|---|---|---|
@@ -583,95 +581,68 @@ together:
 | 11180 | upgraded from Chunk ×1 to the same weighted drop | 411 | already bound |
 | 11030, 11190, 11200, 11220 | gained a second item | 2100, 212, 412, 2015+2115 | already bound |
 
-`ItemLotParam2_Other` received the identical four new lots (`10250`–`10280`) with identical
-contents, and `ResultEventParam` names both halves of each pair. The two tables are kept in
-perfect lockstep — every 11xxx lot has a byte-identical 10xxx twin.
+`ItemLotParam2_Other` received four new lots (`10250`–`10280`) with the same contents, and
+`ResultEventParam` names both halves of each new pair. The ids `11000`–`11280` exist only in `_SvrEvent`;
+`10045500` is the only id present in both tables.
 
-**This closes the gap the earlier analysis left open in the wrong direction.** The regulation
-0114 wiring is complete: lot table, twin table, and the selector that binds lots to events all
-shipped together.
+### 11.3 `ResultEventParam` does not gate the chest
 
-### CORRECTION (2026-08-06): none of this is about the chest
+None of the 82 `ResultEventParam` rows references lot `10045500` or `10045600`. The `11xxx` lots that
+table binds are post-session and covenant rewards — Awestone, Sunlight Medal, Token of Fidelity and
+Spite, Smooth & Silky Stone, Human Effigy, Bonfire Ascetic, Pharros' Lockstone, Dragon Scale, cracked eye
+orbs: the results screen after an online session, not a chest in Majula. The chest's gate is the
+`OnlineEventParam` threshold (§8.5).
 
-The conclusion above — "the reason the chest stayed empty is that the result event never fires" —
-is **wrong**, and so is the premise that the chest is `ResultEventParam`-gated at all.
+No scripting is involved either. The three ids appear in exactly two files across the whole v1.10
+archive set — the m10_04 MSB and `MapObjectInstanceParam_m10_04_00_00.param` — and in none of the 584
+EzState scripts, and nowhere as immediates in the executable. The chest is native component behaviour
+reading param data.
 
-All 82 `ResultEventParam` rows were read. **Not one references lot `10045500` or `10045600`.**
-The `11xxx` lots that table binds are post-session and covenant rewards — Awestone, Sunlight
-Medal, Token of Fidelity and Spite, Smooth & Silky Stone, Human Effigy, Bonfire Ascetic, Pharros'
-Lockstone, Dragon Scale, cracked eye orbs. That is the results screen after an online session,
-not a chest in Majula.
+### 11.4 Open: what fires a `RESULT_EVENT_PARAM` row
 
-The claim that "every 11xxx lot has a byte-identical 10xxx twin" is also imprecise: `11000`–`11280`
-exist **only** in `_SvrEvent`, and `10045500` is the only id present in both tables.
-
-**No scripting is involved either.** The three ids appear in exactly two files across the whole
-v1.10 archive set — the m10_04 MSB and `MapObjectInstanceParam_m10_04_00_00.param` — and in none
-of the 584 EzState scripts, and nowhere as immediates in the executable. The chest is native
-component behaviour reading param data.
-
-### 11.3 What we could not determine
-
-What causes a `RESULT_EVENT_PARAM` row to fire. The row ids (0, 100, 116, 117, 199, 212,
-300–304, 316, 317, 399, 406–417, 499, 501–504, 599, 601–605, 699, 701–705, 799, 899, 999,
-1099–1100, 1199–1200, 1205, 1299–1300, 1311, 1399–1400, 1500, 1600, 1699–1700, 1715, 1800, 1814,
-1899, 1916–1917, 2015, 2100, 2115, 2200, 2400, 2405, 2499, 2508, 2510, 2599, 2616–2617,
-2716–2717, 2816–2817) look like `area * 100 + slot`, and the `+0x04` group ids repeat across
+The row ids (0, 100, 116, 117, 199, 212, 300–304, 316, 317, 399, 406–417, 499, 501–504, 599, 601–605,
+699, 701–705, 799, 899, 999, 1099–1100, 1199–1200, 1205, 1299–1300, 1311, 1399–1400, 1500, 1600,
+1699–1700, 1715, 1800, 1814, 1899, 1916–1917, 2015, 2100, 2115, 2200, 2400, 2405, 2499, 2508, 2510, 2599,
+2616–2617, 2716–2717, 2816–2817) look like `area * 100 + slot`, and the `+0x04` group ids repeat across
 areas — but that is pattern-matching, not evidence. **SPECULATION.**
 
-To resolve it we would need to follow the code: the param-name pointer pool at vaddr
-`0x1C85BC4` (`ItemLotParam2_Other`) / `0x1C85BC8` (`ItemLotParam2_SvrEvent`) is the param
-registry, indexed by an enum; whoever indexes it leads to the lot reader, and from there to the
-`MapObjSvrEventTreasureBoxComponent` caller. That is a multi-hour disassembly job and was not
-attempted here.
+Resolving it means following the code: the param-name pointer pool at vaddr `0x1C85BC4`
+(`ItemLotParam2_Other`) / `0x1C85BC8` (`ItemLotParam2_SvrEvent`) is the param registry, indexed by an
+enum; whoever indexes it leads to the lot reader. That is a multi-hour disassembly job and has not been
+done. It does not affect the chest (§11.3).
 
 ---
 
-## 12. What the server can toggle — current state of the search
+## 12. What the server can drive
 
-**Ruled out by this work:**
+**Driven, confirmed live:**
 
-- `EventFlagListParam.param` — the six consecutive changes over 0108–0113 are DLC map flag
-  registration (§10), not an event surface. It was the top-ranked candidate; it is now bottom.
-- ~~`OnlineEventParam.param`~~ — **correction (2026-12-21): wrongly ruled out here.** One row,
-  sixteen zero bytes, never changed in any calibration — but row 0's `u16` at `+2` is the chest's
-  arm threshold, and pushing a modified copy over `0x038B` is the settled chest solution (§8.5,
-  confirmed live 2026-08-06). It never changed in a calibration because the rotation rides the
-  push channel, not the download channel.
+- **`0x038B RegulationFileUpdatePushMessage`** (handler `0x158B150`, `ParseFromArray` at `0x1655F68`)
+  replaces one whole resource file in the running client. A pushed `OnlineEventParam.param` armed the
+  chest and it paid out (2026-08-06); a pushed `regulation.fmg` changed the obelisk text on screen
+  (2026-08-07). Its `RegulationFileDiffData` carries `start_at`/`end_at`, for which no reader has been
+  found. Full record: `tasks/regulation-push-038b.md`; procedure for a new resource:
+  [`regulation-push.md`](regulation-push.md). **CONFIRMED (EBOOT 0x158B150) that it parses and loops;
+  CONFIRMED (live) that it applies.**
+- **`OnlineEventParam.param`** — row 0's `u16` at `+2` is the chest's arm threshold (§8.5). The file
+  never changed in a calibration because the rotation rides the push channel, not the download channel.
+
+**Not an event surface:**
+
+- `EventFlagListParam.param` — its six consecutive changes over 0108–0113 are DLC map flag
+  registration (§10).
 - `NpcEventParam.param` — byte-identical in all ten calibrations.
-- *(already ruled out elsewhere)* `RequestNotifyRingBell` `0x03EE`.
-
-**Still standing, and now the only serious candidate:**
-
-- **`0x038B RegulationFileUpdatePushMessage` — CONFIRMED WORKING END TO END (2026-08-06/07).**
-  Handler at `0x158B150`, `ParseFromArray` at `0x1655F68`; the handler parses the repeated field
-  and the applier replaces one whole resource file in the running client. Proven live twice: a
-  pushed `OnlineEventParam.param` armed and paid out the chest (2026-08-06), and a pushed
-  `regulation.fmg` changed the obelisk text on screen (2026-08-07). An earlier revision of this
-  section called the effect "still open" — that is retired; the full record is
-  `tasks/regulation-push-038b.md`, and the procedure for adding a new patchable resource is
-  [`regulation-push.md`](regulation-push.md). Its `RegulationFileDiffData` carries
-  `start_at`/`end_at`, which matches the shape of dated event windows.
-  **CONFIRMED (EBOOT 0x158B150) that it parses and loops; CONFIRMED (live) that it applies.**
-- `0x038C PlayerInfoUploadConfigPushMessage` (handler `0x1588218`) — never sent by us.
-
-**New angle worth trying first, because it is cheap:** now that we can author signed
-calibrations, we can test the hypothesis directly. Publish a calibration that binds a lot to a
-result-event row and *also* changes something trivially observable, and bisect what makes the
-chest fill. In particular, 0114 bound its new lots to four rows (1100, 1200, 1300, 2400) that
-had never had a lot before — try instead **binding a new lot to a row that is already known to
-fire**, e.g. row 2200 (lot 11000) or row 1400 (lot 11010). If those fill the chest and 0114's
-rows do not, the gate is per-row and the answer is in the map/event data, not the server.
-
-**Superseded (2026-12-21):** this angle died with the §11 CORRECTION — the chest is not
-`ResultEventParam`-gated at all, and the settled solution is the `OnlineEventParam` threshold
-pushed over `0x038B` (§8.5). Kept as the record of the search.
+- `ResultEventParam.param` — binds post-session rewards, not the chest (§11.3).
+- `RequestNotifyRingBell` `0x03EE` — the host's bell report (`tasks/bell-broadcast.md`).
+- `0x038C PlayerInfoUploadConfigPushMessage` (handler `0x1588218`) — upload scheduling only; no field
+  can carry an item, a file or a flag (`tasks/remaining-opcodes.md` §B). The server does not send it.
 
 ---
 
 ## 13. The community tool in `ref/`
 
-`ref/Dark Souls II Parameter Editor/Offzip and Packzip/` contains a VB.NET save editor
+`ref/Dark Souls II Parameter Editor/Offzip and Packzip/` (local reference checkout, gitignored)
+contains a VB.NET save editor
 (`Dark Souls II Parameter Editor.exe`), a separate `Dark Souls II Checksum Fixer.exe`, and
 Luigi Auriemma's `offzip`/`packzip`. Its two batch files confirm the save-slot format
 independently:
@@ -687,22 +658,20 @@ packzip.exe -o 0x8 00000008.dat USER_DATA15
 `CurrentOffset` controls, built on the open-source `PackageIO` endian-IO library. It is a
 "pick your algorithm and byte range" utility; it encodes no DS2-specific checksum. The
 implication that the community route was *editing the downloaded calibration inside the save
-slot* rather than authoring a signed one is consistent with these tools — but that route is now
-**obsolete**, because §3 lets us author a properly signed calibration instead. Do not spend more
-time on it.
+slot* rather than authoring a signed one is consistent with these tools. That route is
+**obsolete**: §3 makes a properly signed calibration authorable.
 
 ---
 
-## 14. Summary of what is now possible
+## 14. What the format enables
 
 - Read any archived calibration without tricks (§3.1).
 - Verify one end to end: RSA → IV/size/HMAC → AES → DCX → zlib → BND4 → params.
 - **Author a new one**, byte-exact in structure, given a key the client trusts (§9).
 - Edit any param and re-pack: change item lots, event flags, constants, FMG text.
 
-The event chest is **solved** (2026-08-06): it was never a `RESULT_EVENT_PARAM` question — that
-hypothesis was retracted by §11's own CORRECTION. The gate is the `u16` threshold in
-`OnlineEventParam` row 0 (§8.5), the server arms the chest by pushing a modified copy of that
-file over `0x038B`, and the rotation is schedule-driven. What remains open on the push side is
-recorded in `tasks/regulation-push-038b.md` (§§"OPEN", "Unresolved tensions") and
+The event chest works (2026-08-06): the gate is the `u16` threshold in `OnlineEventParam` row 0
+(§8.5), not `RESULT_EVENT_PARAM` (§11.3). The server arms the chest by pushing a modified copy of that
+file over `0x038B`, and the rotation is schedule-driven. Open push-side items are recorded in
+`tasks/regulation-push-038b.md` (§§"OPEN", "Unresolved tensions") and
 [`regulation-push.md`](regulation-push.md).

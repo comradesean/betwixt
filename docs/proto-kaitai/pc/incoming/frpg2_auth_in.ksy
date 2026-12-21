@@ -79,8 +79,7 @@ types:
       The tag is a Carter-Wegman polynomial hash over GF(2^127-1), NOT a standard AEAD
       construction, and the reference implementation's variant differs from the
       published CWC test vectors - matching the published vectors produces tags the
-      game rejects. See internal/crypto/cwc for the details; this cost a full debugging
-      session to discover.
+      game rejects. See internal/crypto/cwc for the details.
 
       The plaintext recovered from `ciphertext` is an `auth_message`.
     seq:
@@ -104,7 +103,7 @@ types:
       response header - the body starts right after the 12-byte header.
 
       NOTE that only stage 2's body is protobuf. Stages 1, 3 and 4 carry raw
-      structures, which is unusual for this protocol and easy to trip over.
+      structures.
     seq:
       - id: header_size
         type: u4
@@ -147,8 +146,9 @@ types:
       Stage 4 body. RAW BYTES, not protobuf.
 
       On PS3 the ticket is a **PSN NP ticket**, not a Steam ticket, despite the message
-      type's Steam-flavoured name. Its internal format has not been captured or parsed.
-      A real PS3 client sent a 329-byte packet at this stage.
+      type's Steam-flavoured name. A real PS3 client sent a 329-byte packet at this stage.
+      The server does not parse the ticket: its only validator is identity.Noop
+      (internal/identity/identity.go:26-38; called from internal/server/auth/auth.go:245).
     seq:
       - id: game_cwc_key_echo
         size: 16
