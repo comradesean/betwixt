@@ -435,8 +435,8 @@ var (
 //
 // DSO_BELL_KEEPER_CELLS replaces the built-in set entirely, so a cell found by
 // play can be added without a rebuild — the map is hand-built and known
-// incomplete, and this gate fails closed, so an unmapped belfry cell is a player
-// who silently gets nobody.
+// incomplete. An unmapped cell logs a warning naming the id; the request is
+// served either way (see visitor.go).
 func isBellKeeperCell(cell uint32) bool {
 	if raw := os.Getenv("DSO_BELL_KEEPER_CELLS"); raw != "" {
 		for _, f := range strings.Split(raw, ",") {

@@ -324,7 +324,18 @@ DSO_REGULATION_PUSH_DELAY_SECONDS=0
 ```
 
 Build a different payload with `tools/gamedata/regparam.py` — it refuses to change a file's length,
-which is the constraint that otherwise fails in silence.
+which is the constraint that otherwise fails in silence. From a calibration:
+
+```
+python3 tools/calibration/calibration.py unpack \
+    calibrations/regulation_0114.bin /tmp/reg.bnd
+python3 tools/gamedata/regparam.py extract /tmp/reg.bnd OnlineEventParam.param -o x.param
+python3 tools/gamedata/regparam.py patch x.param --row 0 --offset 2 --u16 1 -o y.param
+```
+
+Name the output after the RESOURCE — `OnlineEventParam.param`, not `OnlineEventParam.armed.param` — because the default
+`path` is the payload's base name: a renamed file makes the client look up `param:/OnlineEventParam.armed.param`, find
+nothing, and discard the push in silence. That cost one live test.
 
 **Procedure.** The chest's arm method `0x58E360` is not known to re-run on its own; it may only fire
 when the object is registered at map load. So: log in somewhere other than Majula, confirm the push

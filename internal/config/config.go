@@ -108,8 +108,8 @@ type Config struct {
 
 	// ManagementText is pushed to the client after login as a
 	// ManagementTextMessage. It is the only free-text server->client channel the
-	// DS2 client has, and is the candidate mechanism behind the Majula obelisk
-	// (whose offline text is "the letters are worn beyond recognition"). Empty
+	// DS2 client has. It is NOT the Majula obelisk: the obelisk text is
+	// regulation FMG driven by DSO_SCHEDULE_FILE (docs/worn-writing.md). Empty
 	// disables the push. ManagementTextLanguage is 0 for JP, 1 for EN.
 	ManagementText         string
 	ManagementTextLanguage uint64
@@ -129,7 +129,9 @@ type Config struct {
 	//
 	// RegulationPushVersionRequired must match the regulation version the client
 	// already holds; 0 makes the client skip the check. RegulationPushVersionNew
-	// becomes its new version and defaults to required+1.
+	// becomes its new version; 0 defaults it to required, which leaves the
+	// client's version where it was so the same config keeps working on later
+	// logins.
 	//
 	// RegulationPushDelaySeconds delays the push after login, so it can be timed
 	// against a deliberate area reload — some consumers may only re-read their
