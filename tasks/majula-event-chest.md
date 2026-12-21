@@ -1,6 +1,6 @@
-# The Majula event chest — SOLVED
+# The Majula event chest
 
-**Status: SOLVED AND REPRODUCED LIVE (2026-08-06).** The chest reset visibly and handed over a
+**Reproduced live 2026-08-06.** The chest reset visibly and handed over a
 Torch, the prize sitting in stock 0114's `ItemLotParam2_SvrEvent[10045500]`.
 
 The full chain, every step now observed rather than inferred:
@@ -25,7 +25,7 @@ The prize is `ItemLotParam2_SvrEvent` row `10045500`, which the builder writes f
 `items` array — changing a prize means editing the period, not a file. The pushed payload must stay
 the size the client loaded, so rows can be rewritten but not added. To re-arm the chest, push a
 higher threshold — the claim writes the threshold into the per-object counter, so each bump reopens
-it exactly once. That is the weekly rotation, and it is now ours to drive.
+it exactly once. That is the weekly rotation, and the server drives it.
 
 See `tasks/regulation-push-038b.md` for the transport and `docs/item-ids-0114.md` for the menu of
 1888 item ids calibration 0114 defines.
@@ -53,13 +53,12 @@ env vars:
    the active period's `item` from the schedule file
 2. `OnlineEventParam.param` with row 0's `u16` at `+2` set to `base + index`
 
-**Two pushes, not one entry each in a single push.** The applier tracks a "best" entry within a pass
-and rejects any whose version is not strictly greater than the best accepted so far (`0x770438`);
-whether several accepted entries all apply is untraced. Betting on that branch would be exactly the
-kind of guess this file exists to record the cost of. The version sweep that once absorbed the
-increment is retired: the push keeps the client's regulation version where it is
-(VersionNew defaults to VersionRequired in code, so the holder never moves), so there is no
-increment to absorb.
+**Two pushes, not two entries in one push.** The applier accepts exactly one entry per pass and
+destroys the rest (`0x770454` recomputes `cr4` after each accept; `0x77049C` frees the list;
+`tasks/regulation-push-038b.md`), so each payload is its own push, spaced
+`RegulationPushGapSeconds` (2 s, fixed in code, `internal/config/config.go:259`) apart. There is no
+version sweep: the push keeps the client's regulation version where it is (VersionNew defaults to
+VersionRequired, `regulationpush.go:189-192`), so the holder never moves.
 
 **The lot is pushed first.** If only one lands, the chest stays shut rather than opening on the
 wrong prize.
@@ -82,18 +81,18 @@ open (see "Still unknown" below).
 
 ---
 
-## How it was found (kept: the method matters)
+## How it was found
 
-**Status: the chest is identified, the prize lives in one param row, and the gate that keeps it
-shut is a threshold in a second param row that is zero in every file we hold.**
+The chest is identified, the prize lives in one param row, and the gate that keeps it shut is a
+threshold in a second param row that is zero in every archived regulation file.
 
 ---
 
-## THE GATE (found 2026-08-06, supersedes the "next step" section below)
+## THE GATE (found 2026-08-06)
 
 The live test was run: a calibration was authored putting Agape Ring (`42000000`) into
 `ItemLotParam2_SvrEvent[10045500]`, signed, served, downloaded and installed — the client verified
-our signature, proving the authoring pipeline works end to end. **The chest gave a Soul Vessel**,
+the project's signature, so the authoring pipeline works end to end. **The chest gave a Soul Vessel**,
 i.e. lot `10045600`, the *ordinary* object's lot. The event object never participated.
 
 Diffing both rows of `MapObjectInstanceParam_m10_04_00_00.param` (128 rows, table at `0x34`, stride
@@ -144,30 +143,28 @@ live result exactly.
 
 ### Still unknown
 
-- **GATE A**, `*(world+3368)+34` — a second boolean, unidentified. May be an online/login flag. The
-  chest needs it non-zero (or that object null).
-- ~~Whether the per-object counter (8 slots at `+4964..+4992`) persists in the save~~ —
-  **answered: yes, save-side.** It survives restarts and no network message carries "claimed";
-  the exact save location remains open.
+- **GATE A**, `*(world+3368)+34` — a second boolean. Satisfied in practice: the 2026-08-06 push
+  armed the chest with no other condition (L20-22). What it represents is unidentified.
+- Where in the save the per-object counter (8 slots at `+4964..+4992`) lives. It is save-side: it
+  survives restarts and no network message carries "claimed".
 - The `+0x2C` `_SvrEvent` table reader. The earlier scan was **unsound**: the loader at `0x56A320` is
   reached via `0xA5EE4C` which does `addi r3,r3,12`, so relative to the repository pointer the slots
   are `+0x28/+0x30/+0x38`. Corrected and re-run, the scan found no `_Chr` or `_Other` reads either —
   and those must exist — so the seed does not survive to use sites. **Inconclusive, not negative.**
 
-### The tension that still points at `0x038B`
+### Why `0x038B` carries the weekly data
 
 `OnlineEventParam` row 0 **and** `ItemLotParam2_SvrEvent[10045500]` are static across all ten
-published calibrations — including 0109 (2014-06-05) and 0110 (2014-07-08), which land on event
-dates. Yet the event demonstrably ran. Both halves of the mechanism being frozen in the S3 channel
-is **two** independent reasons to think the weekly data arrived by another route, and
-`0x038B RegulationFileUpdatePushMessage` — inline `diff_data` — remains the only candidate in the
-client's 214-class message set.
+published calibrations, including 0109 (2014-06-05) and 0110 (2014-07-08), which land on event
+dates, yet the event ran. The weekly data therefore did not travel in the S3 calibration channel.
+`0x038B RegulationFileUpdatePushMessage`, with inline `diff_data`, is the only message in the
+client's 214-class set that can carry it.
 
-**That candidate is now traced end to end: see `tasks/regulation-push-038b.md`.** The client applies
-pushed resources on the next frame, in memory, no restart — so FromSoftware could replace
-`OnlineEventParam.param` at runtime and never touch the S3 calibration channel. The theory that
-`start_at`/`end_at` scheduled the rotation is **unsupported but not refuted**: no reader was found,
-and the search shape could not have seen the likely one. See that doc.
+`0x038B` is confirmed end to end (`tasks/regulation-push-038b.md`): the client applies a pushed
+resource on the next frame, in memory, with no restart, so `OnlineEventParam.param` can be replaced
+at runtime without touching the calibration channel. Per-diff `start_at`/`end_at` scheduling of the
+rotation is unsupported but not refuted: no reader was found, and the search could not have seen an
+address-taken comparison.
 
 Constraint that matters here: the pushed payload must be **exactly the same size** as the loaded
 resource. Flipping the `u16` at `OnlineEventParam` row 0 `+2` qualifies. Creating a missing row does
@@ -184,7 +181,7 @@ Component CU `0x58D960`–`0x58E4E0`; vtable `0x1CA0BC0`; class descriptor `0x1E
 
 ## The chest
 
-**Majula is `m10_04_00_00`.** (`10020000` is Things Betwixt — an earlier note had this wrong.)
+**Majula is `m10_04_00_00`.** (`10020000` is Things Betwixt.)
 
 The mansion holds **two chest objects at identical coordinates**, both model `o04_0230`, entries
 #563/#564 of `map\m10_04_00_00\m10_04_00_00.msb`:
@@ -215,17 +212,17 @@ non-zero values across all maps resolving to real `ItemLotParam2_Other` rows.
 - **No scripting is involved.** The three ids appear in exactly two files across the whole v1.10
   archive set, in none of the 584 EzState scripts, and nowhere as immediates in the executable.
   Native component behaviour over param data.
-- Earlier work concluded "the chest stays empty because the result event never fires". That was
-  chasing the wrong table entirely.
+- **The chest is not empty because a result event never fires.** That reading came from the wrong
+  table.
 
-## The prize never came through our calibration channel
+## The prize never came through the calibration channel
 
-`ItemLotParam2_SvrEvent[10045500]` is **Torch ×1 in all thirteen regulation files we hold** —
+`ItemLotParam2_SvrEvent[10045500]` is **Torch ×1 in all thirteen archived regulation files** —
 calibrations 0101 through 0114, disc v1.00, patch v1.00, and patch v1.10. The historical weekly
 prizes (Petrified Something ×3, Twinkling Titanite ×2, Cracked Red Eye Orb ×5, Bonfire Ascetic ×4,
 Smooth & Silky Stone ×5, Murakumo) are all trivially expressible as an `ITEM_LOT_PARAM2` row, so
 the delivery vehicle was almost certainly **a regulation carrying a different row `10045500`** —
-one we have never obtained.
+one never obtained.
 
 ### Prize quantities (added 2026-12-20)
 
@@ -237,8 +234,8 @@ field per item (default 1, validated 1–255) and the builder writes it to the s
 byte.
 
 **Not yet live-verified.** The byte's meaning is inferred from the format analysis and the soul-lot
-cross-check (soul lots carry 10/20/30), not from a captured official push — the calibrations we
-hold are resting states and the event pushes never travelled through them. Verification recipe:
+cross-check (soul lots carry 10/20/30), not from a captured official push — the archived
+calibrations are resting states and the event pushes never travelled through them. Verification recipe:
 point a test schedule at a `quantity: 3` period, push, claim the chest in game, and count the
 items. A count of 3 confirms the reading; a count of 1 means the quantity lives somewhere else and
 the write must be reverted.
@@ -303,10 +300,10 @@ Handler `0x15F4580`. It parses, copies the id list to a local vector, applies **
 I/O, no crypto, no save data, no globals. It has no field capable of carrying an item, a file or a
 flag. **It is upload scheduling and nothing else.**
 
-Our proto's field names were the reference's guesses; the real ones are `element_id_list` and
+The proto's field names were the reference's guesses; the real ones are `element_id_list` and
 `upload_period`, now fixed. There is no upper clamp.
 
-### `0x038B RegulationFileUpdatePushMessage` — the standing candidate
+### `0x038B RegulationFileUpdatePushMessage` — the mechanism (confirmed)
 
 ```proto
 1 push_message_id
@@ -318,33 +315,32 @@ RegulationFileDiffData:
   5 start_at (DateTime) 6 end_at (DateTime)      7 (varint, never read)
 ```
 
-Handler `0x15F74B8`. **The diff bytes are carried inline** — no separate download is implied. The
-handler defaults `start_at` to 2000-01-01 and `end_at` to 2100-01-01 via `cellRtc`, so the client
-models **per-diff activation windows**, which is exactly the shape a weekly rotation would need.
+Handler `0x15F74B8`. **The diff bytes are carried inline** — no separate download. The handler
+defaults `start_at` to 2000-01-01 and `end_at` to 2100-01-01 via `cellRtc`; no reader for either
+was found (`tasks/regulation-push-038b.md`, "`start_at` / `end_at`").
 
-It marshals into an 88-byte-per-entry vector and makes one virtual call to a listener at
-manager+76. **What that listener does is unresolved** — its installer was not found, and that is a
-filtered negative rather than an absence proof. Note the `0x0389` banner listener was also never
-found and that push is confirmed working, so a missing installer means little.
+It marshals into an 88-byte-per-entry vector and makes one virtual call to the listener at
+manager+76: installer `0x6DDF14`, delegate `0x6DC598`, ending in `RegulationDiffHolder::Append`
+(`0x772420`) (`tasks/regulation-push-038b.md`, "The listener at manager+76 — FOUND").
 
-**Also new: the client never sends `RequestGetRegulationFile`.** Its ctor `0x163A840` has zero
+**The client never sends `RequestGetRegulationFile`.** Its ctor `0x163A840` has zero
 direct callers anywhere in `.text`, against a control test where `RegulationFileUpdateMessage`'s
 ctor is correctly found being called from the `0x038B` handler. Consistent with the diff being
 inline. Do not implement it.
 
-## The per-account limit (resolved: per-character latch, held client/save-side)
+## The per-account limit is a per-character latch, held client/save-side
 
 **OPEN QUESTION (2026-12-21): the `regulation_version`-on-the-wire claim is unverified.** An
 earlier revision of this section stated that `PlayerStatus` carries a **`regulation_version`**
-field, reported to us in `RequestUpdatePlayerStatus` (`0x03B8`) — "exactly what a server needs to
+field, reported to the server in `RequestUpdatePlayerStatus` (`0x03B8`) — "exactly what a server needs to
 decide whether to push a diff." No PS3 wire analysis supports it, and the PC corpus contradicts
 the obvious candidate: `PlayerStatus` field 18 (formerly `play_time_seconds`) reads `20200` in
 169/169 captures across two characters and 15 hours, and `20200` is `MatchingParameter.calibration_version`,
 not a regulation version (`tasks/live-capture-corpus.md`, `tasks/unknown-fields.md` §5.1,
 `tasks/wire-critical-flags.md` §7; the proto now comments it `calibration_version_copy`). Whether
 field 18 is the calibration copy or an unidentified second field exists is open; the server's
-actual version source is the holder, read at `11500` and hardcoded as
-`DSO_REGULATION_PUSH_VERSION_REQUIRED`. See the open question in `tasks/regulation-push-038b.md`
+actual version source is the holder, read at `11500` and configured as
+`DSO_REGULATION_PUSH_VERSION_REQUIRED` (default 11500, `dso.env.example:68`). See the open question in `tasks/regulation-push-038b.md`
 §"What to send".
 
 Beyond that, **no message carries "already claimed"** — and none needs to. The latch is the
@@ -354,14 +350,14 @@ needs no enforcement and tracks no claims. Caveat: persistence is settled behavi
 latch survives restarts and nothing on the wire carries "claimed" — but the exact save location
 of the counter is still open.
 
-## ~~NEXT STEP — the test that settles it~~ (DONE — result: Soul Vessel, see THE GATE above)
+## The authored-calibration test (result: Soul Vessel)
 
-This test was run and came back "Soul Vessel", which the section below calls the "runtime gate
-exists" branch. That gate has since been found: it is `OnlineEventParam` row 0. Kept for the record.
+Result: the chest gave a Soul Vessel — the "runtime gate exists" branch below. The gate is
+`OnlineEventParam` row 0 (THE GATE, above). The test plan:
 
 **Author a calibration changing only `ItemLotParam2_SvrEvent` row `10045500`** to something
 unmistakable — Bonfire Ascetic (`60527000`) ×4 is one of the real historical prizes — leaving every
-other byte identical. We can already author calibrations end to end; see
+other byte identical. Calibrations can be authored end to end; see
 `tasks/calibration-reverse-engineering.md`.
 
 Then open the chest.
@@ -385,12 +381,11 @@ Two practical notes for the live test:
 
 ## Not established
 
-- **The condition inside `MapObjSvrEventTreasureBoxComponent` that picks `_SvrEvent` over the
-  default lot.** Traced as far as: class name string `0x1869818`, descriptor slot `0x1D08E70`,
-  manager global `0x1E1C5F4`, accessor `0x58E048`, creator `0x58DA84`, and the item-lot repository
-  loader `0x56A320` which stores the tables at `this+0x1C` (Chr), `+0x24` (Other), **`+0x2C`
-  (SvrEvent)**. The code reading `+0x2C` was not found — a scan produced **885 candidates of which
-  fewer than ten were triaged**, so that is a filtered negative, not an absence proof.
-- Whether the `0x038B` listener actually applies a regulation.
+- **The code that reads the `+0x2C` (`_SvrEvent`) table pointer.** The arm condition is known
+  (THE GATE, `0x58E360`). Traced as far as: class name string `0x1869818`, descriptor slot
+  `0x1D08E70`, manager global `0x1E1C5F4`, accessor `0x58E048`, creator `0x58DA84`, and the
+  item-lot repository loader `0x56A320`, which stores the tables at `this+0x1C` (Chr), `+0x24`
+  (Other), **`+0x2C` (SvrEvent)**. The reader of `+0x2C` was not found: a scan produced **885
+  candidates, fewer than ten triaged** — a filtered negative, not an absence proof.
 - Whether selector byte `0x24` is literally a component-type enum. Its uniqueness is fact; its
   meaning is inference.

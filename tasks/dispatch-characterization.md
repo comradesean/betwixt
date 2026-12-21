@@ -4,31 +4,31 @@
 fold, the typed `Opcode` with `String()`, and the inlined dispatch are all in the tree. The phase
 labels and future tense below are the historical record of what each phase pinned and verified.
 
-**2026-12-19. Phase 0 of the OO redesign** (plan in `tmp/oo-redesign-plan.md`, gitignored — this
-note is the durable record). Phase 1 will merge the 66-case `dispatch` switch (boot.go) and the
-`handledOpcodes` silence map into a single registry. Before that merge,
-`internal/server/game/dispatch_characterization_test.go` pins the routing as it stands today:
+**2026-12-19. Phase 0 of the OO redesign** (the plan was a local working file, not in the repo; this
+note is the durable record). Phase 1 merged the 66-case `dispatch` switch (boot.go) and the
+`handledOpcodes` silence map into a single registry (`newRoutes`, `boot.go:85`). Before that merge,
+`internal/server/game/dispatch_characterization_test.go` pinned the routing as it stood then:
 `TestDispatchRoutingCharacterization` walks every routed opcode against a golden map of all 66
 observed outcomes; `TestHandledOpcodesAreAllDispatched` pins the sync invariant (every key of the
 map is also a case in the switch). Both survived a whole-phase mutation battery — every mutation
 was caught.
 
-## Method
+## Method (Phase 0)
 
 Per opcode: a fresh in-memory store, a fresh `Service`, a discarding rudp session; an empty
 payload through `Service.dispatch`; the outcome classified as reply (with length and wire-format
 validity), silent, unhandled, or error — plus `handledOpcodes` membership recorded per opcode
-(`inSilenceMap`). The enumeration is opcodes_test.go's `dispatchedOpcodes`, the source reader over
-the switch's case labels.
+(`inSilenceMap`). The enumeration was opcodes_test.go's `dispatchedOpcodes`, then a source reader over
+the switch's case labels; it now reads the registry (`opcodes_test.go:44-50`).
 
-## What the walk cannot see (phase-review dispositions)
+## What the Phase 0 walk could not see
 
 1. **The walk mirrors `handleMessage`'s tri-state; it does not call it.** It calls `dispatch`
    directly and re-implements handleMessage's classification order (error → reply → silence map →
    unhandled) in `walkDispatch`. A refactor that changed handleMessage's tri-state logic alone
-   would not be caught. **Phase 1 must extend the walk to call handleMessage, or otherwise pin that
-   contract as unchanged.**
-2. **`broadcastBellToll` reads `s.sessions` unlocked** (bell.go:431). Safe today: `New` (game.go:136)
+   would not be caught. Closed in Phase 1: the walk now calls `handleMessage`
+   (`dispatch_characterization_test.go:229-273`).
+2. **`broadcastBellToll` reads `s.sessions` unlocked** (`bell.go:432`). Safe today: `New` (`game.go:276`)
    spawns no goroutines and the walk's sessions map is empty, so the loop iterates zero times.
    **Latent** if a future change registers sessions during the walk.
 3. **66 stores/sessions accumulate until the test function ends** — `t.Cleanup` is per-test-function,
@@ -42,29 +42,29 @@ the switch's case labels.
    (four probes at length 0; two counters at length 2) and 2 silent (RingBell, KillEnemy). This is
    the design rationale for the golden map's `error` kind and the `inSilenceMap` field. The error
    text is deliberately not pinned — that would be handler behavior, not routing.
-5. **13 of the 15 `handledOpcodes` members are error-masked**; their membership is observable only
-   via `inSilenceMap`. Mutation-tested: dropping such a member flips `inSilenceMap` alone and the
+5. **13 of the 15 silent routes are error-masked**; their membership is observable only
+   via the outcome's `silent` flag (`inSilenceMap` in Phase 0). Mutation-tested: dropping such a member flips that flag alone and the
    test still fails — the registry fold is caught in both directions.
 
-## Oddities worth knowing
+## Oddities
 
 6. **Two handler validations are unreachable with empty payloads but reachable in production.**
-   `opRequestWaitForUserLogin`'s empty-account-id check (boot.go:259) never runs on an empty
-   payload because `psn_id` is proto-required (proto/DS2_Frpg2RequestMessage.proto:72);
-   `opRequestGetAnnounceMessageList` likewise (`max_entries` required, proto:116). Both checks ARE
+   `opRequestWaitForUserLogin`'s empty-account-id check (`boot.go:209`) never runs on an empty
+   payload because `psn_id` is proto-required (`proto/DS2_Frpg2RequestMessage.proto:67`);
+   `opRequestGetAnnounceMessageList` likewise (`max_entries` required, proto:111). Both checks ARE
    reachable in production: an explicitly-encoded empty string satisfies `required` (tag plus a
    zero-length value), so the client can trip either check. The walk's error for these two is a
    parse failure, not the validation failure.
 7. **Why RingBell and KillEnemy are silent** — verified true outside the test:
-   `RequestNotifyRingBell` is all-optional (proto:1118-1121), so an empty payload parses fine;
+   `RequestNotifyRingBell` is all-optional (proto:1121-1124), so an empty payload parses fine;
    `RequestNotifyKillEnemy`'s required fields sit inside a `repeated group` (proto:466-471), where
    zero occurrences is valid. `handleNotifyRingBell` returns nil, nil on both parse paths
-   (bell.go:146-165: the unmarshal-failure path warns and returns nil, nil; the success path
+   (`bell.go:147-166`: the unmarshal-failure path warns and returns nil, nil; the success path
    broadcasts and returns nil, nil).
 8. **Coverage caveat:** the package declares 68 `op*` constants and routes 66.
    `opPushManagementText` (0x0389) and `opPushRegulationFileUpdate` (0x038B) are server→client
    PushMessageId values carried on outgoing pushes — correctly unrouted. The golden map is not full
-   declaration coverage; do not read it as such in Phase 1.
+   declaration coverage.
 
 ## Phase 1 outcome
 
@@ -72,8 +72,8 @@ the switch's case labels.
 Three obligations discharged:
 
 - **Walk calls handleMessage:** `TestDispatchRoutingCharacterization` now invokes `handleMessage`
-  rather than mirroring its tri-state logic in `walkDispatch`. The phase-review concern about a
-  refactor that changes only `handleMessage`'s tri-state logic is resolved — the walk sees the real
+  rather than mirroring its tri-state logic in `walkDispatch`. Gap 1 above is closed: a refactor
+  that changes only `handleMessage`'s tri-state logic is caught, because the walk runs the real
   dispatch path.
 
 - **Unhandled-branch probe:** `TestUnhandledOpcodeStaysUnhandled` pins that opcode 0x0389
@@ -87,14 +87,10 @@ Three obligations discharged:
   registry, one lookup. The enumeration in `opcodes_test.go` is registry-based; the regex
   source-parser over `boot.go` case labels is deleted.
 
-Diagnostic readability is hex-only until Phase 2's optional `Opcode.String()`. The `opcodeName`
-helper is gone (hex-only in failure messages); adding it back would require a parallel
-`uint32→string` map (a drift-prone structure the registry fold just eliminated). A Phase 2 typed
-`Opcode` with a `String()` method would restore names cleanly.
-
-**Superseded — Phase 2 shipped.** `Opcode` is now a typed `uint32` with a `String()` method
-(`opcode.go`), and the drain logs render opcodes through it. Names came back without the parallel
-map, as this paragraph anticipated.
+Phase 1 left failure messages hex-only: the `opcodeName` helper was removed, because restoring it
+needed a parallel `uint32→string` map, the drift-prone structure the registry fold removed. Phase 2
+restored names without that map: `Opcode` is a typed `uint32` with a `String()` method
+(`opcode.go:22,28`), and the drain logs render opcodes through it.
 
 An optional "expose registered opcode set" accessor (for corpus tooling) is deferred to the first
 real consumer — no caller exists today, so no interface is defined speculatively.
@@ -106,5 +102,4 @@ inlined into `handleMessage`. The fold removes the second `s.routes` read and th
 reasoning it forced on the unregistered branch; the tri-state contract (miss → `(nil, false, nil)`;
 hit → error/reply/silent classification) survives untouched. The characterization walk already
 pinned `handleMessage` — the entry point `drain` actually uses — so the deletion changed nothing in
-the test's ability to catch routing regressions. That was the test: deletion is the honest test of
-whether each abstraction earned its place.
+the test's ability to catch routing regressions.

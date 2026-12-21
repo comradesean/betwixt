@@ -12,7 +12,7 @@ Only two identities are assumed: **LOCAL = 2910025, VM = 3473926**, both read fr
 ## 1. Method
 
 **Decoding.** Every message was re-parsed from its `hex:` line with an independent protobuf wire
-decoder rather than read out of the rendered tree, so nesting depth was under our control (the
+decoder rather than read out of the rendered tree, so nesting depth was controlled directly (the
 `AllStatus` blob inside `0x03B8` and the `SignData` inside sign-list responses are only reachable
 that way). All 25,851 messages decode cleanly, groups included — the corpus's own trees were used
 only as a cross-check.
@@ -24,8 +24,8 @@ only as a cross-check.
 2. **Bracketed state.** Location, held souls and role were reconstructed as time series per machine
    and read by **bracketing**: last value strictly before, first value strictly after, with both
    ages in seconds. `PlayerLocation`'s area, cell, activity-cell and position each carry forward
-   **separately**, because the client sends partial blocks — a fix that names only a position says
-   nothing about the area.
+   **separately**, because the client serializes only some fields per update; a fix that names only a
+   position says nothing about the area.
 3. **Cross-message identity.** The same id or the same float triple appearing in two unrelated
    messages ties them together.
 4. **Both-ended events.** Where LOCAL and VM were the two sides of the same event, the two captures
@@ -38,7 +38,7 @@ only as a cross-check.
 | bucket | n | usable for |
 |---|---|---|
 | `0x03B8` `RequestUpdatePlayerStatus` (c2s) | 3,430 | all `DS2_Frpg2PlayerData` sub-messages |
-| `MatchingParameter` (ours, c2s) | 2,685 | `unknown_4/7/9/10` |
+| `MatchingParameter` (LOCAL+VM, c2s) | 2,685 | `unknown_4/7/9/10` |
 | `MatchingParameter` (other players, in `SignData`) | 95 | `unknown_4` across 61 distinct players |
 | `BloodMessageData` (in `0x03AE`/`0x03FF` responses) | 40,057 | `unknown_8` |
 | `0x0397` `RequestGetSignList` | 1,719 | `unknown_5/6/7` |
@@ -58,7 +58,7 @@ responses), and the ~20 message types that never appear at all.
 
 **The sampling bias is severe and it limits several results below.** Two people farmed two belfries
 for a day. Every visitor request in the corpus is `BellKeepers`; `clear_count` is 1 in every single
-`MatchingParameter` seen, ours and other players'; almost every position is one of five cells; and
+`MatchingParameter` seen, LOCAL's, VM's and other players'; almost every position is one of five cells; and
 the two machines were often side by side. Where a field is constant, that may be a fact about the
 field or a fact about the play, and each row below says which it could be.
 
@@ -109,10 +109,10 @@ field was **never serialised** in those instances.
 | `RequestNotifyKillPlayer` | `field_3` | 18 | 0 (18) | NO SIGNAL |
 | `RequestNotifyKillPlayer` | `field_4` | 18 | 0 (18) | NO SIGNAL |
 | `RequestNotifyKillPlayer` | `field_5` | 18 | 0 (18) | NO SIGNAL |
-| `MatchingParameter` | `unknown_4` | 2,685 ours + 95 others | ours 77 (2685); others 77 (79), 78 (2), 79 (3), 80 (5), 81 (6) | SUGGESTIVE — sum of bonfire intensities |
+| `MatchingParameter` | `unknown_4` | 2,685 LOCAL+VM + 95 others | LOCAL+VM 77 (2685); others 77 (79), 78 (2), 79 (3), 80 (5), 81 (6) | SUGGESTIVE — sum of bonfire intensities |
 | `MatchingParameter` | `unknown_7` | 2,685 + 95 | 2 (2,780) | NO SIGNAL |
 | `MatchingParameter` | `unknown_9` | 2,685 + 95 | 1 (2,779), 0 (1) | NO SIGNAL |
-| `MatchingParameter` | `unknown_10` | 2,685 + 95 | ours 0 (2533), 1 (152); others 0 (95) | **IDENTIFIED** — set while a session is live |
+| `MatchingParameter` | `unknown_10` | 2,685 + 95 | LOCAL+VM 0 (2533), 1 (152); others 0 (95) | **IDENTIFIED** — set while a session is live |
 | `RequestGetSignList` | `unknown_5` | 1,719 | 1 (1,719) | NO SIGNAL |
 | `RequestGetSignList` | `unknown_6` | 1,719 | 1 (1,719) | NO SIGNAL |
 | `RequestGetSignList` | `unknown_7` | 1,719 | 0 (1,719) | NO SIGNAL |
@@ -133,8 +133,8 @@ field was **never serialised** in those instances.
 
 ### `DS2_Frpg2PlayerData.proto` — all from the 3,430 `0x03B8` blobs
 
-The client sends **partial** `AllStatus` blocks, so `n` differs per sub-message. `ServerSideStatus`
-(field 9 of `AllStatus`) was **never sent at all**, 0 of 3,430.
+Every blob carries all nine `AllStatus` sub-messages other than `ServerSideStatus`; the client serializes
+only some fields inside each, so `n` differs per field. `ServerSideStatus` (field 9) was **never sent**, 0 of 3,430.
 
 | message | field | n | observed values (counts) | verdict |
 |---|---|---|---|---|
@@ -200,11 +200,10 @@ Luna tolls = 10160000, 17 of 17 Sol tolls = 10190000. `field_4` is empty in 27 o
 The `0x03EE` request is likewise fully pinned: all six are **one of two literal hex strings**,
 `08808fec041200` (Luna) x3 and `08b0f9ed041200` (Sol) x3.
 
-Note for anyone acting on this: the PS3 client never reads this body. Its handler sets a boolean
-latch and the loaded map's script asks `IsBellRung()`. These meanings matter for fidelity to
-FromSoftware, not for client behaviour. `internal/server/game/telemetry.go` already sends
-`field_2` = host id and `field_3` = map id, which is correct — do not "fix" it toward the old
-comment.
+The PS3 client never reads this body: its handler sets a boolean latch and the loaded map's script
+asks `IsBellRung()`. These meanings matter for fidelity to FromSoftware, not for client behaviour.
+`broadcastBellToll` sends `field_2` = host id and `field_3` = map id (`internal/server/game/bell.go:397-402`),
+which is correct.
 
 ### `RequestNotifyDeath` `field_3` — IDENTIFIED, now 54 of 54
 
@@ -213,11 +212,11 @@ Role was reconstructed independently from the join messages: a machine is a phan
 
 ```
 field_3 = 14 and in someone else's session : 20
-field_3 =  0 and in our own world          : 34
+field_3 =  0 and in its own world          : 34
 mismatches                                 :  0
 ```
 
-This supersedes the 26-of-26 figure in the proto with the same conclusion.
+The proto comment now carries 54 of 54 (`proto/DS2_Frpg2RequestMessage.proto:350-351`).
 
 ### `RequestNotifyDeath` `field_8` — IDENTIFIED: the death position
 
@@ -265,8 +264,8 @@ triple.
   | 14 | 23 (+65 on `0x03EA`) | a `RequestVisit` / `PushRequestVisit` with `VisitorType` 1 (BellKeepers) |
   | 5 | 6 | `PushRequestBreakInTarget` with `type = 0`, 12-13 s earlier, same player — 6 of 6 |
   | 6 | 1 | `PushRequestBreakInTarget` with `type = 4`, 13 s earlier, same player |
-  | 10 | 1 | our own `RequestSummonSign` for that player's sign, 11 s earlier |
-  | 2 | 1 (on `0x03EA`) | `PushRequestSummonSign` for **our** sign, 21 s earlier — we were the summoned phantom |
+  | 10 | 1 | the host's own `RequestSummonSign` for that player's sign, 11 s earlier |
+  | 2 | 1 (on `0x03EA`) | `PushRequestSummonSign` for the captured client's **own** sign, 21 s earlier — it was the summoned phantom |
 
   So kind 5 and kind 6 are break-ins of `BreakInType` 0 and 4 respectively. This retires the
   "join kind 5 — mechanic not identified" line the same way `tasks/live-capture-corpus.md` did, and
@@ -302,7 +301,7 @@ field_6)` — same guest, same kind, same break-in flag. `field_3` is 0 in all 3
 Sent by the **phantom** when it enters (leaves) someone else's world, so `field_1` is the **host**.
 Six of the 66 name 2910025 (LOCAL) and were sent by VM at the same moments LOCAL emitted `0x03E8`
 naming 3473926 — the same six self-invasions, seen from the other side. `field_2` is the same join
-kind as `0x03E8`'s `field_2`: 14 in 65, and 2 in the one session we entered as a summoned white
+kind as `0x03E8`'s `field_2`: 14 in 65, and 2 in the one session a captured client entered as a summoned white
 phantom (see the table above). `field_3` and `field_4` are 0 in all 66.
 
 ### `MatchingParameter.unknown_10` — IDENTIFIED: a session is live
@@ -326,7 +325,7 @@ is really "a session of *some* kind is live", co-op is untested from the host si
 
 ### `MatchingParameter.unknown_4` — SUGGESTIVE: the sum of bonfire intensities
 
-Our own value is 77 in **2,685 of 2,685**, and three independent things are also 77:
+LOCAL's and VM's value is 77 in **2,685 of 2,685**, and three independent things are also 77:
 
 1. `StatsInfo.bonfire_levels` has exactly **77 entries** in every one of the 169 blocks that carry
    it, with `bonfire_level` = 1 in all 13,013 entries, so their **sum is 77**.
@@ -341,7 +340,7 @@ Ascetic raises **one** bonfire's intensity, which is what a handful of +1s looks
 correlate with soul level (the same value spans levels 67-115) and cannot be `77 * clear_count`
 alone, because `clear_count` is 1 in every sample here.
 
-**Why this is not IDENTIFIED:** our own value never moves, `clear_count` never leaves 1 anywhere in
+**Why this is not IDENTIFIED:** LOCAL's and VM's value never moves, `clear_count` never leaves 1 anywhere in
 the corpus, and the 154/231/693 evidence comes from the reference rather than from these captures.
 The 78-81 spread is consistent with the story but is not diagnostic on its own.
 
@@ -418,8 +417,8 @@ across pauses and menus — plus a handful of pairs that straddle a ring-buffer 
 05:17:39 -> 05:18:00 -> 05:18:20 -> 05:18:40 -> 05:19:00 gives Δ = 20, 20, 20, 20 against elapsed
 21, 20, 20, 20.
 
-**This also shows the field currently named `PlayerStatus.play_time_seconds` (field 18) is not play
-time** — see §5.
+**This also shows `PlayerStatus` field 18 (formerly `play_time_seconds`, now
+`calibration_version_copy`) is not play time** — see §5.
 
 ### `StatsInfo.unknown_2` — SUGGESTIVE: a counter of own-world deaths
 
@@ -442,7 +441,7 @@ A counter whose reset condition is invisible is only half understood.
 
 77 in 169 of 169, which is simultaneously the **number of** `bonfire_levels` entries (77 in 169 of
 169) and their **sum** (77, because every level is 1). The corpus cannot separate the two readings,
-and our own value never moves.
+and LOCAL's and VM's value never moves.
 
 ### `PhantomTypeCount.unknown_1` / `unknown_2` — SUGGESTIVE
 
@@ -502,10 +501,10 @@ field is simply absent every time, which is itself the finding — nothing needs
 | `ServerSideStatus.unknown_1` | the whole sub-message is absent from 3,430 of 3,430 |
 
 **Constant only because the play was constant.** These have thousands of samples and never move,
-and the reason may be the field or may be us. Do not read "constant" as "meaningless":
+and the reason may be the field or the play. Do not read "constant" as "meaningless":
 
 - `MatchingParameter.unknown_7` = 2 in 2,780 — but this includes 95 samples from 61 **other**
-  players, so it is at least not a per-player attribute of ours.
+  players, so it is not a per-player attribute of LOCAL or VM.
 - `MatchingParameter.unknown_9` = 1 in 2,779 of 2,780. The single 0 is one `RequestGetSignList` from
   LOCAL at 04:38:24 on 08-08, with nothing distinguishable around it.
 - `RequestGetSignList.unknown_5` = 1, `.unknown_6` = 1, `.unknown_7` = 0 across 1,719 requests from
@@ -525,20 +524,20 @@ and the reason may be the field or may be us. Do not read "constant" as "meaning
   when `unknown_5` = 0, in 180 of 180 — and `unknown_5` also takes 2 three times. They flip several
   times per session, but every one of those flips is observed at a status upload triggered by a
   session event, so the sampling cannot localise the change and no correlation with death, covenant,
-  bonfire, host or phantom role holds up. NO SIGNAL, and worth revisiting with a capture where
-  someone deliberately toggles human/hollow form.
+  bonfire, host or phantom role holds up. NO SIGNAL; a capture that deliberately toggles
+  human/hollow form would test it.
 
 ---
 
-## 5. Things the corpus implies that are outside this task
+## 5. Things the corpus implies beyond the placeholder fields
 
-Recorded, not acted on. None of these are `unknown_N` fields, and two of them would need renames,
-which this task forbids.
+None of these are `unknown_N` fields.
 
-1. **`PlayerStatus.play_time_seconds` (field 18) is not play time.** It is 20200 in 169 of 169,
-   across two different characters and 15 hours of wall clock — and 20200 is exactly
-   `MatchingParameter.calibration_version`. The real play-time counter is `StatsInfo` field 18
-   (§3), which advances one per second.
+1. **`PlayerStatus` field 18 is not play time.** It is 20200 in 169 of 169, across two characters
+   and 15 hours of wall clock, and 20200 is exactly `MatchingParameter.calibration_version`. The
+   play-time counter is `StatsInfo` field 18 (§3), which advances one per second. Field 18 is now
+   named `calibration_version_copy` (formerly `play_time_seconds`;
+   `proto/DS2_Frpg2PlayerData.proto:162`, commit 6203fa9).
 2. **`PlayerLocation.cell_id` (field 2) is not the same quantity as `cell_id` everywhere else.** Its
    values (71304185, 88091620, 67109881, …) share no range with the cell ids in
    `RequestNotifyDeath`, `RequestCreateGhostData`, `RequestCreateBloodstain`,
@@ -547,9 +546,9 @@ which this task forbids.
    in **0 of 31**, while equalling a bracketing `RequestCreateGhostData` cell in 27 of 31.
 3. **`MatchingParameter` carries an undeclared field 13** when it is embedded in
    `RequestGetVisitorList` — present in 797 of 797 with value 0, and absent from all 1,888
-   `MatchingParameter`s in the other three carriers. Our proto has no field 13 at all.
+   `MatchingParameter`s in the other three carriers. The proto has no field 13.
 4. **`0x03A8` `character_data` is not protobuf** — 0 of 138 parse; it is a 404-byte opaque blob.
-5. **Every request in the corpus receives a response**, including the eleven our proto marks
+5. **Every request in the corpus receives a response**, including the eleven the proto marks
    "Never received" (`0x03B8`, `0x03B1`, `0x03E8`, `0x03E9`, `0x03EA`, `0x03EB`, `0x03ED`, `0x03F1`,
    `0x03F7`, `0x0394`, `0x0398`). They are presumably empty, but the reply does come back.
 
@@ -557,7 +556,7 @@ which this task forbids.
 
 ## 6. What was changed in `proto/*.proto`
 
-Comment-only. No name, number or type was touched.
+Comment-only. No name, number or type was touched in this pass; the field-18 rename is commit 6203fa9.
 
 | file | message | fields commented |
 |---|---|---|

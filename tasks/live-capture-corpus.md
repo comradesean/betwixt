@@ -1,6 +1,6 @@
 # Live capture corpus — what FromSoftware's server actually sends
 
-**Built 2026-08-07 from nine decrypted sessions** (seven local client, two VM), every message filed
+**Built 2026-08-07 from nine decrypted sessions** (seven local client, two VM), extended to three batches by 2026-08-08; every message filed
 by opcode under `corpus/` (git-ignored — it contains other players' Steam ids and character names,
 so it must not be published).
 
@@ -9,9 +9,9 @@ python3 tools/pcap/udpdump.py <cap> --port <50000|50001> --tagged \
   | go run ./cmd/dsotool corpus -out corpus -session <label> -key <gamekey>
 ```
 
-**Which key goes with which capture was never written down, and had to be re-derived.** Do not
-guess it: `dsotool verifykey -keys <all candidate keys> -datagram <one c2s datagram>` reports the one
-that authenticates, and the answer is not always the last key dumped. The captures and their keys,
+**The key for each capture is not recorded; it is re-derived.** `dsotool verifykey -keys <all
+candidate keys> -datagram <one c2s datagram>` reports the one that authenticates, and it is not
+always the last key dumped. The captures and their keys,
 as rebuilt on 2026-08-07 (sources in `Desktop/PACKETS`, outside the repo):
 
 | session | capture | port | key |
@@ -27,7 +27,7 @@ because each file is assembled independently. `VMrun2` is on port **50001**, not
 
 **25,851 messages in 49 buckets** across three capture batches (2026-08-07/08), from 79 captures
 totalling ~8 GB, with 3 failed datagrams in the whole set. Rebuild with `tools/pcap/ingest.sh <dir>` — it finds the key, the port and the
-ring-buffer grouping itself, all three of which were re-derived by hand the first time.
+ring-buffer grouping itself.
 
 **The message-offset bug is fixed (2026-08-07).** `protoStart` used to probe candidate offsets
 beginning at **8**, which is the INDEX field — and four bytes of index parse as valid protobuf often
@@ -42,7 +42,7 @@ every message lands at **12 or 28 and nothing else**, and `NO CLEAN PARSE` went 
 
 `parsesCleanly` also rejected protobuf **groups** (wire types 3/4), which DS2 still uses. That left
 136 messages unparseable; groups are now handled and rendered nested. One payoff:
-`RequestGetRightMatchingArea` responses are readable for the first time and turn out to be repeated
+`RequestGetRightMatchingArea` responses are readable and are repeated
 `{area_id, player_count}` groups — live area populations from FromSoftware's own server, e.g.
 `10190000: 11, 10170000: 4, 10140000: 2`.
 
@@ -51,26 +51,21 @@ fields before it are big-endian) is echoed by the reply that answers a request, 
 the corpus, and previously anonymous under opcode 0 — are paired to their requests and carry a
 `replies-to:` line. 7,739 of 7,739 matched.
 
-Superseded counts: 5,594 messages in 34 buckets (batch 1); 15,573 in 43 (batches 1-2).
+Earlier counts: 5,594 messages in 34 buckets (batch 1); 15,573 in 43 (batches 1-2).
 
-**Batch 3 was gathered to answer one question and it did**: whether a bell rung in one belfry is
-heard in the other. It is not — see `tasks/bell-broadcast.md`. 61 captures, 3 login groups, and the
+**Batch 3 settles whether a bell rung in one belfry is
+heard in the other**: it is not — see `tasks/bell-broadcast.md`. 61 captures, 3 login groups, and the
 `LOCAL` key is the same as batch 2's because the client never logged out between them; one
 sub-directory is a genuine re-login with its own pair. `ingest.sh` sorts that out by verifying every
-file rather than trusting the directory. Counted from `corpus/` on 2026-08-07;
-an earlier "~4,700 messages, 28 distinct opcodes" was an estimate and is superseded.
-
-33 buckets carry an identified opcode. The 34th, `0x0000_unknown`, holds **2,787 messages — half
-the corpus — and that is expected rather than a failure**: it is the server RESPONSES, whose
-28-byte header carries no opcode at all (see the framing table below). They are matched to their
-requests by message id, not by anything in themselves.
+file rather than trusting the directory. Batch 3 brings the corpus to 25,851 messages in 49 buckets
+from 79 captures.
 
 ---
 
 ## The framing, recovered in full
 
-This is the part that changes what we can read. `decodecap` looked at single datagrams and therefore
-saw almost no server opcodes at all — a misleading picture that survived for hours.
+This framing determines what can be read. `decodecap` looked at single datagrams and therefore
+saw almost no server opcodes at all.
 
 **Fragment header, 12 bytes, inside the reliable-UDP body:**
 
@@ -88,7 +83,7 @@ Verified arithmetic: a message with `[6:8]=0x067c` (1660) arrived as fragments o
 
 **The compression is zlib with a 4 KB window** (`CINFO=5`), so streams begin `58 c3` rather than the
 familiar `78 9c`. That is a valid zlib header — `CM=8`, and the two bytes divide by 31 — but it does
-not look like one at a glance, which is why it read as noise at first. `internal/frpg/rudp` already
+not look like one at a glance. `internal/frpg/rudp` already
 handles this correctly.
 
 **Every message carries its capture time** (added 2026-08-07). The header gained:
@@ -107,11 +102,11 @@ was printed at all**: `udpdump.py` assumed the pcapng default of microsecond res
 captures are NANOSECOND, so every timestamp it had ever shown was 1000x too large. `if_tsresol` is
 now read from the IDB.
 
-First thing it settles, against FromSoftware's own server rather than ours:
+Poll intervals on FromSoftware's own server:
 
 | poll | median interval |
 |---|---|
-| `0x03D5` visitor list (auto-summon) | **20.4 s** — confirms the ~20.5s figure measured from our own logs |
+| `0x03D5` visitor list (auto-summon) | **20.4 s** — matches the ~20.5 s measured from this server's logs |
 | `0x0397` sign list | 60.5 s |
 | `0x03B8` status heartbeat | 16 s median, but hugely variable (p10 4.9s, p90 110s) — it is event-driven, not a timer |
 
@@ -123,40 +118,44 @@ First thing it settles, against FromSoftware's own server rather than ours:
 | response (s2c) | **28 bytes** | field is `0` |
 | push (s2c) | 12 bytes | wrapper opcode `0x0320`, real id in protobuf field 1 |
 
-`dsotool corpus` finds the boundary by trying candidate offsets and taking the first that parses cleanly
-to the end of the buffer, then records which offset worked — so the layout was derived from the
-corpus rather than assumed before reading it.
+`dsotool corpus` derives the boundary from the header: `[0:4]` is the header size and a zero opcode
+marks a reply. It probes candidate offsets only when the derived one does not parse, and never
+tries offset 8 (`cmd/dsotool/corpus.go:123-135`, `protoStart`).
 
 ---
 
-## What this confirms about our implementation
+## What this confirms about the implementation
 
-**Opcode numbering is identical.** All 28 observed opcodes land exactly where `docs/protocol-map.md`
-says. DS2 SOTFS on PC shares the numbering we mapped from the PS3 binary.
+**Opcode numbering is identical.** Every opcode in the first batch has the number
+`docs/protocol-map.md` gives it; that map misnames `0x03B9` (correction below). DS2 SOTFS on PC
+shares the numbering mapped from the PS3 binary.
 
 **`PlayerStatus` matches field for field.** From a live `0x03B8`:
 
 ```
 field 1  "Sean"        name
 field 2  1             archetype
-field 3  6             covenant        <- Bell Keepers, matching our constant
+field 3  6             covenant        <- Bell Keepers, matching the server's constant
 field 7  0             sitting_at_bonfire
 field 11 0             human_effigy_burnt
 field 12 50350000...   played_areas (repeated, four values)
 field 15 108           soul_level
-field 18 20200         play_time_seconds
+field 18 20200         calibration_version_copy (formerly play_time_seconds)
 ```
 
 Nested inside are position (`fixed32` floats), area `10160000`, cell `101630`, and sub-messages for
-stats (`41,25,15,5,33,12,5,5,20` — the attribute spread) and equipment. **Our covenant constant
+stats (`41,25,15,5,33,12,5,5,20` — the attribute spread) and equipment. **The covenant constant
 `6 = Bell Keepers` is confirmed against live data**, not just inferred from the PS3 client.
 
-**`PushRequestVisit` matches field for field.** `0x3CC` (972), seen **11 times**, always at a belfry:
-`push id, host player id, host Steam id (ASCII), player data blob, type=1, map id, cell id` — and it
-confirms the belfry cell ids `101630` (Luna) and `101910` (Sol).
+**`PushRequestVisit` matches field for field.** `0x3CC` (972), 11 times in the first batch (72 in
+the full corpus), always at a belfry:
+`push id, host player id, host Steam id (ASCII), player data blob, type=1, map id, cell id`. The
+map and cell are the recipient's own registered area and cell, not the host's (52 of 52,
+`tasks/invasion-timeline.md` §1.6); here they were the belfry cells `101630` (Luna) and `101910` (Sol).
 
-**`0x038C` is genuinely sent**, carrying a long element-id list — consistent with our reading of it
-as upload scheduling, and a reason to leave it unimplemented rather than a reason to build it.
+**`0x038C` is genuinely sent**, carrying a long element-id list — consistent with upload scheduling.
+It is not implemented as a feature; sending it once as a probe for the four unidentified opcodes
+is a separate question (`tasks/remaining-opcodes.md` §C).
 
 ---
 
@@ -164,22 +163,21 @@ as upload scheduling, and a reason to leave it unimplemented rather than a reaso
 
 - **`RequestCreateGhostData` (`0x03B1`) is the second most common client message** — 548 across the
   corpus, behind only `RequestUpdatePlayerStatus` (486) and ahead of every list query. The client
-  uploads replay data constantly. Worth knowing if we ever measure our own traffic against theirs.
+  uploads replay data constantly.
 - **The client polls hard.** Sign, bloodstain, blood-message and ghost lists each run 160-285 times
   across these sessions.
-- **No `0x03EE` anywhere.** Neither client rang a bell during any captured session, so every bell
-  observation here is of the RECEIVE side.
-- **Responses carry opcode `0`** and are matched to requests by the message id in `[0:2]`, not by an
-  echoed opcode. 1,925 of the corpus are these.
+- **No `0x03EE` in the first batch.** Neither client was a host in a belfry, so every bell
+  observation in it is of the RECEIVE side. Batches 2 and 3 hold six rings (`tasks/bell-broadcast.md`).
+- **Responses carry opcode `0`** and are paired to requests by the message index at `full[8:12]`, not
+  by an echoed opcode. 7,739 of 7,739 matched.
 - **The game-service port varies per session** — `50000` or `50001`. Do not hardcode.
+- **`0x0320` carries both directions.** Server→client it wraps every push (real id in protobuf field 1); client→server it is `RequestSendMessageToPlayers` (`tasks/remaining-opcodes.md`).
 
 ## Not established
 
 - The 16 bytes between the opcode and the protobuf in a response header. `dsotool corpus` steps over
   them; nothing here says what they are.
 - The meaning of most `PlayerStatus` sub-message fields beyond the ones named above.
-- Whether `0x0320` is a push-specific wrapper or a general "server-originated message" opcode. Every
-  push observed used it; no non-push used it.
 
 ## What the captures added to the protocol definitions (2026-08-08)
 
@@ -195,26 +193,26 @@ FromSoftware's own bytes behind them rather than inference:
 | `PushRequestRejectVisit` | `0x03CD` | 1 | **confirmed**, incl. the `unknown_3` slot (read 1) |
 | `PushRequestRemoveVisitor` | `0x03CE` | 23 | **confirmed field-for-field** |
 
-Nothing needed changing in any of them, which is the useful result: six definitions that were
+Nothing needed changing in any of them: six definitions that were
 schema guesses are now measurements.
 
-**NEW — `BreakInType` has a value 4 that we did not have.** Break-in pushes arrived with `type = 0`
+**`BreakInType` has a value 4 missing from the enum.** Break-in pushes arrived with `type = 0`
 (six, on `0x03B9`) and `type = 4` (one, on `0x03FB`). The enum held only `RedEyeOrb = 0` and
-`BlueEyeOrb = 2`, and 2 has never actually been observed. Added as `Unknown4` deliberately unnamed —
-guessing it from the item list is how the existing unverified name got there.
+`BlueEyeOrb = 2`, and 2 has never actually been observed. Added as `Unknown4`, deliberately
+unnamed: no evidence ties it to an item.
 
 **The opcode moves with the type**, which is the alias-block behaviour: type 0 on `0x03B9`, type 4 on
 `0x03FB`.
 
-**CORRECTION to `docs/protocol-map.md` — `0x03B9` is not `PushRequestRemoveVisitor`.** The PC map
-lists it as that. Six live pushes carry six fields including an area and a cell;
-`PushRequestRemoveVisitor` has four and neither. It is `PushRequestBreakInTarget`, and the matching
-allow-relay is `0x03BB` = `0x03B9 + 2`, which fits the BreakIn block `base + 4*mode + role` with
-role 2 = Allow. So the PC build uses the same `0x03B9` block PS3 does. This also retires
-`tasks/invasion-timeline.md`'s "join kind 5 — mechanic not identified": it is a break-in of type 0.
+**On DS2 PC, `0x03B9` is a break-in push.** The `0x03B9` in the DS3 column of `docs/protocol-map.md` §4.9
+is DS3's `PushRequestRemoveVisitor` and does not apply to DS2. Six live pushes carry six fields, including
+an area and a cell; `PushRequestRemoveVisitor` has four and neither. It is `PushRequestBreakInTarget`; the
+matching allow-relay is `0x03BB` = `0x03B9 + 2`, which fits the BreakIn block `base + 4*mode + role` with
+role 2 = Allow. The PC build uses PS3's `0x03B9` block. It also retires `tasks/invasion-timeline.md`'s
+"join kind 5 — mechanic not identified": it is a break-in of type 0.
 
-**Sign ids run around 194 million** on FromSoftware's server (194224127, 194220913). Ours start at
-100000. Nothing depends on the range, but it is worth knowing before assuming a client cares.
+**Sign ids run around 194 million** on FromSoftware's server (194224127, 194220913). This server's start at
+100000. Nothing depends on the range.
 
 ## Placeholder fields identified from the corpus
 
@@ -223,7 +221,8 @@ against all 25,851 messages: **39 identified, 21 suggestive, 49 no signal, 6 too
 proto comments carry the evidence and sample counts; anything weaker than IDENTIFIED was left out of
 the protos and listed as a proposal instead.
 
-Worth knowing beyond the placeholders — a field that already had a confident NAME turned out wrong:
-**`PlayerStatus.play_time_seconds` is not play time.** It reads 20200 in 169 of 169, which is the
+Beyond the placeholders, one already-named field was misnamed:
+**`PlayerStatus` field 18 (formerly `play_time_seconds`) is not play time.** It reads 20200 in 169 of 169, which is the
 `calibration_version`. The real play-time counter is `StatsInfo.unknown_18`, monotone across 2,170
-samples at very nearly one per second. A named field is not a verified field.
+samples at very nearly one per second. Field 18 is now named `calibration_version_copy`
+(`proto/DS2_Frpg2PlayerData.proto:162`).

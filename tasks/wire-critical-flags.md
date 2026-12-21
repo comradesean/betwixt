@@ -3,7 +3,7 @@
 Date: 2026-12-20  
 Status: **Document only — do NOT implement without PS3-specific evidence**
 
-These flags were discovered during the proto audit (2026-12-20) and represent potential wire-format discrepancies. Per owner ruling, PC-corpus-derived wire-critical findings must be documented but not implemented, to avoid overwriting PS3 work with PC packets.
+These flags were found while auditing the proto files against the capture corpus (2026-12-20) and are potential wire-format discrepancies. Rule: PC-corpus-derived wire-critical findings are documented, not implemented, so PC packets never overwrite PS3 work.
 
 ## Evidence tiers
 
@@ -17,7 +17,6 @@ These flags were discovered during the proto audit (2026-12-20) and represent po
 ## 1. LoginServerInfoResponse field 2: string→varint
 
 **Location**: `proto/Shared_Frpg2RequestMessage.proto`, `RequestQueryLoginServerInfoResponse`  
-**Audit**: 01-shared-login-auth, message #2  
 **Evidence tier**: PS3-decomp (strong), no-corpus (TCP login never captured)
 
 **Discrepancy**:
@@ -31,64 +30,67 @@ These flags were discovered during the proto audit (2026-12-20) and represent po
 
 **Current implementation**: Go server already bypasses the schema via `encodeServerInfoPS3` (internal/server/login/serverinfo.go:43-62), hand-emitting field 1 and field 2 as `protowire.VarintType`, with round-trip decoder and tests.
 
-**Status**: **Document PS3 form, do NOT change schema**. The Go implementation works correctly. Schema change requires owner decision with dual decomp+corpus evidence.
+**Status**: **Document PS3 form, do NOT change schema**. The Go implementation works correctly. A schema change needs dual decomp+corpus evidence.
 
 **References**: docs/protocol-map-ps3.md §10 (lines 704-827), internal/server/login/serverinfo.go:43-62
 
 ---
 
-## 2. PushMessageId enum: PC opcodes vs live inner ids
+## 2. PushMessageId enum: visitor push values
 
 **Location**: `proto/DS2_Frpg2RequestMessage.proto`, `PushMessageId` enum  
-**Audit**: 03-request-b, Finding F3  
-**Evidence tier**: PC-corpus (conflict with enum values)
+**Evidence tier**: PS3-binary (alias formula) + PC-corpus
 
-**Discrepancy**:
-The PushMessageId enum carries PC values, but live PS3 traffic shows different inner ids:
+The enum gives `PushRequestVisit` = `0x03CF`, `PushRequestRejectVisit` = `0x03D0` and
+`PushRequestRemoveVisitor` = `0x03D1`. The corpus carries `0x03CC` (72 files), `0x03CD` (1) and
+`0x03CE` (23). This is not a discrepancy. The visitor push block is `0x03C9 + 3*mode + role`
+(`internal/server/game/visitor.go:28,41,71`; `tasks/remaining-opcodes.md` §D), with mode 0 Blue
+Sentinels, 1 Bell Keepers, 2 Rat (`visitor.go:36`). The enum values are the mode-2 triple; the
+corpus values are the mode-1 triple, and every visitor request in the corpus is Bell Keeper traffic
+(`tasks/unknown-fields.md` §1). The corpus is PC traffic; the same formula is implemented for PS3
+and confirmed live there (`tasks/remaining-features.md` §4).
 
-| Message | Enum value | Corpus observed | Sample count |
-|---------|-----------|----------------|--------------|
-| PushRequestVisit | 0x03CF | 0x03CC | 72 files |
-| PushRequestRemoveVisitor | 0x03D1 | 0x03CE | 23 files |
-| PushRequestRejectVisit | 0x03D0 | 0x03CD | 1 file |
+The dsotool corpus naming table names `0x03CC`/`0x03CD`/`0x03CE` since commit 3f58de3 ("Fix dsotool
+corpus bucket naming").
 
-**Current state**: Corpus buckets are named with the enum values, but the actual wire traffic uses different inner ids. The dsotool naming table was corrected (commit dffc848) to reflect the observed values.
+**Status**: **Resolved.** The server computes the per-mode alias (`visitorPushIDFor`) and does not
+send the enum value for visitor pushes.
 
-**Status**: **Flag — enum values may be PC-specific**. PS3 live traffic shows different values. Do NOT change enum values without PS3-specific verification.
-
-**References**: tasks/live-capture-corpus.md, tmp/proto-corpus/03-request-b.md lines 100, 105, 106
+**References**: tasks/live-capture-corpus.md, internal/server/game/visitor.go:26-72
 
 ---
 
-## 3. 0x03FB BreakIn attribution conflict
+## 3. 0x03FB BreakIn attribution
 
 **Location**: `proto/DS2_Frpg2RequestMessage.proto`, BreakIn section comments + PushMessageId enum  
-**Audit**: 03-request-b, Finding F1  
-**Evidence tier**: PC-corpus vs PS3-binary (conflict)
+**Evidence tier**: PC-corpus + PS3-binary
 
-**Discrepancy**:
-- **Proto comments + corpus**: Type-4 break-in pushes "observed live on 0x03FB" (2026-08-08)
-- **Corpus**: Bucket `PUSH_0x03fb_PushRequestBreakInTarget` (1 file) exists
-- **PS3 binary**: 0x03FB/03FC/03FD are **absent from both v1.00 and v1.10 EBOOTs**
-- **PS3 binary**: BreakIn pushes live at 0x03B9-0x03C8 (`0x3B9 + 4*mode + role`)
-- **PS3 binary**: "a server that sends 0x03FB will simply never be dispatched by a PS3 client"
+The corpus holds one `PushRequestBreakInTarget` on `0x03FB` (`type = 4`) and six on `0x03B9`
+(`type = 0`). Every capture in the corpus is from the PC/Steam client
+(`tasks/live-capture-corpus.md`), so `0x03FB` is PC behaviour. The PS3 binary has no
+`0x03FB`/`0x03FC`/`0x03FD` in v1.00 or v1.10; its BreakIn pushes are `0x03B9`–`0x03C8`
+(`0x3B9 + 4*mode + role`), and a PS3 client never dispatches `0x03FB`
+(`docs/protocol-map-ps3.md:22-33`; `internal/server/game/opcodes_test.go:37`). The message's field
+layout is confirmed on both opcodes.
 
-**Status**: **Flag — do not edit until provenance of the 0x03FB capture is reconciled**. The field layout of the message itself is confirmed on both opcodes and is not in doubt.
+**Open**: which alias a PS3 client uses for a `BreakInType` 4 break-in. The PS3 block is 16
+aliases wide, modes 0-3; `0x3B9 + 4*4` is `0x03C9`, the first Visitor alias.
 
-**References**: docs/protocol-map-ps3.md DO-NOT-IMPLEMENT table (lines 21-33), tasks/live-capture-corpus.md:202-207
+**Status**: **Provenance resolved.** Do not edit the proto comments toward `0x03FB` for PS3.
+
+**References**: docs/protocol-map-ps3.md DO-NOT-IMPLEMENT table (lines 22-33), tasks/live-capture-corpus.md:201-207
 
 ---
 
 ## 4. ServerPing: empty schema vs PS3 full R/R pair
 
 **Location**: `proto/DS2_Frpg2RequestMessage.proto`, `ServerPing`  
-**Audit**: 04-request-c-playerdata, message 173  
 **Evidence tier**: PS3-binary vs reference (conflict)
 
 **Discrepancy**:
 - **Reference (protocol-map.md)**: DS3-only with `required uint32 unknown_1 = 1`
 - **PS3 binary**: Registers ServerPing as a **full R/R pair in DS2** (ps3:207, :665 "Present in DS2/PS3 as a full request/response pair", overturning "DS3-only")
-- **Our schema**: Empty message
+- **Schema**: Empty message
 
 **Status**: **Flag — true payload shape unknown on both sides**. Do not propose field changes without dual decomp+corpus evidence.
 
@@ -99,13 +101,12 @@ The PushMessageId enum carries PC values, but live PS3 traffic shows different i
 ## 5. Benchmark/bandwidth messages: empty schema vs PS3 full R/R pairs
 
 **Location**: `proto/DS2_Frpg2RequestMessage.proto`, messages 174-179  
-**Audit**: 04-request-c-playerdata, messages 174-179  
 **Evidence tier**: PS3-binary vs reference (conflict)
 
 **Discrepancy**:
 - **Reference**: DS3-only `Ensure(false)` stubs with un-reversed bodies
 - **PS3 binary**: Full R/R handlers at 0x03B7 / 0x038E / 0x038F (ps3:208–209, :246, :666, :668 — same numbers, request/response)
-- **Our schema**: Empty messages
+- **Schema**: Empty messages
 
 **Messages affected**:
 - RequestBenchmarkThroughput (+Response)
@@ -121,11 +122,10 @@ The PushMessageId enum carries PC values, but live PS3 traffic shows different i
 ## 6. MatchingParameter field 13: undeclared in schema
 
 **Location**: `proto/DS2_Frpg2RequestMessage.proto` or `Shared_Frpg2RequestMessage.proto`, `MatchingParameter` message  
-**Audit**: 04-request-c-playerdata, Finding F5  
 **Evidence tier**: PC-corpus (schema-vs-corpus disagreement)
 
 **Discrepancy**:
-- **Our proto**: No field 13 declared in MatchingParameter
+- **Proto**: No field 13 declared in MatchingParameter
 - **Corpus**: Undeclared field 13 exists when MatchingParameter is embedded in RequestGetVisitorList
   - 797/797 captures show field 13 (value 0)
   - Absent from all 1,888 MatchingParameter instances in other carriers
@@ -136,28 +136,27 @@ The PushMessageId enum carries PC values, but live PS3 traffic shows different i
 
 ---
 
-## 7. PlayerStatus field 18: play_time_seconds misnomer
+## 7. PlayerStatus field 18: play_time_seconds misnomer (renamed)
 
 **Location**: `proto/DS2_Frpg2PlayerData.proto`, `PlayerStatus`, field 18  
-**Audit**: 04-request-c-playerdata, Part B  
 **Evidence tier**: PC-corpus (strong, 169 files)
 
 **Discrepancy**:
-- **Field name**: `play_time_seconds`
+- **Former field name**: `play_time_seconds`
 - **Actual behavior**: Reads 20200 in 169/169 captures across two characters and 15 hours
 - **Value 20200**: Equals `MatchingParameter.calibration_version`
 - **Conclusion**: Field 18 is NOT play time; it's a calibration version copy
 
-**Status**: **Wire-safe rename candidate, but deferred**. The field name is a misnomer. Rename is wire-safe (name only) but touches generated-code references. Currently committed as `calibration_version_copy` in ccffa89.
+**Status**: **Renamed** to `calibration_version_copy` (`proto/DS2_Frpg2PlayerData.proto:162`) in commit 6203fa9 ("Clean proto schemas and regenerate code"). Name-only change; wire-safe.
 
-**References**: tasks/unknown-fields.md §5.1 (lines 538–541), tasks/live-capture-corpus.md
+**References**: tasks/unknown-fields.md §5.1, tasks/live-capture-corpus.md
 
 ---
 
 ## 8. PS3 app_version: decimal/hex pair inconsistent, no evidence
 
 **Location**: `proto/Shared_Frpg2RequestMessage.proto` comment (behind `internal/proto/sharedpb/Shared_Frpg2RequestMessage.pb.go`), `docs/ps3-vs-pc.md`, `docs/protocol-map.md`, `docs/proto-kaitai/pc/incoming/frpg2_login_in.ksy`  
-**Audit**: Kaitai spec review 2026-12-20 (tmp/kaitai-review-pc.md finding 4)  
+**Found**: review of the PC Kaitai specs, 2026-12-20  
 **Evidence tier**: **none** — no decomp or capture evidence for either number
 
 **Discrepancy**:
@@ -171,32 +170,34 @@ The PushMessageId enum carries PC values, but live PS3 traffic shows different i
 
 **Resolution path**: live test with an actual PS3 client (BLUS41045) — observe the app_version the client sends at auth, then correct the pair (or both halves) against that evidence.
 
-**References**: tmp/kaitai-review-pc.md finding 4
+**References**: docs/ps3-vs-pc.md, docs/protocol-map.md, docs/proto-kaitai/pc/incoming/frpg2_login_in.ksy
 
 ---
 
 ## Summary
 
-All eight flags represent potential wire-format discrepancies discovered during the proto audit. None have been implemented. Each requires PS3-specific verification before any schema changes:
+Eight flags were raised in the proto audit. Flag 7 is implemented (the rename). Flags 2 and 3 are
+not PS3 discrepancies. The rest stay documented-only until PS3-specific evidence exists:
 
-- **Flags 1-3**: PS3-decomp vs PC-corpus conflicts
+- **Flag 1**: PS3-decomp vs PC schema; handled in code (`encodeServerInfoPS3`)
+- **Flags 2-3**: Resolved (PC/PS3 alias layout, not schema errors); flag 3 keeps one open question
 - **Flags 4-5**: PS3-binary vs reference conflicts (empty schema vs full R/R pairs)
 - **Flag 6**: Schema-vs-corpus disagreement (undeclared field)
-- **Flag 7**: Misnomer (already corrected in commit ccffa89)
+- **Flag 7**: Misnomer, renamed in commit 6203fa9
 - **Flag 8**: Unsupported claim (inconsistent decimal/hex pair, no evidence either way)
 
-**Do NOT implement any of these changes without**:
+**Do NOT implement any open flag without**:
 1. PS3-specific evidence (decompilation or binary analysis)
-2. Owner decision
-3. Dual evidence (corpus + decomp) for field number/wire type changes
+2. Dual evidence (corpus + decomp) for field number/wire type changes
 
 ---
 
 ## Next steps
 
-- [ ] Verify 0x03FB capture provenance (which client/build emitted it)
-- [ ] Obtain PS3-specific corpus or live capture to verify PushMessageId enum values
+- [x] 0x03FB capture provenance — PC client (flag 3)
+- [x] PushMessageId visitor values — explained by the alias formula (flag 2)
+- [ ] Which alias, if any, a PS3 client uses for a `BreakInType` 4 break-in (flag 3)
 - [ ] PS3 decompilation of ServerPing/benchmark/bandwidth payload shapes
-- [ ] Investigate MatchingParameter field 13 presence in RequestGetVisitorList
+- [ ] MatchingParameter field 13 presence in RequestGetVisitorList
 - [ ] Live test with a real PS3 client to settle the app_version pair (flag 8)
-- [ ] All flags remain documented-only until PS3-specific verification is available
+- [ ] Open flags remain documented-only until PS3-specific verification is available

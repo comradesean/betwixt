@@ -4,34 +4,31 @@ Computed from `docs/protocol-map-ps3.md` (decompilation-derived, authoritative f
 against what `internal/server/game/` actually dispatches or sends. Not from the PC map, and not
 from the reference checkout — both describe messages this client does not contain.
 
-**66 opcodes are dispatched, plus the push blocks we emit** (`0x0389`, `0x038B`, `0x03AA`, `0x03EF`,
+**66 opcodes are dispatched, plus the push blocks the server emits** (`0x0389`, `0x038B`, `0x03AA`, `0x03EF`,
 and the BreakIn / Visitor / QuickMatch alias blocks based at `0x03B9`, `0x03C9`, `0x03E0`).
 
-> **Updated 2026-08-07.** This file had drifted badly: it described quick match as the largest
-> remaining mode when it was implemented and duelled live, called `0x03EF` a session-disconnect push
-> when it is the belfry bell and is working, and listed six never-implement opcodes when one of them
-> is deliberately implemented. Everything below is re-checked against the code.
+> **Checked against the code 2026-08-07.** Quick match is implemented and duelled live; `0x03EF`
+> is the belfry bell and is implemented; `0x03FA` is implemented and is off the never-implement list.
 
 A note on counting: three subsystems register many more push opcodes than they have message
 types (BreakIn 16 for 4, Visitor 9 for 3, QuickMatch 8 for 4). Those extra values are *aliases of
-message types we already handle*, not separate features, so they are catalogued separately from
+message types already handled*, not separate features, so they are catalogued separately from
 real gaps.
 
 ---
 
 ## A. Real features not built — none
 
-Every named multiplayer mode has an implementation. The three entries this section used to carry
-are all done:
+Every named multiplayer mode has an implementation:
 
-- ~~**A1. Quick match**~~ — **DONE.** `internal/server/game/quickmatch.go` handles all six of
+- **A1. Quick match.** `internal/server/game/quickmatch.go` handles all six of
   `0x03D9`–`0x03DE`, and **a full duel completed live at Undead Purgatory**. The push block is
   `quickMatchPushBase + 2*role + (1 - mode)` — mode-minor *and* inverted, which is the detail that
   makes it unlike the other two blocks.
-- ~~**A2. Power-stone ranking**~~ — DONE (2026-08-05). `ranking.go`, persisted in
+- **A2. Power-stone ranking.** `ranking.go`, persisted in
   `power_stone_rankings`. Ranks derived on read; `offset` is 1-based; submissions are increments and
   are bounded.
-- ~~**A3. Player-character reads + persistence**~~ — DONE (2026-08-05). Player ids are stable per PSN
+- **A3. Player-character reads + persistence.** Player ids are stable per PSN
   account across restarts; characters are keyed `(player_id, character_id)` because `character_id`
   is the client's local slot number.
 
@@ -46,15 +43,14 @@ are all done:
 |---|---|---|
 | `0x038C` | `PlayerInfoUploadConfigPushMessage` | **Deliberately not implemented as a feature** — upload scheduling only. Handler `0x15F4580` parses, applies lower bounds (`upload_period >= 5`, `char_data >= 60`, `enemy_kill >= 5`) and makes one virtual call; no field can carry an item, a file or a flag, which is what ruled it out as the event-chest trigger. FromSoftware genuinely sent it, carrying an element-id list. **But see §C — it is the best candidate for what switches the four unidentified opcodes on, and sending it as a probe is a different act from implementing it.** |
 
-Both former entries here are done:
+The server does send these two pushes:
 
-- ~~`0x038B` `RegulationFileUpdatePushMessage`~~ — **DONE, and it drives two features.** Replaces one
+- `0x038B` `RegulationFileUpdatePushMessage` drives two features. It replaces one
   whole resource file in the running client on the next frame, no restart. Confirmed live on both
-  routes: params (the Majula event chest paid out) and FMG (the Majula obelisk displays what we
-  send). `regulationpush.go`; full trace in `tasks/regulation-push-038b.md`.
-- ~~`0x03EF` "session-disconnect push"~~ — **that name was wrong, and it is implemented.** It is
-  `PushRequestNotifyRingBell`, the belfry bell broadcast, confirmed live: a player outside the
-  belfry and not in the session heard the bell. `telemetry.go`. See `tasks/bell-broadcast.md`.
+  routes: params (the Majula event chest paid out) and FMG (the Majula obelisk displays the pushed
+  text). `regulationpush.go`; full trace in `tasks/regulation-push-038b.md`.
+- `0x03EF` is `PushRequestNotifyRingBell`, the belfry bell broadcast, not a session-disconnect
+  push. Confirmed live: a player outside the belfry and not in the session heard the bell. `bell.go`. See `tasks/bell-broadcast.md`.
 
 ---
 
@@ -74,16 +70,16 @@ have dispatcher→handler entries and are marked `P`:
 | `0x038A` | `0x1663A34` | ┘ |
 | `0x0390` | `0x166806C` | fn `0x1667770`, builds `NRLoggingMessage` |
 
-So we would *answer* these, never send them.
+So the server would *answer* these, never send them.
 
 **The PC capture corpus cannot help, and its silence is not evidence.** These four are **new on
 PS3** — absent from the reference's DS2 *and* DS3 tables — and the corpus is from the PC/Steam
 client. The platform split is visible in the corpus listing itself, which contains `0x03FF` and
 `0x0400`, two opcodes that do not exist in the PS3 binary at all.
 
-**The place they would appear is our own logs**, as `game: no handler, not replying`. That line has
+**They would appear in the server's own log**, as `game: no handler, not replying`. That line has
 never fired for them across many PS3 logins, so the client is genuinely not sending them — they are
-conditional on something we do not do.
+conditional on something the server does not do.
 
 **Best candidate: `0x038C` schedules them.** It carries exactly **three** periods
 (`upload_period`, `char_data_upload_period`, `enemy_kill_upload_period`), and `0x0387`/`0x0388`/
@@ -99,7 +95,7 @@ in a PS3 capture that the client has no reason to send.
 
 ---
 
-## ~~D. Unused push aliases~~ — RESOLVED (2026-08-05)
+## D. Push aliases
 
 All 33 aliases are mapped. They are **not** several aliases per message type: each manager is
 instantiated once per gameplay MODE, and every instance registers all of its message types at its
@@ -122,7 +118,7 @@ mode, exactly the role-2 set, derived by a different route.
 the manager never loads its vtable and the callback has no role-3 branch, so it is silently
 discarded on all sixteen ids.
 
-**What this cost:** `0x3BD`, `0x3C1` and `0x3C5` were each tested live as rejections and ignored,
+**Earlier misreading:** `0x3BD`, `0x3C1` and `0x3C5` were each tested live as rejections and ignored,
 because they are TARGET pushes for modes 1/2/3. The original `breakInPushID + 1` = `0x3BA` was
 right all along for mode 0 — and is **still** untested. See §F.
 
@@ -157,27 +153,30 @@ Not opcodes to build — live tests and open questions.
    login pushes are now spaced apart because the applier accepts one entry per pass, but the client
    side of that has not been watched.
 3. **`0x038C` as a probe for §C.**
-4. **`PushRequestRemoveVisitor` (`0x03D1`) is never sent.** Telling a host their visitor left needs
+4. **`PushRequestRemoveVisitor` (`0x03CB`/`0x03CE`/`0x03D1` by mode) is never sent.** Telling a host their visitor left needs
    to know which host a departing player was in, and no visit session is tracked. The phantom clears
    on the clients' own timeout instead.
 5. **Physical distance in auto-summon range**, and **the places the covenant icon does not glow** —
    both believed real from play, both unmeasured. See `tasks/remaining-features.md`.
-6. **The bell toll predicate** — who FromSoftware sent `0x03EF` to. Ours is inference.
+6. **The bell toll's reach beyond the belfry maps.** A toll does not cross between Belfry Luna and
+   Belfry Sol (0 of 6, `tasks/bell-broadcast.md`); the server sends each toll to its own belfry map
+   only (`bell.go:313-316`). Unknown: whether FromSoftware also sent it to other maps whose script
+   plays a bell, such as Sinner's Rise (`10170000`).
 
 ---
 
-## Confirmed from live PC captures (2026-08-07)
+## Confirmed from live PC captures (2026-08-07/08)
 
-`tasks/live-capture-corpus.md` has the full corpus: nine decrypted sessions, 5,594 messages across
-34 buckets — 33 identified opcodes plus `0x0000_unknown`, which is the server responses, whose
-header carries no opcode by design. Relevant here:
+`tasks/live-capture-corpus.md` has the full corpus: 25,851 messages in 49 buckets across three
+capture batches, with every server response paired to its request by the message index. Relevant
+here:
 
 | opcode | finding |
 |---|---|
 | `0x0320` | **Push wrapper.** Server→client with `msg_index = 0xFFFFFFFF`; the real push id is protobuf field 1. Client→server it really is `RequestSendMessageToPlayers`. |
 | `0x038C` | Genuinely sent by FromSoftware, carrying an element-id list. Reading as upload scheduling stands. |
 | `0x03AA` | `PushRequestEvaluateBloodMessage` seen live. |
-| `0x03CC` | **Bell Keeper visitor push**, 11 instances. Layout matches our `PushRequestVisit` field for field, and carries belfry cells `101630` (Luna) / `101910` (Sol) — neither of which was in our cell map until 2026-08-07. |
-| `0x03EF` | `PushRequestNotifyRingBell` seen live, 4 instances. See `tasks/bell-broadcast.md`. |
-| `0x03EE` | Absent from all nine sessions — it is the HOST's message and neither captured client ever held that role. Not evidence of anything. |
+| `0x03CC` | **Bell Keeper visitor push**, 72 instances. Layout matches the server's `PushRequestVisit` field for field. Its area/cell fields are the recipient's own registered area and cell (52 of 52, `tasks/invasion-timeline.md` §1.6); in this corpus those were the belfry cells `101630` (Luna) and `101910` (Sol). |
+| `0x03EF` | `PushRequestNotifyRingBell` seen live, 27 instances. See `tasks/bell-broadcast.md`. |
+| `0x03EE` | 6 instances, all in batches 2 and 3; none in batch 1, where neither captured client was a host in a belfry. Sent by the host's client after it dies; four have the matching `0x03EF` on the other machine ~95 ms later (`tasks/unknown-fields.md` §1). |
 | `0x03FA`, `0x03FF`, `0x0400` | Present in the corpus, which is the PC/PS3 split made visible: `0x03FA` exists on PS3 only from v1.10, and `0x03FF`/`0x0400` not at all. |

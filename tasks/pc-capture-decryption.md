@@ -1,6 +1,6 @@
 # Reading FromSoftware's live DS2 servers
 
-**Why this exists.** Several questions cannot be answered from the PS3 client or from our own server,
+**Why this exists.** Several questions cannot be answered from the PS3 client or from this project's server,
 because they are about what *FromSoftware's* server did: did it filter belfry-bell pushes by location
 (`tasks/bell-broadcast.md`), did it ever send `0x038B` (`tasks/regulation-push-038b.md`), what did a
 real weekly event rotation look like. DS2 SOTFS's PC servers are still live, so the traffic exists.
@@ -8,7 +8,8 @@ real weekly event rotation look like. DS2 SOTFS's PC servers are still live, so 
 **Status: WORKING. FromSoftware's live server traffic is readable (2026-08-07).** `keydump` pulled
 two keys from a running client, `verifykey` identified the game one, and all 34 game datagrams in the
 matching capture decrypted with zero failures. Plaintext carries the RUDP magic `F5 02` and named
-opcodes — `0x0386 RequestWaitForUserLogin`, `0x03EC RequestGetAnnounceMessageList`.
+opcodes — `0x0386 RequestWaitForUserLogin`, `0x03EC RequestGetAnnounceMessageList`. The corpus
+built since covers 79 captures in three batches, 25,851 messages (`tasks/live-capture-corpus.md`).
 
 **The keys are per-session.** They are derived fresh at each login as `client8 ‖ server8`, both halves
 random, so a key only ever decrypts the session it was captured from. Captures made without keydump
@@ -35,7 +36,7 @@ login, auth and the RUDP SYN. Confirmed two ways: zero Frpg2 packet-header signa
 TCP segments with payload, and the first captured game datagram is mid-session (`packet_type = 0x00`,
 no connection prefix). **Start the capture before launching the game.**
 
-### What a capture does give you
+### What a capture yields
 
 The envelope is cleartext and must be — the receiver needs the IV and tag before it can do anything:
 
@@ -67,7 +68,7 @@ it. One capture set had the local client on `:50000` and the VM on `:50001`. Che
 | entry contract (MSVC x64) | `RCX` = key pointer, `RDX` = key length (16), `R8` = `cwc_ctx*` |
 | what to read | 16 bytes at `RCX` |
 
-Identified as Brian Gladman's `cwc_init_and_key` from `aes_modes/cwc.c` — the same code our
+Identified as Brian Gladman's `cwc_init_and_key` from `aes_modes/cwc.c` — the same code
 `internal/crypto/cwc/` descends from — line for line:
 
 ```
@@ -108,8 +109,8 @@ Tolerant mask, also unique: `8D 42 F0 ?? ?? ?? ?? ?? ?? ?? ?? A9 E7 FF FF FF 0F 
    ctx at `struct+8`. Which is auth-TCP and which is game-UDP is **INFERRED**, not traced.
 
 **Secondary anchor (INFERRED but strong):** the wrapper at `0x14026045C` stores the 16-byte key
-**XOR `0xAC`** at `struct+0x168` right after keying (loop at `0x140260480`). Useful if you have the
-cipher object but not a breakpoint. The choke point is simpler and universal — prefer it.
+**XOR `0xAC`** at `struct+0x168` right after keying (loop at `0x140260480`). Useful when the cipher object is reachable and a
+breakpoint is not. The choke point is simpler and universal — prefer it.
 
 Two keys flow through: the auth-stream key first, then the **game-service** key (`client8 ‖ server8`)
 when the UDP connection comes up. Log every `(RCX[0:16], R8)` pair and pick by verification.
@@ -126,7 +127,7 @@ Do not trust an unverified key. `internal/crypto/frpgcipher/cwc_udp.go` already 
 | client->server | `token(8) ‖ IV(11) ‖ tag(16) ‖ ptype(1) ‖ ct` | IV ‖ token ‖ ptype |
 
 Feed key + one captured datagram to `cwc.Context.DecryptMessage`. If the tag verifies, the key is
-real and you have plaintext.
+real and the plaintext is valid.
 
 ---
 
@@ -191,9 +192,8 @@ anything useful on its own. Recorded because they are all easy to reintroduce.
    did nothing, silently, and detaching closed the game.
 
 And the one that ties several together: **the Windows debug API is thread-affine**, so the debug loop
-must be pinned with `runtime.LockOSThread`. This was switched off for a while because locking
-*appeared* to cause freezes — a confounded reading, since bugs 1, 2 and 3 were all live at the time
-and each froze the game on its own. Blaming the lock was pattern-matching on the last thing changed.
+must be pinned with `runtime.LockOSThread`. The lock is not the cause of the freezes it once
+appeared to cause: bugs 1, 2 and 3 were all live at the time and each froze the game on its own.
 
 **Detach as soon as the keys are in hand** (`-n 2`, the default). Both arrive within a second during
 the login handshake, so staying attached buys nothing and every extra minute is another chance to
@@ -203,7 +203,7 @@ code runs.
 
 ## Tooling — built, tested, in the repo
 
-**`tools/keydump`** — Windows only. The built exe lives beside its source. Rebuild with:
+**`tools/keydump`** — Windows only. The exe is built locally beside its source and is gitignored (`.gitignore:46`). Build with:
 
 ```
 GOOS=windows GOARCH=amd64 go build -o tools/keydump/keydump.exe ./tools/keydump
@@ -242,9 +242,9 @@ would have been debugged live with a correct key in hand:
 
 `cmd/dsotool/verifykey_test.go` pins both.
 
-**Capture-side helpers** (scratchpad, not in the repo):
-`scratchpad/pccap/pcapng.py` — dependency-free pcapng + Ethernet/IPv4/TCP/UDP dissector;
-`scratchpad/pccap/decode_game.py` — finds Frpg2 flows, decodes the envelope, takes `--key`.
+**Capture-side helpers**: `tools/pcap/udpdump.py` (pcapng reader, UDP payload extraction,
+`--tagged`/`--summary`) and `tools/pcap/ingest.sh` (finds key, port and ring-buffer grouping).
+`dsotool decodecap` and `dsotool corpus` decode the envelope with a key.
 
 ## Also recovered
 
@@ -253,11 +253,13 @@ would have been debugged live with a correct key in hand:
 
 Neither is obfuscated; the reference's DS2 injector finds both by literal string search.
 
-## Not done
+## Breakpoint contract
 
-Nothing here has been run against a live game. The breakpoint contract is derived statically — a
-standard MSVC x64 prologue with `RCX/RDX/R8` untouched until the saves at `0x140260DAF`, so `[RCX]`
-at entry is unambiguous, but it is unobserved.
+The breakpoint contract is derived statically — a standard MSVC x64 prologue with `RCX/RDX/R8`
+untouched until the saves at `0x140260DAF`, so `[RCX]` at entry is unambiguous — and keydump's
+live runs since 2026-08-07 confirm it.
+
+## Capture privacy
 
 **Captures contain other people's traffic.** The 680 MB set holds ~145 resolved DNS names and a lot
 of unrelated personal HTTPS. Do not publish raw captures.

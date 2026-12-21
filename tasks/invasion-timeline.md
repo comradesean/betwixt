@@ -1,10 +1,10 @@
 # Every invasion in the capture corpus, and which ones rang a bell
 
-Built from `corpus/` (15,573 message files, 18 capture sessions, two batches). All times are UTC on
+Built from `corpus/` after the first two batches (15,573 message files, 18 capture sessions). The third batch (2026-08-08) is analysed in `tasks/bell-broadcast.md`. All times are UTC on
 **2026-08-07** and were read out of each file's `time:` header — no timestamp in this document was
 computed from an assumed epoch.
 
-Scripts used were throwaway and live in the session scratchpad, not in the repo.
+The analysis scripts are not in the repo.
 
 ---
 
@@ -24,18 +24,18 @@ Everything below was re-decoded with an independent protobuf reader using this r
 - `proto-off: 12`, `24`, `28` → protobuf starts at hex offset 0.
 - `proto-off: 8` (including the 5,305 marked *NO CLEAN PARSE*) → strip 4 bytes.
 
-> **FIXED 2026-08-07, after this document was written.** `dsotool corpus` no longer probes offset 8;
+> **Since 2026-08-07, `dsotool corpus` no longer probes offset 8;**
 > the header is self-describing and every message now lands at 12 or 28, with `NO CLEAN PARSE` at
 > zero and groups rendered. The corpus was rebuilt — same 15,573 files, same 43 buckets, identical
 > filenames. **The workaround above is no longer needed**, and any future analysis should read the
-> corpus trees directly. The finding itself was correct and is what prompted the fix.
+> corpus trees directly.
 
 **Verified:** for all 6,515 files with `proto-off: 8`, the first four bytes read as a
 little-endian `uint32` equal the file's own `index:` header — 6,515 matches, 0 mismatches. Every
 message this document relies on (`0x03E8/E9/EA/EB/ED/EE/F1`, `0x03EF`, `0x03CC/CD/CE`, `0x03D5/D6/D7`,
 `0x03FB`, `0x03B9`, `0x0320`, `0x03B8`, the `0x0386` responses) re-parsed cleanly — 0 failures.
 
-### 1.2 Our own player ids — derived per batch, and a correction
+### 1.2 Player ids of the captured machines, per batch
 
 Taken from the six responses carrying `replies-to: 0x0386` in `corpus/0x0000_unknown`, field 2:
 
@@ -48,18 +48,15 @@ Taken from the six responses carrying `replies-to: 0x0386` in `corpus/0x0000_unk
 | `R2_LOCAL080826_s1p1_20260807141803` | LOCAL | R2 | `01100001000e538e` | **2910025** |
 | `R2_VM080826_s2p1_20260807211536` | VM | R2 | `0110000129ca9838` | **3473926** |
 
-> **Correction to the task premise.** The brief said R1 and R2 are different logins with different
-> player ids and that ids must not be assumed to carry across. Derived per batch as instructed, they
-> **do** carry across: LOCAL is 2910025 in both batches and VM is 3473926 in both, with identical PSN
-> id strings. Six independent login responses agree. Nothing downstream assumes this — every
-> classification below was computed per batch — but the premise as stated is not what the data says,
-> and saying so is safer than silently working around it.
+> **Ids carry across batches.** LOCAL is 2910025 and VM is 3473926 in both R1 and R2, with
+> identical PSN id strings; six independent login responses agree. Every classification below is
+> computed per batch regardless.
 
 ### 1.3 What was counted, and how each row was classified
 
-- **An invasion EVENT** is one `0x03E8 RequestNotifyJoinGuestPlayer` (a guest entered our world → we
-  are the HOST, we were invaded) or one `0x03EA RequestNotifyJoinSession` (we entered someone else's
-  world → we are the PHANTOM, we invaded). 16 + 48 = **64 events**.
+- **An invasion EVENT** is one `0x03E8 RequestNotifyJoinGuestPlayer` (a guest entered the captured
+  client's world → it is the HOST, invaded) or one `0x03EA RequestNotifyJoinSession` (the captured
+  client entered someone else's world → it is the PHANTOM, invading). 16 + 48 = **64 events**.
 - **Field 1** of both carries the other party's player id. Verified on the self-invasions: at
   18:20:15.947 LOCAL logs `0x03E8 f1 = 3473926` and 1.97 s later VM logs `0x03EA f1 = 2910025` —
   each names the other machine, exactly as the roles require.
@@ -68,14 +65,14 @@ Taken from the six responses carrying `replies-to: 0x0386` in `corpus/0x0000_unk
 - **Outcome — killed:** a `0x03ED RequestNotifyKillPlayer` inside the window whose **field 2**
   equals the other party's id. (Field 2 = victim is corroborated twice: by the PS3 ground-truth
   capture recorded in `proto/DS2_Frpg2RequestMessage.proto`, and by every one of the 14 kills here
-  naming a player we had joined. See §7 for a field-placement discrepancy that does *not* affect
+  naming a player the capturing client had joined. See §8 for a field-placement discrepancy that does *not* affect
   field 2.)
 - **Outcome — died:** a `0x03F1 RequestNotifyDeath` inside the window. `0x03F1` field 3 separates
-  the two roles cleanly and was checked against all 64 windows: **f3 = 14 ⟺ we died as a phantom
-  inside someone's session; f3 = 0 ⟺ we died in our own world.** 26 of 26 deaths agree with the
+  the two roles cleanly and was checked against all 64 windows: **f3 = 14 ⟺ the client died as a phantom
+  inside someone's session; f3 = 0 ⟺ it died in its own world.** 26 of 26 deaths agree with the
   role independently derived from the join messages. Deaths carrying `f4 = 1, f5 = <six-digit id>`
   are PvE deaths (enemy id) and are flagged where they matter.
-- **Self-invasion** = the other party's id is one of ours. Six such invasions exist, each observed
+- **Self-invasion** = the other party's id is LOCAL's or VM's. Six such invasions exist, each observed
   from both ends (12 of the 64 events), all in R2, all LOCAL hosting VM. R1 has none.
 - **A BELL EVENT** = one distinct `0x03EF PushRequestNotifyRingBell` broadcast, grouped by
   (field 2 = reporting host, field 3 = map) within a 3 s window. 18 deliveries → **13 events**.
@@ -91,14 +88,14 @@ Taken from the six responses carrying `replies-to: 0x0386` in `corpus/0x0000_unk
 | 14 kills | parsed `0x03ED` | `ls corpus/0x03ed_*/ \| wc -l` = 14 | yes |
 | 26 deaths | parsed `0x03F1` | `ls corpus/0x03f1_*/ \| wc -l` = 26 | yes |
 | 3 rings | parsed `0x03EE` | `ls corpus/0x03ee_*/ \| wc -l` = 3 | yes |
-| 18 toll deliveries / 13 events | my parser, grouped | `grep` on the corpus's own decoder text for `field 2`/`field 3` → 18 lines, 11 distinct (host, map) pairs, of which 3241000 and 2910025 each appear as two separated events → 13 | yes |
+| 18 toll deliveries / 13 events | independent parser, grouped | `grep` on the corpus's own decoder text for `field 2`/`field 3` → 18 lines, 11 distinct (host, map) pairs, of which 3241000 and 2910025 each appear as two separated events → 13 | yes |
 | 48 phantom joins all preceded by a Bell Keeper visit push | per-event lookup | **arithmetic on independent totals:** 52 `0x03CC` pushes − 3 `0x03D7` rejects − 1 ignored (3457842, 08:16:57, no join and no reject) = 48 | yes |
-| 13 of the 16 guests were Bell Keepers we summoned | per-event lookup | 14 `0x03D6 RequestVisit` − 1 rejected by the target (`0x03CD` at 20:47:31) = 13 accepted, and `PUSH_0x03CE` remove-visitor count = **13** | yes |
+| 13 of the 16 guests were Bell Keepers the host summoned | per-event lookup | 14 `0x03D6 RequestVisit` − 1 rejected by the target (`0x03CD` at 20:47:31) = 13 accepted, and `PUSH_0x03CE` remove-visitor count = **13** | yes |
 | every visitor request is BellKeepers | parsed `0x03D5` field 5 | 430 requests, field 5 = 1 in **430/430**, 0 other values; and 0 files exist for any `0x03C9`–`0x03CB` (Blue Sentinel) or `0x03CF`–`0x03D1` (Rat) push | yes |
 | 4 of 14 kills were followed by a bell | scanning each invasion window | independent scan: for each `0x03ED`, search all 18 tolls for one with `field 2 == victim` within 60 s → 4 kills hit (09:11:58, 09:47:14, 18:21:33, 22:54:08) | yes |
 
-The 16 host-side events decompose exactly: **13** Bell Keeper visitors we summoned (`0x03D6`) +
-**1** break-in (`0x03FB`) + **2** sign-family joins (`0x03B9`) = 16. Independent arithmetic, same total.
+The 16 host-side events decompose exactly: **13** Bell Keeper visitors summoned by the host (`0x03D6`) +
+**1** type-4 break-in (`0x03FB`) + **2** type-0 break-ins (`0x03B9`) = 16. Independent arithmetic, same total.
 
 ### 1.5 Location: how it was read and bracketed
 
@@ -116,19 +113,18 @@ first fix *after*, each with its age in seconds, separately for position and for
 area/cell report. Where the before-fix and after-fix disagree on map or cell, the location is
 marked **UNRESOLVED** rather than picked.
 
-**Our own status stream follows us into the host's world.** Proved directly, not assumed —
+**A phantom's status stream follows it into the host's world.** Proved directly, not assumed —
 LOCAL at 20:19:09 reports Belfry Luna `(-185.9, 23.2, 511.4)`; it joins 3471570's session at
 20:19:19; at 20:19:17 it reports area **10190000** cell **101950** at `(-773.0, 203.7, 638.6)`;
 at 20:20:43, 6 s after leaving, it is back at Luna `(-185.5, 23.2, 512.4)`. VM shows the identical
 pattern at 22:23:16 and 22:24:12. The coordinate `(-773.0, 203.7, 638.6)` recurs verbatim across
 many summons — it is the Bell Keeper summon spawn in cell 101950. Consequence: during a phantom
-session our own position is a position **inside the ringing host's world**, and is usable for
+session the phantom's own position is a position **inside the ringing host's world**, and is usable for
 distance work.
 
-### 1.6 A correction that changes how bell origins are derived
+### 1.6 The visit push carries the recipient's area/cell
 
-The brief and `tasks/bell-broadcast.md` treat the `PUSH_0x03CC` visit push's area/cell as the
-belfry the invader was summoned to. **It is not. It is the RECIPIENT's own registered area/cell.**
+The `PUSH_0x03CC` visit push's area/cell is not the belfry the invader is summoned to. **It is the RECIPIENT's own registered area/cell.**
 
 Two independent tests:
 
@@ -157,7 +153,7 @@ The client polls `0x03D5 RequestGetVisitorList` across many cells in rotation (1
 query for cell X is registered at cell X, and that cell is what `0x03D6` and `0x03CC` carry.
 
 **Consequence for this document:** for an invasion into a third party's world, the belfry's
-*cell* is not recoverable from the visit push. Where one of our machines was in that world, our own
+*cell* is not recoverable from the visit push. Where LOCAL or VM was in that world, that machine's own
 in-world position is used instead and is labelled as such. Otherwise the origin is known only to
 map granularity, and is marked so.
 
@@ -168,7 +164,7 @@ map granularity, and is marked so.
 `_VM` / `_run` in the name = the VM machine; everything else = LOCAL. `sNpM` = capture run N, part M;
 the login handshake appears only in part 1, so parts inherit their run's player id.
 
-| session | batch | machine | UTC start | UTC end | msgs | our player id |
+| session | batch | machine | UTC start | UTC end | msgs | captured player id |
 |---|---|---|---|---|---|---|
 | `R1_LOCAL_s1p1_20260807000014` | R1 | LOCAL | 04:05:14 | 04:05:14 | 5 | 2910025 (login) |
 | `R1_LOCAL_s2p1_20260807004617` | R1 | LOCAL | 04:46:35 | 05:45:00 | 721 | 2910025 (login) |
@@ -200,10 +196,10 @@ R2 has both online 18:18:29–22:57:14.
 
 ## 3. THE TIMELINE — every invasion, both batches
 
-Legend. **Role**: `INVADED (host)` = a guest entered our world; `INVADED THEM (phantom)` = we
+Legend. **Role**: `INVADED (host)` = a guest entered the captured client's world; `INVADED THEM (phantom)` = the captured client
 entered theirs. **Kind** = `0x03E8`/`0x03EA` field 2 — 14 is the Bell Keeper session kind
-throughout; 5 and 6 are two other join kinds seen only on the host side (§3.3). Outcome timestamps
-are the `0x03ED`/`0x03F1` times. "Bell" columns give the `0x03EE` ring we sent (if any) and the
+throughout; 5 and 6 are break-in join kinds seen only on the host side (§3.3). Outcome timestamps
+are the `0x03ED`/`0x03F1` times. "Bell" columns give the `0x03EE` ring the captured client sent (if any) and the
 `0x03EF` toll that names this invasion's host, with the offset from the join.
 
 ### 3.1 Batch R1 — 9 invasions, all as phantom, no self-invasions
@@ -221,7 +217,7 @@ are the `0x03ED`/`0x03F1` times. "Bell" columns give the `0x03EE` ring we sent (
 | 9 | 09:45:41 | VM | INVADED THEM (phantom) | host **2350487** / `011000011599661a` | 3rd party | 14 | 110 s | **killed the host** 09:47:14 | none (host's, uncaptured) | **B4** 09:47:24.653, +9.7 s after the kill, heard by VM |
 
 All nine were preceded 12.6–17.4 s earlier by a `PUSH_0x03CC` mode-1 (BellKeepers) visit push
-naming that host. R1 also contains two bells (B1, B2) that belong to no invasion of ours — see §4.
+naming that host. R1 also contains two bells (B1, B2) that belong to no captured invasion — see §4.
 
 ### 3.2 Batch R2 — 55 invasions (49 distinct; 6 are the same invasion seen twice)
 
@@ -229,13 +225,13 @@ Rows sharing a grey pairing note are two ends of one real invasion.
 
 | # | UTC | machine | role | other party (id / PSN id) | self? | kind | dur | outcome | 0x03EE | 0x03EF |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 10 | 18:20:15 | LOCAL | **INVADED (host)** | guest **3473926** = VM / `0110000129ca9838` | SELF (pairs with 11) | 14 | 95 s | **we died** 18:21:33 (f3=0, f6=2515) | **LOCAL rang twice**: 18:21:39.446 (+5.6 s after the death) and 18:21:51.153 (+17.3 s) | — (reporting host gets no toll) |
+| 10 | 18:20:15 | LOCAL | **INVADED (host)** | guest **3473926** = VM / `0110000129ca9838` | SELF (pairs with 11) | 14 | 95 s | **host died** 18:21:33 (f3=0, f6=2515) | **LOCAL rang twice**: 18:21:39.446 (+5.6 s after the death) and 18:21:51.153 (+17.3 s) | — (reporting host gets no toll) |
 | 11 | 18:20:17 | VM | INVADED THEM (phantom) | host **2910025** = LOCAL / `01100001000e538e` | SELF (pairs with 10) | 14 | 92 s | **killed the host** 18:21:33 | — | **B5** 18:21:39.541 (+5.6 s) and **B6** 18:21:51.247 (+17.3 s), both heard by VM |
 | 12 | 18:26:28 | LOCAL | INVADED THEM (phantom) | host **1647744** / `011000011a99dff9` | 3rd party | 14 | 107 s | **killed the host** 18:27:59 | none | **none** |
 | 13 | 18:32:21 | LOCAL | INVADED THEM (phantom) | host **3207541** / `0110000144520b73` | 3rd party | 14 | 31 s | neither observed | none | **B7** 18:32:48.080 (+26.6 s), heard by LOCAL — the host rang while LOCAL was in the world but had not killed them |
 | 14 | 18:37:09 | LOCAL | INVADED THEM (phantom) | host **1665540** / `0110000119f6a1f1` | 3rd party | 14 | 47 s | **killed the host** 18:37:39 | none | **none** |
 | 15 | 18:41:00 | LOCAL | INVADED THEM (phantom) | host **3112652** / `011000015876dfad` | 3rd party | 14 | 116 s | **killed the host** 18:42:39 | none | **none** |
-| 16 | 18:55:37 | LOCAL | **INVADED (host)** | guest **2973239** / `011000016d3ae342` | 3rd party | **5** | 118 s | **we died** 18:57:22 (f3=0, f6=2515) | none | none |
+| 16 | 18:55:37 | LOCAL | **INVADED (host)** | guest **2973239** / `011000016d3ae342` | 3rd party | **5** | 118 s | **host died** 18:57:22 (f3=0, f6=2515) | none | none |
 | 17 | 18:58:30 | LOCAL | **INVADED (host)** | guest **3473926** = VM | SELF (pairs with 18) | 14 | 81 s | neither observed | none | none |
 | 18 | 18:58:32 | VM | INVADED THEM (phantom) | host **2910025** = LOCAL | SELF (pairs with 17) | 14 | 79 s | neither observed | none | none |
 | 19 | 19:03:24 | LOCAL | **INVADED (host)** | guest **3473926** = VM | SELF (pairs with 20) | 14 | 36 s | neither observed | none | none |
@@ -248,7 +244,7 @@ Rows sharing a grey pairing note are two ends of one real invasion.
 | 26 | 19:14:24 | LOCAL | INVADED THEM (phantom) | host **1616207** / `0110000106502d1b` | 3rd party | 14 | 38 s | **died** 19:14:49 (f3=14) | none | none |
 | 27 | 19:27:52 | LOCAL | INVADED THEM (phantom) | host **3472879** / `011000011929d470` | 3rd party | 14 | 113 s | **died** 19:29:32 (f3=14) | none | none |
 | 28 | 20:02:59 | LOCAL | INVADED THEM (phantom) | host **3459848** / `011000011a5dc8e2` | 3rd party | 14 | 151 s | **died** 20:05:17 (f3=14) | none | none |
-| 29 | 20:14:14 | LOCAL | **INVADED (host)** | guest **2660247** / `0110000153d717a7` | 3rd party | **6** (break-in) | 171 s | **we died** 20:16:52 (f3=0, f6=2515) | none | none |
+| 29 | 20:14:14 | LOCAL | **INVADED (host)** | guest **2660247** / `0110000153d717a7` | 3rd party | **6** (break-in) | 171 s | **host died** 20:16:52 (f3=0, f6=2515) | none | none |
 | 30 | 20:19:19 | LOCAL | INVADED THEM (phantom) | host **3471570** / `011000010b6c85ea` | 3rd party | 14 | 79 s | **killed the host** 20:20:21 | none | **none** |
 | 31 | 20:29:15 | LOCAL | INVADED THEM (phantom) | host **3469576** / `011000013e6c6d52` | 3rd party | 14 | 517 s | neither observed | none | none |
 | 32 | 20:41:38 | LOCAL | **INVADED (host)** | guest **3473926** = VM | SELF (pairs with 33) | 14 | 18 s | neither observed | none | none |
@@ -270,18 +266,18 @@ Rows sharing a grey pairing note are two ends of one real invasion.
 | 48 | 21:16:56 | VM | INVADED THEM (phantom) | host **3428695** / `01100001009dc945` | 3rd party | 14 | 30 s | **killed the host** 21:17:10 | none | **none** |
 | 49 | 21:21:43 | VM | INVADED THEM (phantom) | host **3428695** / `01100001009dc945` | 3rd party | 14 | 19 s | neither observed | none | none |
 | 50 | 21:23:13 | VM | INVADED THEM (phantom) | host **3428694** / `0110000104f02a47` | 3rd party | 14 | 49 s | neither observed | none | **B9** 21:24:00.761 (+46.9 s), heard by VM **and** LOCAL |
-| 51 | 21:41:20 | VM | **INVADED (host)** | guest **2140716** / `011000014686c072` | 3rd party | 14 | 82 s | **we died** 21:42:25 (f3=0, f6=188) — **ambiguous, see note** | none | none |
+| 51 | 21:41:20 | VM | **INVADED (host)** | guest **2140716** / `011000014686c072` | 3rd party | 14 | 82 s | **host died** 21:42:25 (f3=0, f6=188) — **ambiguous, see note** | none | none |
 | 52 | 21:41:47 | VM | **INVADED (host)** | guest **1931731** / `0110000142af9262` | 3rd party | 14 | 55 s | same death 21:42:25 — **ambiguous, see note** | none | none |
-| 53 | 21:43:11 | LOCAL | **INVADED (host)** | guest **2973239** / `011000016d3ae342` | 3rd party | **5** | 55 s | **we died** 21:43:53 (f3=0, f4=5) | none | none |
-| 54 | 21:51:58 | LOCAL | **INVADED (host)** | guest **649074** / `0110000103c39338` | 3rd party | 14 | 54 s | **we died** 21:52:36 (f3=0) | none | none |
+| 53 | 21:43:11 | LOCAL | **INVADED (host)** | guest **2973239** / `011000016d3ae342` | 3rd party | **5** | 55 s | **host died** 21:43:53 (f3=0, f4=5) | none | none |
+| 54 | 21:51:58 | LOCAL | **INVADED (host)** | guest **649074** / `0110000103c39338` | 3rd party | 14 | 54 s | **host died** 21:52:36 (f3=0) | none | none |
 | 55 | 21:58:21 | VM | **INVADED (host)** | guest **1931731** / `0110000142af9262` | 3rd party | 14 | 172 s | **died to a PvE enemy** 22:00:56 (f3=0, f4=1, f5=753003) — not the guest | none | none |
-| 56 | 22:11:51 | VM | **INVADED (host)** | guest **735037** / `01100001085fdd8d` | 3rd party | 14 | 235 s | **we died** 22:15:29 (f3=0) | **VM rang** 22:15:43.005 (+13.6 s after the death) | — (reporting host gets no toll); **B10** delivered to LOCAL |
+| 56 | 22:11:51 | VM | **INVADED (host)** | guest **735037** / `01100001085fdd8d` | 3rd party | 14 | 235 s | **host died** 22:15:29 (f3=0) | **VM rang** 22:15:43.005 (+13.6 s after the death) | — (reporting host gets no toll); **B10** delivered to LOCAL |
 | 57 | 22:23:18 | VM | INVADED THEM (phantom) | host **3471010** / `0110000172cf4978` | 3rd party | 14 | 47 s | neither observed | none | **B11** 22:23:57.355 (+38.6 s), heard by VM **and** LOCAL |
 | 58 | 22:24:47 | LOCAL | INVADED THEM (phantom) | host **2113737** / `0110000106b64256` | 3rd party | 14 | 50 s | **died** 22:25:25 (f3=14) | none | none |
-| 59 | 22:34:37 | LOCAL | **INVADED (host)** | guest **2512541** / `0110000136ff6938` | 3rd party | 14 | 84 s | **we died** 22:35:44 (f3=0) | none | none |
+| 59 | 22:34:37 | LOCAL | **INVADED (host)** | guest **2512541** / `0110000136ff6938` | 3rd party | 14 | 84 s | **host died** 22:35:44 (f3=0) | none | none |
 | 60 | 22:39:46 | LOCAL | INVADED THEM (phantom) | host **2712542** / `011000010551afcf` | 3rd party | 14 | 17 s | neither observed | none | **B12** 22:39:58.746 (+12.1 s), heard by LOCAL **and** VM |
 | 61 | 22:40:41 | LOCAL | INVADED THEM (phantom) | host **2512541** / `0110000136ff6938` | 3rd party | 14 | 53 s | **died** 22:41:21 (f3=14) | none | none |
-| 62 | 22:43:54 | LOCAL | **INVADED (host)** | guest **2512541** / `0110000136ff6938` | 3rd party | 14 | 73 s | **we died** 22:44:50 (f3=0) | none | none |
+| 62 | 22:43:54 | LOCAL | **INVADED (host)** | guest **2512541** / `0110000136ff6938` | 3rd party | 14 | 73 s | **host died** 22:44:50 (f3=0) | none | none |
 | 63 | 22:48:25 | LOCAL | INVADED THEM (phantom) | host **2712542** / `011000010551afcf` | 3rd party | 14 | 85 s | **died** 22:49:38 (f3=14) | none | none |
 | 64 | 22:53:33 | LOCAL | INVADED THEM (phantom) | host **3161263** / `01100001050b29e8` | 3rd party | 14 | 52 s | **killed the host** 22:54:08 | none (host's, uncaptured) | **B13** 22:54:20.272 (+11.8 s after the kill), heard by LOCAL **and** VM |
 
@@ -292,14 +288,13 @@ as one death, attributed to neither.
 
 ### 3.3 Where each guest came from (host-side rows only)
 
-Every one of the 16 guest joins has an identified summoning path — none is unexplained as to
-*whether* it happened, though two are unexplained as to *what mechanic* it is:
+Every one of the 16 guest joins has an identified summoning path and mechanic:
 
 | join kind | n | preceded by | notes |
 |---|---|---|---|
-| 14 | 13 | `0x03D6 RequestVisit` we sent 10.8–16.1 s earlier, mode 1 = BellKeepers, plus a `PUSH_0x03CE` remove-visitor confirming the id | the Bell Keeper covenant defender we summoned into our own world |
-| 6 | 1 | `PUSH_0x03FB PushRequestBreakInTarget` (20:14:01, f4 = 4), answered 0.3 s later by relaying push **1021 = 0x03FD AllowBreakInTarget** through `0x0320` | a break-in invader of **`BreakInType` 4** — a value absent from our enum until 2026-08-08 and still unnamed. Kind 5 is the same mechanic with type 0. |
-| 5 | 2 | `PUSH_0x03B9` (push id 953) naming the player, answered ~0.3 s later by relaying push **955 = 0x03BB** through `0x0320` | **IDENTIFIED 2026-08-08: a BREAK-IN of `BreakInType` 0.** `0x03B9` carries `{push_id, player_id, psn_id, type 0, online_area_id, cell_id}` — `PushRequestBreakInTarget` field for field — and `0x03BB` is `0x03B9 + 2`, role 2 = Allow in the BreakIn alias block. The earlier sign-family reading was wrong. Both were player 2973239; LOCAL died within 2 min each time. |
+| 14 | 13 | `0x03D6 RequestVisit` sent by the host 10.8–16.1 s earlier, mode 1 = BellKeepers, plus a `PUSH_0x03CE` remove-visitor confirming the id | the Bell Keeper covenant defender the host summoned into its own world |
+| 6 | 1 | `PUSH_0x03FB PushRequestBreakInTarget` (20:14:01, f4 = 4), answered 0.3 s later by relaying push **1021 = 0x03FD AllowBreakInTarget** through `0x0320` | a break-in invader of **`BreakInType` 4** — a value absent from the proto enum until 2026-08-08 and still unnamed (`BreakInType_Unknown4`). Kind 5 is the same mechanic with type 0. |
+| 5 | 2 | `PUSH_0x03B9` (push id 953) naming the player, answered ~0.3 s later by relaying push **955 = 0x03BB** through `0x0320` | **IDENTIFIED 2026-08-08: a BREAK-IN of `BreakInType` 0.** `0x03B9` carries `{push_id, player_id, psn_id, type 0, online_area_id, cell_id}` — `PushRequestBreakInTarget` field for field — and `0x03BB` is `0x03B9 + 2`, role 2 = Allow in the BreakIn alias block. Both were player 2973239; LOCAL died within 2 min each time. |
 
 Both kind-5 joins are counted as invasions in the tables below because rule 1 defines the role by
 `0x03E8`, but they are **not** Bell Keeper invasions and should not be read as such.
@@ -309,18 +304,18 @@ Both kind-5 joins are counted as invasions in the tables below because rule 1 de
 ## 4. THE BELLS — 13 events, 18 deliveries
 
 `0x03EF` field 2 = the reporting host's id; field 3 = the map (10160000 Belfry Luna,
-10190000 Iron Keep incl. Belfry Sol). We captured the sending side (`0x03EE`) for exactly three of
-these, all from one of our machines acting as host.
+10190000 Iron Keep incl. Belfry Sol). The sending side (`0x03EE`) is captured for exactly three of
+these, all from LOCAL or VM acting as host.
 
-| bell | UTC | reporting host (id / PSN id) | map | tied to which invasion | tie strength | heard by | our `0x03EE` |
+| bell | UTC | reporting host (id / PSN id) | map | tied to which invasion | tie strength | heard by | captured `0x03EE` |
 |---|---|---|---|---|---|---|---|
-| **B1** | 05:41:17.386 | 3241000 / **not recoverable** | 10160000 Luna | none — no machine of ours was in that world | n/a | LOCAL | no |
+| **B1** | 05:41:17.386 | 3241000 / **not recoverable** | 10160000 Luna | none — neither captured machine was in that world | n/a | LOCAL | no |
 | **B2** | 05:41:29.994 | 3241000 / **not recoverable** | 10160000 Luna | none | n/a | LOCAL | no |
 | **B3** | 09:12:16.895 | 3468141 / `011000013d05b244` | 10190000 Iron Keep | row 5 — LOCAL killed 3468141 at 09:11:58 | **id + timing** (+18.1 s) | LOCAL | no (host's own, uncaptured) |
 | **B4** | 09:47:24.653 | 2350487 / `011000011599661a` | 10160000 Luna | row 9 — VM killed 2350487 at 09:47:14 | **id + timing** (+9.7 s) | VM | no |
 | **B5** | 18:21:39.541 | 2910025 = **LOCAL** | 10160000 Luna | rows 10/11 — VM killed LOCAL at 18:21:33 | **id + timing + both ends** (+5.6 s) | VM | **yes**, LOCAL 18:21:39.446 (0.095 s earlier) |
 | **B6** | 18:21:51.247 | 2910025 = **LOCAL** | 10160000 Luna | same invasion, second ring 11.7 s later | **id + timing + both ends** | VM | **yes**, LOCAL 18:21:51.153 (0.094 s earlier) |
-| **B7** | 18:32:48.080 | 3207541 / `0110000144520b73` | 10190000 Iron Keep | row 13 — LOCAL was the phantom in that world, no kill by LOCAL | **id only** (timing is inside the session but nothing links it to an event we sent) | LOCAL | no |
+| **B7** | 18:32:48.080 | 3207541 / `0110000144520b73` | 10190000 Iron Keep | row 13 — LOCAL was the phantom in that world, no kill by LOCAL | **id only** (timing is inside the session but nothing links it to an event the captured client sent) | LOCAL | no |
 | **B8** | 21:02:17.45 | 1321650 / `0110000119ece636` | 10160000 Luna | row 42 — LOCAL was the phantom, no kill by LOCAL | **id only** | VM 21:02:17.454, LOCAL 21:02:17.456 | no |
 | **B9** | 21:24:00.76 | 3428694 / `0110000104f02a47` | 10160000 Luna | row 50 — VM was the phantom, no kill by VM | **id only** | VM 21:24:00.759, LOCAL 21:24:00.761 | no |
 | **B10** | 22:15:43.103 | 3473926 = **VM** | 10160000 Luna | row 56 — VM was killed at 22:15:29 by guest 735037 | **id + timing + both ends** (+13.6 s) | LOCAL | **yes**, VM 22:15:43.005 (0.098 s earlier) |
@@ -337,7 +332,7 @@ Notes that matter:
 - **A double ring exists.** B5 and B6 are two separate `0x03EE` from the same host 11.7 s apart
   after a single death. That is the host's client sending twice, not a duplicate capture — different
   message indices (99 and 105) and different framing.
-- **Five bells (B7, B8, B9, B11, B12) rang in worlds we were invading, with no `0x03ED` from us.**
+- **Five bells (B7, B8, B9, B11, B12) rang in worlds a captured client was invading, with no `0x03ED` from it.**
   The most economical reading is that a second covenant defender killed the host and pulled the
   lever, but **the capture cannot see other phantoms**, so this is not established.
 - **B1/B2's reporting host 3241000 has no recoverable PSN id.** Checked: every `PUSH_0x03CC`,
@@ -351,8 +346,8 @@ Notes that matter:
 
 One row per (bell, hearing machine) pair, 18 rows, sorted by time.
 
-**Reading the origin column.** Where our machine was the reporting host, the origin is that
-machine's own bracketed position — a true, captured coordinate. Where our machine was a phantom in
+**Reading the origin column.** Where a captured machine was the reporting host, the origin is that
+machine's own bracketed position — a true, captured coordinate. Where a captured machine was a phantom in
 the ringing world, the origin is that machine's own in-world position, which §1.5 establishes is a
 position inside the host's world; it is a proxy for the belfry, not the lever itself. Where neither
 applies (B1, B2), the origin is known **only to map granularity** and the cell column says so.
@@ -401,20 +396,20 @@ distance is **not computable** and no cell id was substituted for a coordinate.
   position was 39 s old and the origin 9 s old. Either way, tolls plainly cross from cell 101950 to
   cell 101910 within Iron Keep — a distance of roughly 240 units and, in the map, from the belfry
   approach out to the Threshold Bridge bonfire.
-- **The three cases where our own machine was the reporting host are the tightest measurements in
+- **The three cases where a captured machine was the reporting host are the tightest measurements in
   the corpus** (2.5, 3.1, 3.7) and are the only true single-world distances. They confirm the
-  exclusion rule from both ends: the ringer's own client got nothing while a player three units
+  exclusion rule from both ends: the reporting host's own client got nothing while a player three units
   away got the toll.
 - **The Belfry Sol picture is consistently "Iron Keep, not the belfry room".** Every Iron Keep bell
-  we can localise (B3, B7, B11, B12, B13) had its in-world origin in **cell 101950** around
+  that can be localised (B3, B7, B11, B12, B13) had its in-world origin in **cell 101950** around
   x ≈ −773…−837, not in the belfry cell 101910 at x ≈ −582. The recurring summon spawn
   `(−773.0, 203.7, 638.6)` is in 101950. So "Belfry Sol's bell" is being rung by trespassers who
   were fought at the Threshold Bridge, and it is heard ~240 units away at the bonfire.
 
 ### 5.2 Two bells that a machine standing in the right map did NOT receive
 
-This is the most important negative in the corpus and it **contradicts the rule this document was
-asked to encode** ("everyone else in the bell's AREA does" receive it). Both cases are in R1.
+This is the most important negative in the corpus and it **contradicts the rule "everyone else in
+the bell's area receives it"**. Both cases are in R1.
 
 | bell | map | machine that did not hear it | its bracketed location | in the bell's map? |
 |---|---|---|---|---|
@@ -438,15 +433,15 @@ bystander deliveries to LOCAL, so R1 is not uniformly different.
 3. Loss in the R1 capture. The R1 sessions received `PUSH_0x03CC` normally throughout (11 pushes),
    so push capture was working, but a single dropped datagram cannot be excluded.
 4. Server behaviour differed between 09:xx and 18:xx–22:xx.
-5. **Delivery is scoped to the world, not the map.** Added after the fact — the task brief told me
-   session membership was not the predicate and to frame nothing around it, so this was not listed.
+5. **Delivery is scoped to the world, not the map.**
    It fits B4 exactly: VM was the phantom **inside** 2350487's world and heard the toll; LOCAL was
    in its own Belfry Luna and did not. It does **not** fit B8/VM, B9/LOCAL, B11/LOCAL, B12/VM or
    B13/VM, each of which was in a *different* world from the ringing host and still received it.
-   So world-scoping alone is not the answer either, but it should not have been excluded.
+   So world-scoping alone is not the answer either.
 
-Stated plainly: **the corpus contains both a clean positive and a clean negative for
-"everyone in the bell's map hears it", and it cannot say which condition separates them.**
+**The corpus contains both a clean positive and a clean negative for "everyone in the bell's map
+hears it", and it cannot say which condition separates them.** With batch 3 included,
+`tasks/bell-broadcast.md` counts these as 2 of 29 same-zone cases, unexplained.
 
 ---
 
@@ -468,8 +463,8 @@ of those 11 (row 55) is a PvE death to enemy 753003 while a guest happened to be
 **at most 9 host-side deaths were caused by the guest, and one of those 9 is un-attributable
 between two simultaneous guests.**
 
-We sent **zero** `0x03ED` naming a guest in our own world: across 16 invasions of our worlds our
-machines never killed the invader once.
+The captured machines sent **zero** `0x03ED` naming a guest in their own world: across 16
+invasions of their worlds they never killed the invader.
 
 Per **distinct invasion** (58): 52 third-party, 6 self.
 
@@ -486,31 +481,31 @@ R2 = 55 events (16 host + 39 phantom), 6 self-invasion pairs, 49 distinct invasi
 
 | | n | bell within 60 s naming the victim |
 |---|---|---|
-| our kills as phantom (`0x03ED`) | 14 | **4** (09:11:58→B3 +18.1 s; 09:47:14→B4 +9.7 s; 18:21:33→B5 +5.6 s and B6 +17.3 s; 22:54:08→B13 +11.8 s) |
-| our kills as host | 0 | — |
-| host-side deaths caused by a guest (≤ 9, see §6.1) | ≤ 9 | **2** (18:21:33→our own `0x03EE` ×2; 22:15:29→our own `0x03EE`) |
+| captured kills as phantom (`0x03ED`) | 14 | **4** (09:11:58→B3 +18.1 s; 09:47:14→B4 +9.7 s; 18:21:33→B5 +5.6 s and B6 +17.3 s; 22:54:08→B13 +11.8 s) |
+| captured kills as host | 0 | — |
+| host-side deaths caused by a guest (≤ 9, see §6.1) | ≤ 9 | **2** (18:21:33→captured `0x03EE` ×2; 22:15:29→captured `0x03EE`) |
 
 Both directions agree: roughly a quarter to a third of player kills in a Bell Keeper session were
-followed by a bell. Five of the thirteen bells followed a kill we recorded; five more came from
-worlds we were in but did not kill in; three came from worlds we can say nothing about.
+followed by a bell. Five of the thirteen bells followed a recorded kill; five more came from
+worlds a captured client was in without killing; three came from worlds the capture does not cover.
 
 **Whether the lever was pulled is invisible to the protocol.** Nothing is sent between the kill and
 the `0x03EE` in any of the three double-ended cases, so "the lever was never touched" and "the
 lever was touched" look identical on the wire except for the presence of the `0x03EE` itself.
 
-**The player's own account explains the ratio, and it is consistent with everything here.** In many
+**Cause, from play, consistent with everything here:** In many
 successful invasions the target ran, the fight was carried far from the belfry, and there was no
 time to get back to the lever before the session ended. A kill is not a bell. That is unfalsifiable
 from the wire — which is exactly the point of the paragraph above — but it needs no mechanism this
 document is missing, and the session durations support it: the kills that produced a bell sat
 9.7–18.1 s before the toll, while several silent kills came at the very end of a session.
 
-### 6.3 Bells by whether one of our machines was in the ringing world
+### 6.3 Bells by whether a captured machine was in the ringing world
 
 | | n | which |
 |---|---|---|
-| our machine **was the reporting host** | **3** | B5, B6 (LOCAL), B10 (VM) |
-| our machine was a **phantom in that world** | **8** | B3, B4, B7, B8, B9, B11, B12, B13 |
+| a captured machine **was the reporting host** | **3** | B5, B6 (LOCAL), B10 (VM) |
+| a captured machine was a **phantom in that world** | **8** | B3, B4, B7, B8, B9, B11, B12, B13 |
 | **neither** — pure third-party world | **2** | B1, B2 (host 3241000) |
 | total | **13** | |
 
@@ -540,17 +535,17 @@ Scoped deliberately to **invasion, visit and bell traffic** — `0x03E8/E9/EA/EB
 ghost authors are excluded: there are thousands of them, they carry no invasion role, and mixing
 them in would make this table useless. PSN ids come from the id/PSN pairs those messages carry.
 
-"we invaded" = they were the host in one of our `0x03EA`. "invaded us" = they were the guest in one
-of our `0x03E8`. "bells" = `0x03EF` events naming them as reporting host. "map/cell" is what the
+"invaded by LOCAL/VM" = they were the host in a captured `0x03EA`. "invaded LOCAL/VM" = they were
+the guest in a captured `0x03E8`. "bells" = `0x03EF` events naming them as reporting host. "map/cell" is what the
 corpus attributes to them; a **†** means the cell comes from a `0x03CC`/`0x03D6` and is therefore
 **their registered cell, not a belfry** (see §1.6).
 
-| player id | ours? | we invaded them | they invaded us | we killed them | bells reported | visit pushes naming them | maps / cells attributed | PSN id |
+| player id | captured? | invaded by LOCAL/VM | invaded LOCAL/VM | killed by LOCAL/VM | bells reported | visit pushes naming them | maps / cells attributed | PSN id |
 |---|---|---|---|---|---|---|---|---|
-| 613004 | | 0 | 0 | 0 | 0 | 1 `0x03CC`, we rejected (`0x03D7` 08:42:31) | — | `0110000104bb6862` |
+| 613004 | | 0 | 0 | 0 | 0 | 1 `0x03CC`, rejected by VM (`0x03D7` 08:42:31) | — | `0110000104bb6862` |
 | 649074 | | 0 | 1 | 0 | 0 | 1 `0x03D6`, 1 `0x03CE` | 10160000 / 101630† | `0110000103c39338` |
 | 735037 | | 0 | 1 | 0 | 0 | 1 `0x03D6`, 1 `0x03CE` | **10170000 / 101730†** (registered in Sinners' Rise, joined a Luna world) | `01100001085fdd8d` |
-| 1194297 | | 2 | 0 | 1 | 0 | 2 `0x03CC` | Luna (from our in-world position) | `0110000103ef22d9` |
+| 1194297 | | 2 | 0 | 1 | 0 | 2 `0x03CC` | Luna (from the captured in-world position) | `0110000103ef22d9` |
 | 1321650 | | 1 | 0 | 0 | **1** (B8) | 1 `0x03CC` | 10160000 | `0110000119ece636` |
 | 1616207 | | 1 | 0 | 0 | 0 | 1 `0x03CC` | Luna | `0110000106502d1b` |
 | 1647744 | | 1 | 0 | 1 | 0 | 1 `0x03CC` | Luna | `011000011a99dff9` |
@@ -566,7 +561,7 @@ corpus attributes to them; a **†** means the cell comes from a `0x03CC`/`0x03D
 | 2657983 | | 1 | 0 | 0 | 0 | 1 `0x03CC` | Iron Keep | `01100001475057fe` |
 | 2660247 | | 0 | 1 (break-in) | 0 | 0 | none — arrived via `PUSH_0x03FB` | 10160000 / 101640 | `0110000153d717a7` |
 | 2712542 | | 2 | 0 | 0 | **1** (B12) | 2 `0x03CC` | 10190000 | `011000010551afcf` |
-| **2910025** | **ours — LOCAL, both batches** | 6 (as host, from VM's side) | 0 | — | **2** (B5, B6) | 7 `0x03CC` to VM, 1 `0x03D7` | 10160000, 10190000 | `01100001000e538e` |
+| **2910025** | **LOCAL, both batches** | 6 (as host, from VM's side) | 0 | — | **2** (B5, B6) | 7 `0x03CC` to VM, 1 `0x03D7` | 10160000, 10190000 | `01100001000e538e` |
 | 2973239 | | 0 | **2** (join kind 5) | 0 | 0 | none — arrived via `PUSH_0x03B9` | 10160000 / 101630, 101640 | `011000016d3ae342` |
 | 3066937 | | 1 | 0 | 0 | 0 | 1 `0x03CC` | Iron Keep | `011000011c65684c` |
 | 3112652 | | 1 | 0 | 1 | 0 | 1 `0x03CC` | Luna | `011000015876dfad` |
@@ -584,9 +579,9 @@ corpus attributes to them; a **†** means the cell comes from a `0x03CC`/`0x03D
 | 3471010 | | 1 | 0 | 0 | **1** (B11) | 1 `0x03CC` | 10190000 | `0110000172cf4978` |
 | 3471570 | | 1 | 0 | 1 | 0 | 1 `0x03CC` | Iron Keep | `011000010b6c85ea` |
 | 3472879 | | 1 | 0 | 0 | 0 | 1 `0x03CC` | Luna | `011000011929d470` |
-| **3473926** | **ours — VM, both batches** | 0 | 6 (as guest in LOCAL's world) | — | **1** (B10) | 7 `0x03D6`, 6 `0x03CE` | 10160000 / 101630, 101640 | `0110000129ca9838` |
+| **3473926** | **VM, both batches** | 0 | 6 (as guest in LOCAL's world) | — | **1** (B10) | 7 `0x03D6`, 6 `0x03CE` | 10160000 / 101630, 101640 | `0110000129ca9838` |
 
-38 distinct ids, 2 of them ours.
+38 distinct ids, 2 of them LOCAL and VM.
 
 **Ids appearing in more than one role**
 
@@ -594,7 +589,7 @@ corpus attributes to them; a **†** means the cell comes from a `0x03CC`/`0x03D
   (`0x03D7`), summoned them into LOCAL's world at 22:34:26 and again at 22:43:43 (`0x03D6`, guest
   both times), and was itself summoned into **their** world at 22:40:41 (`0x03CC` → `0x03EA`,
   phantom). Guest and host inside nine minutes.
-- **2910025** and **3473926** — ours, both roles, by construction.
+- **2910025** and **3473926** — LOCAL and VM, both roles, by construction.
 - **1931731** was summoned into VM's world twice (21:41:47, 21:58:21) from two different registered
   cells (101640, then 101620).
 - **735037** is the clearest illustration of §1.6: registered at `10170000 / 101730` (Sinners'
@@ -604,11 +599,11 @@ corpus attributes to them; a **†** means the cell comes from a `0x03CC`/`0x03D
 **Ids that look related, and why that means nothing**
 
 There is a dense cluster of ids in the 3.42M–3.47M band: 3428694, 3428695, 3446575, 3457842,
-3459848, 3468141, 3469576, 3470456, 3471010, 3471570, 3472879 — and **our own VM, 3473926, sits
-inside it**. Similarly 3428694 and 3428695 are literally consecutive and were both hosts our
+3459848, 3468141, 3469576, 3470456, 3471010, 3471570, 3472879 — and **VM's id, 3473926, sits
+inside it**. Similarly 3428694 and 3428695 are literally consecutive and were both hosts the captured
 machines invaded repeatedly from the same Luna 101630 pool.
 
-**Consecutive or nearby player ids are NOT evidence of a relationship.** Our own two machines
+**Consecutive or nearby player ids are NOT evidence of a relationship.** The two captured machines
 (2910025 and 3473926) are 563,901 apart and are the same two people; VM's id lands in the middle of
 a cluster of complete strangers. The ids are plainly issued in ascending order, so proximity means
 only "registered around the same time". Nothing else in this corpus supports any link between
@@ -621,18 +616,18 @@ says otherwise.
 ## 8. What this cannot show
 
 **Single-ended capture.** 52 of the 58 distinct invasions were against strangers whose clients were
-never recorded. For those we see only our own side: our joins, our kills, our deaths, and whatever
-pushes the server chose to send us. We cannot see a third party's `0x03EE`, another phantom in the
+never recorded. For those only the captured side is visible: its joins, kills, deaths, and whatever
+pushes the server sent it. Not visible: a third party's `0x03EE`, another phantom in the
 same world, the host's health, or whether anyone touched the lever. **The only invasions with both
 ends are the six self-invasions**, and only three bells (B5, B6, B10) have a captured `0x03EE`.
 
 **The lever is invisible.** No message is exchanged between the kill and the `0x03EE`. A lever that
-was never pulled produces exactly the same wire trace as one that was pulled but whose bell we
+was never pulled produces exactly the same wire trace as one that was pulled but whose bell was
 missed. Every statement in §6.2 about "why only some kills produced a bell" is therefore a
 correlation, not a mechanism.
 
-**The R1/R2 bell-delivery contradiction (§5.2) is unresolved** and it contradicts the rule this
-task was told to encode. Two R1 bells were not delivered to a machine standing in the bell's own
+**The R1/R2 bell-delivery contradiction (§5.2) is unresolved** and contradicts the rule
+"everyone in the bell's map hears it". Two R1 bells were not delivered to a machine standing in the bell's own
 map — one of them with a 15-second-old position fix in the very belfry — while six R2 bells were
 delivered to exactly that kind of bystander. Do not treat "everyone in the bell's map hears it" as
 established by this corpus.
@@ -641,10 +636,9 @@ established by this corpus.
 every one of the 430 `RequestGetVisitorList` requests is mode 1 (BellKeepers) — the corpus contains
 no Blue Sentinel or Rat traffic at all, so nothing here says anything about those covenants. 61 of
 64 invasion events are join kind 14 (2 are kind 5, 1 is kind 6). Every bell is Belfry Luna or
-Iron Keep. Almost every location
-fix is in one of five cells. The two R2 machines were often standing next to each other, which is
-why five of the eight computable distances are under 30 units — that is our behaviour, not the
-game's.
+Iron Keep. Almost every location fix is in one of five cells. The two R2 machines were often standing next to each other, which is
+why five of the eight computable distances are under 30 units — that is the test setup, not the
+game.
 
 **The self-invasions are not independent observations.** Six invasions, twelve rows, but one pair of
 players sitting in one room. They are the best evidence in the corpus for message semantics
@@ -661,14 +655,12 @@ caveat.
 
 - **21:42:25** — VM died with two guests present (2140716 and 1931731). Which killed it is not
   determinable.
-- **The two join-kind-5 events (18:55:37, 21:43:11, both guest 2973239).** The mechanic is not
-  identified. `PUSH_0x03B9` (953) and the relayed push 955 are not in the project's proto file; the
-  sign-family reading is inference from opcode adjacency, not evidence. Whether these were hostile
-  at all is not established, though LOCAL died within two minutes of each.
-- **B7, B8, B9, B11, B12** — bells from worlds we were in but did not kill in. Who killed the host,
+- **The two join-kind-5 events (18:55:37, 21:43:11, both guest 2973239)** are break-ins of
+  `BreakInType` 0 (§3.3); LOCAL died within two minutes of each.
+- **B7, B8, B9, B11, B12** — bells from worlds a captured client was in without killing. Who killed the host,
   and whether anyone did, is unobserved.
 - **Five host-side deaths with a guest present but no PvE marker** (18:57:22, 21:52:36, 22:35:44,
-  22:44:50, and 20:16:52) are recorded as "we died" but `0x03F1` does not name a killer, so
+  22:44:50, and 20:16:52) are recorded as "host died" but `0x03F1` does not name a killer, so
   "killed by the guest" is an inference from co-presence, not a reading.
 - **B1/B2's reporting host 3241000 has no recoverable identity** and no recoverable location; those
   two bells are anchored only by map.
@@ -676,13 +668,11 @@ caveat.
   that the project's proto labels `cell_id`. They are not six-digit cell ids and match the cell
   encoding used by the sign list instead. Left unread; nothing here depends on them.
 
-**A protocol discrepancy worth recording.** `proto/DS2_Frpg2RequestMessage.proto` documents a PS3
-ground-truth `RequestNotifyKillPlayer` as `f1 = 0, f2 = victim, f3 = 14 (session kind)`. **All 14
-kills in this corpus are `f1 = 14, f2 = victim, f3 = 0`** — the session kind and the zero are
-swapped relative to that note. Field 2 = victim is unaffected and is what every conclusion here
-rests on, but the field-1/field-3 placement in the proto comment does not match this capture and
-should not be relied on.
+**PS3 and PC place `RequestNotifyKillPlayer` fields 1 and 3 differently.** PS3 live: `f1 = 0,
+f2 = victim, f3 = 14`; all 14 kills in this corpus: `f1 = 14, f2 = victim, f3 = 0`. The proto
+records both (`proto/DS2_Frpg2RequestMessage.proto:511-514`). Field 2 = victim holds on both
+platforms and is what every conclusion here rests on.
 
-**Not covered.** Bell region width beyond Iron Keep's two cells; whether a Luna toll reaches Lost
-Bastille (that observation lives in `tasks/bell-broadcast.md` and is not re-tested here); any
-covenant other than Bell Keepers; anything about the PC build.
+**Not covered.** Bell region width beyond Iron Keep's two cells; Lost Bastille (`10140000`)
+reception, never observed (`tasks/bell-broadcast.md`, "`10140000` REMOVED"); any covenant other
+than Bell Keepers.

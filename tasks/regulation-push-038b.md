@@ -1,9 +1,10 @@
 # `0x038B RegulationFileUpdatePushMessage` — live param replacement
 
-**Status: CONFIRMED WORKING END TO END on a live client (2026-08-06).** We pushed a replacement
-`regulationEnglish.fmg`, the client accepted it, and the applier wrote our `version_new` into the
-holder — 11500 became 11501 in memory. The whole chain from push dispatcher to applier is now
-observed behaviour, not inference.
+**Status: CONFIRMED WORKING END TO END on a live client.** The param route is confirmed by the
+Majula chest (2026-08-06, `OnlineEventParam.param`); the FMG route by the obelisk text on screen
+(2026-08-07, key `regulation.fmg`). An FMG push on 2026-08-06 under `regulationEnglish.fmg` moved
+the holder 11500 → 11501; that proves the version check passed, not that the resource was found
+(see "It also means the version bump proves less than it looks").
 
 All addresses are v1.10 vaddrs unless noted. Everything marked CONFIRMED was read out of the
 disassembly; INFERRED and UNKNOWN are called out. This file is the RE record for the transport;
@@ -11,7 +12,7 @@ the procedure for adding a NEW patchable resource on top of it is `docs/regulati
 
 ---
 
-## Summary for the impatient
+## Summary
 
 - `diff_data` is **not a diff**. It is the raw bytes of **one whole resource file** — no BND4, no
   DCX, no zlib, no delta format.
@@ -37,11 +38,13 @@ RegulationFileDiffData:
   5 start_at (DateTime)    6 end_at (DateTime)      7 (varint, never read)
 ```
 
-Handler `0x15F74B8`.
+Handler `0x15F74B8`. The repo's proto names fields 1 and 2 `version_new` and `version_required`
+(`proto/DS2_Frpg2RequestMessage.proto:1181-1189`); `importance` and `target_regulation_version` are
+the reference's names, used in this file.
 
 ## The listener at manager+76 — FOUND (CONFIRMED)
 
-Two previous investigations failed here. The reason it was invisible: the store lives **inside the
+Static search cannot find it: the store lives **inside the
 netlib**, the caller passes a **heap-allocated bound delegate**, and the member-function pointer is
 only reachable through a **GOT slot**. No search keyed on the displacement or on a direct call could
 have found it.
@@ -122,8 +125,8 @@ Layout: `+0` current regulation version, `+8` mutex, `+40` `vector<DiffData>`.
 
 Applier **`0x76FE84`**. Two terminal routes.
 
-**`.fmg` route — `0x76A0F0`:** (the size annotation below was originally written backwards; `ble`
-takes the **work** branch, so <= 1024 is ACCEPTED and > 1024 returns 0)
+**`.fmg` route — `0x76A0F0`:** (`ble` takes the **work** branch, so <= 1024 is ACCEPTED and > 1024
+returns 0)
 
 ```
 76a108: cmpwi r0,1024        ; size
@@ -154,15 +157,13 @@ this path.** The name "diff" is a misnomer at the client end — it is a whole-r
 
 ## What `path` selects — the two branches are ASYMMETRIC (CONFIRMED)
 
-**This is the trap.** For a param the client prepends `param:/` to whatever you send, so a bare
-`OnlineEventParam.param` is correct. **For an FMG it prepends nothing** — the lookup uses your string
+**This is the trap.** For a param the client prepends `param:/` to whatever is sent, so a bare
+`OnlineEventParam.param` is correct. **For an FMG it prepends nothing** — the lookup uses the string
 as-is, so it must equal the key the resource was registered under.
 
-> **That key is `regulation.fmg`, bare — read out of live memory 2026-08-07. See "SOLVED — the
-> obelisk key" below.** The paragraph that used to stand here inferred
-> `text:/Text/English/regulation.fmg` from the format template at `0x1881580`, and that inference was
-> wrong: the template is the *load* path, not the *registry* key. The template string is resident in
-> the string pool right next to the key, which is exactly how it fooled us.
+> **That key is `regulation.fmg`, bare — read out of live memory 2026-08-07. See "The obelisk key"
+> below.** `text:/Text/English/regulation.fmg`, formatted from the template at
+> `0x1881580`, is the *load* path, not the *registry* key; it sits in the same string pool as the key.
 
 Siblings at `0x18813E0` (`text:/Text/%s/Staffroll.fmg`) and `0x18815C0` (`text:/Text/%s/%s.fmg`)
 confirm the template shape — but not that any of them is a repository key.
@@ -189,10 +190,10 @@ That `beq` at `0x770858` is the whole failure: a missed lookup costs nothing and
 
 `current_version` is written at `0x770480`, **after** the entry loop, and records that an entry
 passed the version and bounds checks — not that its resource was found or overwritten. So an
-incremented counter with no visible effect is exactly what a wrong `path` produces. The chest is the
-only case where we have independent proof of application.
+incremented counter with no visible effect is exactly what a wrong `path` produces. The chest and the
+on-screen obelisk text are the independent proofs of application.
 
-## What `path` selects — original notes (superseded above for FMGs)
+## `path` normalisation and the param prefix
 
 `path` is copied to a wide string, separator-normalised (`0x43D60C`, `0xE721A8` find, `0xE72070`
 replace), then:
@@ -204,10 +205,10 @@ replace), then:
   (case-folding wide-string lookup; repo = `*(*(0x1E1D810)) + 24`).
 
 **CONFIRMED for params:** send `path = "OnlineEventParam.param"` bare — the client prepends
-`param:/` itself, and this is the form that armed the chest. **For FMGs send the full resource
-path**, per the section above.
+`param:/` itself, and this is the form that armed the chest. **For FMGs send the bare registered
+key** (`regulation.fmg`); see "The obelisk key" below.
 
-## `start_at` / `end_at` — no comparison found in this module (TREAT AS UNRESOLVED)
+## `start_at` / `end_at` — no comparison found in this module
 
 Across the whole holder/applier module (`0x76E000`–`0x773500`), every access to element `+56` and
 `+72` is a 16-byte copy in a copy-ctor, assign, or vector-grow (`0x76F640`, `0x76FA64`, `0x7718FC`,
@@ -219,7 +220,7 @@ call, no arming or disarming.** The applier `0x76FE84` contains zero references 
 - **The handler goes out of its way to default them** to 2000-01-01 and 2100-01-01 via `cellRtc`.
   Those are "always valid" sentinels. Zeroing would satisfy an uninitialised-parse concern for free;
   constructing meaningful dates costs work that only pays off if something compares them. That is
-  evidence *for* a reader, from inside the same investigation that failed to find one.
+  evidence *for* a reader.
 - **The search shape cannot see the likely pattern.** These are 16-byte structs, so a comparison
   takes their address — `addi r3,r26,56; bl <compare>` — and the comparator may live anywhere. To an
   offset scan, address-taken-and-passed is indistinguishable from a struct copy. The scan was also
@@ -230,9 +231,8 @@ This is the same class of miss that declared the bell receive path dead: a store
 `stw rS,0(rA)` after an `lwzu` advanced the base, invisible to every search keyed on the
 displacement. See `tasks/bell-broadcast.md`.
 
-So: **no comparison was found**, which is not the same as none existing. The earlier theory in
-`tasks/majula-event-chest.md` that per-diff activation windows scheduled the weekly rotation is
-unsupported, but it is not refuted either.
+**No comparison was found**, which is not the same as none existing. Per-diff activation windows
+scheduling the weekly rotation (`tasks/majula-event-chest.md`) is unsupported but not refuted.
 
 ## `importance` and `target_regulation_version` — a version chain (CONFIRMED)
 
@@ -278,12 +278,12 @@ sets a dirty flag. After a successful pass the whole diff list is destroyed
 RegulationFileUpdatePushMessage {
   push_message_id: <as usual>
   update_msg { diff_data_list: [ {
-      importance:                <client_regulation_version + 1>   // becomes the new version, <= 999999
+      importance:                <client_regulation_version>       // = target, so the holder stays put; <= 999999
       target_regulation_version: <client_regulation_version>       // must equal what the client loaded
       path:                      "OnlineEventParam.param"          // the REGISTERED key, bare;
                                                                    // "regulation.fmg" for the obelisk
       diff_data:                 <entire new PARAM file, byte for byte>
-      // start_at / end_at / field 7: omit, never read
+      // start_at / end_at: the 2000-01-01 / 2100-01-01 sentinels; field 7: omit
   } ] }
 }
 ```
@@ -300,73 +300,49 @@ identified from the corpus", `tasks/unknown-fields.md` §5.1, `tasks/wire-critic
 So either field 18 is the calibration-version copy (the evidenced reading) or a second field
 nobody has identified carries the regulation version; no PS3 capture analysis of `PlayerStatus`
 exists either way. The working position does not depend on resolving it: the version to send
-(11500) was read from the holder with the debugger and is hardcoded as
-`DSO_REGULATION_PUSH_VERSION_REQUIRED`. Do not build a recipe on the `0x03B8` lead until a PS3
+(11500) was read from the holder with the debugger and is configured as
+`DSO_REGULATION_PUSH_VERSION_REQUIRED` (default 11500, `dso.env.example:68`). Do not build a recipe on the `0x03B8` lead until a PS3
 capture settles it.
 
 Hard constraints from the disassembly:
 
-- **Payload size must equal the currently loaded resource's size exactly** (`0x770DE4`). You cannot
-  add or remove rows. Flipping the `u16` at `OnlineEventParam` row 0 `+2` is same-size, and so is
-  rewriting an existing `ItemLotParam2_SvrEvent` row — but you **cannot create** a row that is not
-  already present.
+- **Payload size must equal the currently loaded resource's size exactly** (`0x770DE4`). Rows cannot
+  be added or removed. Flipping the `u16` at `OnlineEventParam` row 0 `+2` is same-size, and so is
+  rewriting an existing `ItemLotParam2_SvrEvent` row; a row that is not already present **cannot be
+  created**.
 - Content is a whole raw resource. No container, no compression.
 - **Exactly one entry applies per pass, and the rest are destroyed** (CONFIRMED). `0x770454`
   recomputes `cr4` after each accept, so the strictly-greater test at `0x770438` is live for every
-  entry after the first; then `0x77049C` destroys the whole list, rejected entries included. Since we
-  deliberately hold field 1 steady, a second entry at the same version is always dropped. **This
+  entry after the first; then `0x77049C` destroys the whole list, rejected entries included. Since the server
+  deliberately holds field 1 steady, a second entry at the same version is always dropped. **This
   applies across pushes, not just within one** — two pushes arriving in the same frame are appended
   to the same vector and only one survives. The server spaces consecutive pushes
   2 seconds apart, fixed in code, for exactly this reason.
 - A `.fmg` payload is capped at **1024 bytes**.
 
-## IMPLEMENTED — how to run the live test
+## The param live test (manual push source, removed)
 
-> **Historical, 2026-12-21:** the manual `DSO_REGULATION_PUSH_FILE` / `DSO_REGULATION_PUSH_PATH`
-> source was removed from the server; 0x038B pushes are schedule-driven only (Majula chest,
-> obelisk). The recipes below are kept as the record of how the mechanism was proven. For the
-> knobs and the removal rationale, see "History: the manual push source" at the end of this file.
+This test and "The obelisk test" below used a manual push source that read a payload file from
+disk. That source was removed on 2026-12-21 (commit 516c4b2); `0x038B` pushes are schedule-driven
+only (Majula chest, obelisk), with payloads built in code by `eventchestparam.go` and `obelisk.go`
+and sent by `regulationpush.go`. See "History: the manual push source" at the end of this file.
 
-`internal/server/game/regulationpush.go`, sent from the login handler right after the management
-text. It was off unless `DSO_REGULATION_PUSH_FILE` is set — that manual knob is gone; see the
-note above.
+The payload was 0114's own `OnlineEventParam.param` with the claim threshold at row 0 `+2` raised
+from `0` to `1`, nothing else touched, at `data/regpush/armed/OnlineEventParam.param` (local,
+gitignored, no longer kept). The test that pinned its two-byte, same-length difference from the
+original was removed in commit e6f5612 with every test that read extracted game data; the code-built
+payload's size is pinned by `TestEventChestPayloadsKeepTheirSize` (`eventchest_test.go:31`).
 
-The payload is already built: **`data/regpush/OnlineEventParam.armed.param`** is 0114's own
-`OnlineEventParam.param` with the claim threshold at row 0 `+2` raised from `0` to `1`, and nothing
-else touched. `data/regpush/OnlineEventParam.param` is the untouched original for comparison, and
-`TestRegulationPushPayloadSizeUnchanged` enforces that the two differ in exactly those two bytes and
-not in length.
-
-```
-DSO_REGULATION_PUSH_FILE=data/regpush/armed/OnlineEventParam.param
-DSO_REGULATION_PUSH_VERSION_REQUIRED=11500   # the client's build version, read from the holder
-```
-
-Build a different payload with `tools/gamedata/regparam.py` — it refuses to change a file's length,
-which is the constraint that otherwise fails in silence. From a calibration:
-
-```
-python3 tools/calibration/calibration.py unpack \
-    calibrations/regulation_0114.bin /tmp/reg.bnd
-python3 tools/gamedata/regparam.py extract /tmp/reg.bnd OnlineEventParam.param -o x.param
-python3 tools/gamedata/regparam.py patch x.param --row 0 --offset 2 --u16 1 -o y.param
-```
-
-Name the output after the RESOURCE — `OnlineEventParam.param`, not `OnlineEventParam.armed.param` — because the default
-`path` is the payload's base name: a renamed file makes the client look up `param:/OnlineEventParam.armed.param`, find
-nothing, and discard the push in silence. That cost one live test.
+A `path` other than the registered resource name is discarded in silence: `OnlineEventParam.armed.param`
+makes the client look up `param:/OnlineEventParam.armed.param` and find nothing.
 
 **Procedure.** The chest's arm method `0x58E360` is not known to re-run on its own; it may only fire
 when the object is registered at map load. So: log in somewhere other than Majula, confirm the push
 in the server log, then travel to Majula so the map loads *after* the data changed, and open the far
 chest (object `10045510`, the pair-mate of the ordinary Soul Vessel one).
 
-**Reading the result.**
-
-- **Chest gives something** → the applier's repository and the chest's are the same, `0x038B` works
-  end to end, and open item 1 below is answered.
-- **Nothing** → try `DSO_REGULATION_PUSH_PATH=param:/OnlineEventParam.param` (open item 2), then
-  suspect open item 1 or GATE A in `tasks/majula-event-chest.md`.
+**Result.** The chest gave a Torch: the applier's repository and the chest's are the same and
+`0x038B` works end to end, which closed OPEN items 1 and 2 below.
 
 Everything about this push fails **silently** on the client — wrong size, wrong path, wrong version,
 wrong repository all look identical from outside. A negative result therefore isolates nothing on its
@@ -374,42 +350,36 @@ own; change one variable at a time.
 
 ## CONFIRMED WORKING — the accept, observed
 
-Second read, after a push carrying `version_required = 11500`:
+Holder read after an FMG push with `version_required = 11500` and path `regulationEnglish.fmg`:
 
 ```
-+0x00  0x00002CED = 11501      <- was 11500; the applier wrote our version_new
++0x00  0x00002CED = 11501      <- was 11500; the applier wrote the pushed version_new
 ```
 
-**That is an accepted, applied entry.** Confirmed by it: `version_required` must equal the game's
-build version; a bare `regulationEnglish.fmg` is accepted as `path` with no `param:/` prefix needed
-for FMGs; the applier runs and writes field 1 back into the holder exactly as `0x770480` says.
+**The entry passed the version check.** This confirms that `version_required` must equal the game's
+build version and that the applier writes field 1 into the holder as `0x770480` says.
 
-The obelisk text did **not** visibly change, and that is now explained rather than mysterious: the
-FMG route memcpys into `*(res+152)`, the buffer the file was loaded into, and Majula had already
-copied the string into its own display state. **A visible-text probe is therefore not a valid test
-of this message** — it can read "no change" on complete success. `current_version` is the correct
-readout, because the applier writes it before any display is involved.
+It does not confirm the FMG was replaced. `regulationEnglish.fmg` is the BND4 entry name, not the
+registered key; the lookup misses and the entry is skipped silently after the version write
+("The obelisk key" below). The obelisk text did not change. Separately, Majula copies the
+string into its own display state at map load, so on-screen text can read "no change" on a
+successful apply. Only a read of the resource buffer, or the text changing, proves the apply.
 
-### `current_version` moves only if we let it
+### `current_version` moves only if the push moves it
 
-It is 11500 at boot (seeded from the loaded regulation) and becomes whatever `version_new` we sent
-after each accepted push.
+It is 11500 at boot (seeded from the loaded regulation) and becomes the pushed `version_new` after
+each accepted push.
 
-**So we send `version_new = version_required` and it never moves.** Incrementing looks natural —
-FromSoftware presumably chained diffs that way — and for us it is a trap: we send up to three pushes
-per login, so the counter would climb ~3 each time and walk off a sweep window after three or four
-logins, at which point everything stops with no error anywhere. Widening the window does not fix it,
-because every entry carries a full copy of the payload and the lot param alone is 4420 bytes.
+**The server sends `version_new = version_required`, so it never moves** (`regulationPushEntries`, `regulationpush.go`).
+Incrementing would climb ~3 per login (up to three pushes per login) and drift off the holder's
+version, after which every push is rejected silently.
 
-Nothing forbids holding it steady. The only bounds on field 1 are `<= 999999` (`0x770418`) and
+Holding it steady is allowed. The only bounds on field 1 are `<= 999999` (`0x770418`) and
 strictly-greater-than-the-best-accepted-**within one pass** (`0x770438`, accumulator starts at `-1`),
-and at most one entry per push can match a single stored value, so that second rule never binds.
+and each push carries one entry, so the second rule never binds. Whether the holder survives a
+network logout (`0x7722A0` destroys it on teardown) is unchecked.
 
-The sweep still exists to cover the value itself: it is 11500 after a game restart, but the holder
-may or may not survive a network logout (`0x7722A0` destroys it on teardown), so the window absorbs
-both cases.
-
-## SOLVED BY DEBUGGER — `current_version` is the client's build version
+## `current_version` is the client's build version (read by debugger)
 
 **Read live from RPCS3 (2026-08-06).** `0x1E1D388` held `0x312813B0`; dumping the holder there:
 
@@ -432,34 +402,32 @@ tests sending `0` were rejected at the first comparison and looked identical to 
 
 **The whole receive chain is CONFIRMED WORKING.** Capacity is `0x31288710 - 0x312878A0` = 3696 bytes
 = exactly **42 x 88**, the record stride. A 1.5x-growth vector reaches 42 via `...19, 28, 42` — which
-is what appending the 30 sweep entries produces. So the vector grew to hold our entries and was then
+is what appending the 30 entries of the version sweep then in use produces. So the vector grew to hold the pushed entries and was then
 emptied: the push arrives, parses, the listener at `manager+76` is installed and firing, `Append`
 runs, and the applier runs and clears the list. Every entry was rejected at the version check and
 nothing else.
 
-This also **confirms the agent's identification of the holder global**, which had been inference from
+This also **confirms the static identification of the holder global**, which had been inference from
 the referencing code: the layout at `0x1E1D388`'s target matches the recovered one field for field.
 
-Method note: three live tests produced "no change" and distinguished nothing between them, because
-every failure mode in this message is silent and identical from outside. One memory read produced
-both the answer and a proof that everything upstream works. When the unknown is the contents of a
-global rather than a branch, reach for the debugger first — the same lesson the bell taught.
+Method: every failure mode of this message is silent and identical from outside, so "no change"
+distinguishes nothing. When the unknown is the contents of a global rather than a branch, read it
+with the debugger.
 
 ## HAZARD — a wrong `.fmg` path can CRASH the client
 
-**Learned the hard way, 2026-08-06: the game crashed twice on load after we sent nine candidate FMG
-paths in one login.**
+**Sending nine candidate FMG paths in one login crashed the game on load, twice (2026-08-06).**
 
 The two routes fail very differently:
 
 | | wrong path that misses | wrong path that HITS |
 |---|---|---|
 | param | lookup fails, entry skipped, harmless | size must match exactly or it is skipped — also harmless |
-| **fmg** | lookup fails, harmless | **memcpy of your bytes over that resource, NO size check** |
+| **fmg** | lookup fails, harmless | **memcpy of the payload over that resource, NO size check** |
 
 `0x76A0F0` checks only that the payload is <= 1024 bytes. It does **not** compare against the
 destination's size. It memcpys into `*(res+152)` and relocates `*(dst+20)`. So overwriting a large
-text resource with a small FMG leaves everything past your payload stale and the string offset table
+text resource with a small FMG leaves everything past the payload stale and the string offset table
 pointing into garbage — and the client dies when it next reads that text, which is during a load.
 
 **Do not shotgun candidate paths for FMGs.** One at a time, chosen for a reason. Params are safe to
@@ -467,25 +435,24 @@ sweep; FMGs are not.
 
 Recovery is a restart: the apply path writes only to memory, so nothing survives the process.
 
-## SOLVED — the obelisk key is `regulation.fmg`, bare (2026-08-07)
+## The obelisk key is `regulation.fmg`, bare (2026-08-07)
 
-**The path we had been sending was wrong.** The regulation FMG is registered in the resource
+**The key is the bare filename.** The regulation FMG is registered in the resource
 repository under the bare filename **`regulation.fmg`** — not `regulationEnglish.fmg` (its BND4 entry
-name) and not `text:/Text/English/regulation.fmg` (the template-derived load path we inferred and
-sent). Read straight out of a live RPCS3, so this is observation, not inference.
+name) and not `text:/Text/English/regulation.fmg` (the template-derived load path, previously
+sent). Read out of a live RPCS3.
 
 ### How it was recovered — pointer-walking, not searching
 
-The previous pass stopped at a 6-word memory block and guessed the key was one indirection further
-out. It was not: that block is a heap allocation descriptor, and the key hangs off a *different*
-object. Two facts from the disassembly turned the search into a walk:
+The 6-word memory block near the buffer is a heap allocation descriptor, not the resource object;
+the key hangs off a different object. Two facts from the disassembly locate it:
 
 - **`0x76A0F0` says the resource object holds its buffer at `+152`** (`addi r29,r31,144;
   lwz r3,8(r29)`) and its dirty flag at `+164`.
 - **`0xC169E8` says the same object holds its name at `+4`** — the bucket walk does
   `lwz r8,4(r3)` to get the wide string it compares. So *every* resource carries its own key.
 
-That is the whole trick. Find the buffer, subtract 152, read `+4`:
+Find the buffer, subtract 152, read `+4`:
 
 ```
 guest 0x312883F0   FMG buffer (relocated: +0x14 holds 0x31288418 = buffer+0x28)
@@ -498,14 +465,14 @@ guest 0x31286E30   +0   = 0x01CA8E30   vtable
 ```
 
 `tools/memscan` grew a `-read`/`-base` mode for this. Guest memory maps at host **`0x300000000`**
-(found by scanning for a string whose EBOOT vaddr we knew, `text:/Text/%s/regulation.fmg` at
+(found by scanning for a string with a known EBOOT vaddr, `text:/Text/%s/regulation.fmg` at
 `0x1881580`, and subtracting); RPCS3 mirrors the same pages at `0x400000000` and higher, so ignore
 duplicate hits above `0x40000000` guest.
 
 ### The bucket walk — a positive control, and the collision check
 
-The repository itself is reachable and readable, which lets us reproduce the client's own lookup by
-hand and confirm every assumption at once.
+The repository itself is reachable and readable, which allows reproducing the client's own lookup by
+hand and confirming every assumption at once.
 
 ```
 repo   = *( *(0x1E1D810) + 24 )              ; 0x76FE84: lwz r11,0(r9); lwz r11,24(r11)
@@ -533,7 +500,7 @@ def h(s):
 ```
 31d24af0  menu:/18.febnd.dcx              3569e2a0  dlc_data:/EzState/talk_m10_04_00_00.esd
 33eab720  AS_1010_M.vpo                   356b8180  lotpf:/m10_04_00_00/enkei3_d
-31286e30  regulation.fmg   <-- ours       3568e4a0  dlc_data:/ezstate/ai741000.esd
+31286e30  regulation.fmg   <-- target     3568e4a0  dlc_data:/ezstate/ai741000.esd
 366c02b0  gibnd:/m10_04_00_00/...tpf.dcx  36baef30  mapbnd:/m10_04_00_00/m1525.flv.dcx
 3128bce0  eventmaker:/EventMakerEx/...    36c3d9b0  hihkxbnd:/m10_04_00_00/h02_1000.hkx.dcx
                                           36d48db0  gibnd:/m10_04_00_00/m0368_gi_00.tpf.dcx
@@ -541,7 +508,7 @@ def h(s):
 
 **Exactly one entry in the bucket is named `regulation.fmg`.** The other ten merely collide. That
 retires the crash hazard for this particular push: there is no second `regulation.fmg` for the walk
-to reach first, and the one it reaches has a 1024-byte buffer for our 128-byte payload.
+to reach first, and the one it reaches has a 1024-byte buffer for the 128-byte payload.
 
 The many other `regulation.fmg` strings in memory (guest `0x100Axxxx`, `0x108Cxxxx` — sixteen of
 them) live in the **archive directory** region, not the repository. They are BND entry names for
@@ -550,19 +517,17 @@ other containers, which is what the earlier crash hit. They are not registry key
 ### The type gate also passes — no base-class walk needed
 
 `0xC169E8` matches on name first, then calls `node->vtbl[0]()` and walks the returned type's parent
-chain (`lwz r3,4(r9)`) against `key+4`. Our object's `vtbl[0]` is OPD `0x01D56608` → `0x76B4CC`, and
+chain (`lwz r3,4(r9)`) against `key+4`. The target object's `vtbl[0]` is OPD `0x01D56608` → `0x76B4CC`, and
 `0x76B4CC` is **byte-for-byte identical to `0x76B514`**, the function the applier calls to build the
 key type. Both are `lwz r30,-29432(r2); lwz r9,-32728(r30); lwz r3,0(r9)` with the same lazy init via
 `0x76A86C`. Same cached descriptor, so it matches on the first compare.
 
-### Why the template string fooled us
+### The template string is not the key
 
-`text:/Text/English/regulation.fmg` really is resident — at guest `0x30009002`, in the *same string
-pool*, a few hundred bytes from the real key at `0x30003440`. It is the **load** path (formatted from
-`0x1881580`), used to find the file in the virtual filesystem; the repository is then keyed on the
-basename. Finding the string and concluding "our path form is correct" was the error: presence in
-memory says a string exists, not that it is a key. The only thing that proves a key is walking the
-container that keys on it.
+`text:/Text/English/regulation.fmg` is resident at guest `0x30009002`, in the same string pool as
+the real key at `0x30003440`. It is the **load** path (formatted from `0x1881580`), used to find the
+file in the virtual filesystem; the repository keys on the basename. A string being in memory does
+not make it a key; only walking the container that keys on it does.
 
 ## Route A is the live path — `repo+172` is NOT null (2026-08-07)
 
@@ -595,15 +560,15 @@ staged into `title_patch:/regulation.bnd.dcx` keyed by BND entry name, and the a
 (`0x770484: bl 0x75E158`, after `current_version` is written) is the reload that makes params take
 effect. That is why a param push visibly moved the chest.
 
-## OPEN — resolve before building a payload
+## OPEN
 
-1. ~~**Repository identity.**~~ **CLOSED** by the chest run (`tasks/majula-event-chest.md`): the
+1. **Repository identity.** Closed by the chest run (`tasks/majula-event-chest.md`): the
    applier's repo and the chest's threshold reader are the same repository. Independently confirmed
    here — `*(*(0x1E1D810)+24) = 0x3567D540` is the repository that actually holds the loaded
    `regulation.fmg`, verified by reproducing its hash and walking its bucket.
-2. ~~**`path` spelling.**~~ **CLOSED.** Bare names are correct for both routes: `OnlineEventParam.param`
+2. **`path` spelling.** Closed. Bare names are correct for both routes: `OnlineEventParam.param`
    armed the chest, and the FMG key is the bare `regulation.fmg`.
-3. ~~**Route A.**~~ **CLOSED** — see above. `repo+172` is non-null, Route A is the only path that runs,
+3. **Route A.** Closed; see above. `repo+172` is non-null, Route A is the only path that runs,
    and it *does* apply rather than merely register.
 4. **Which repository Route A's `.fmg` branch searches.** `0x76BB30` uses `*(*(r30-32524)+24)`, a
    different global from the applier's `*(*(0x1E1D810))+24`. Almost certainly the same singleton, but
@@ -617,13 +582,11 @@ effect. That is why a param push visibly moved the chest.
 
 ## Unresolved tensions — recorded so they are not rediscovered
 
-These do not block a payload; they block a *different build's* disassembly, and one of them is a
-mystery a future reader should not have to re-find.
+These do not block a payload; they block disassembly of a *different* build.
 
 1. **Holder `+4 = 11300` is unidentified.** The 2026-08-06 debugger dump (above) shows a second
    version-shaped field, `+4 = 0x2C24 = 11300` (1.13). No reader or writer was found, nothing
-   depends on it, and it was never revisited. It stays in the record as **UNKNOWN** so nobody
-   re-discovers it or reads meaning into it without this note.
+   depends on it, and it was never revisited. It is recorded as **UNKNOWN**.
 2. **v1.10 vaddrs vs a 1.15 holder.** Every address in this file is a **v1.10** vaddr, yet the
    holder's `+0` reads 11500 on a v1.15 client and the game's own menu shows 1.15. No doc explains
    the relationship between the EBOOT/title-update version (1.10) and the "game build" number
@@ -636,18 +599,18 @@ mystery a future reader should not have to re-find.
    `01001500` is numerically suggestive but unadjudicated, and no doc connects a calibration to a
    build (`docs/regulation-format.md` §1 records that negative) — so the assertion stands but the
    seeding sentence leaves the door open. The operative fact is unchanged either way: the holder
-   reads 11500 at boot on the test client, and `VERSION_REQUIRED` must equal it. **UNRESOLVED.**
+   reads 11500 at boot on the test client, and `VERSION_REQUIRED` must equal it. Which reading holds is open.
 
-## CONFIRMED ON SCREEN — the obelisk reads what we send (2026-08-07)
+## CONFIRMED ON SCREEN — the obelisk reads what the server sends (2026-08-07)
 
 With `path = regulation.fmg` the obelisk displayed `0x038B LANDED. THE PUSH REACHED THE FMG!`. Both
 surfaces this message can reach are now proven end to end: the chest (params) and the obelisk (FMG).
 
-It is schedule-driven now, not a payload file — the obelisk text states of the event schedule
-(`DSO_SCHEDULE_FILE`; the old `DSO_OBELISK_TEXT` field is gone), with the server synthesising the
-whole FMG in `internal/server/game/obelisk.go`. `TestObeliskFMGMatchesStockFile` builds the stock
-line and compares against the real extracted file byte for byte, so every header field the builder
-writes is pinned to something the client has actually accepted.
+It is schedule-driven: the obelisk text comes from the event schedule's obelisk states
+(`DSO_SCHEDULE_FILE`; `DSO_OBELISK_TEXT` was removed in commit 14776c5), and the server synthesises
+the whole FMG in `internal/server/game/obelisk.go`. The builder's header layout matched the stock
+file byte for byte when written; `TestObeliskFMGStructure` and `TestObeliskFMGRejectsOversize`
+(`obelisk_test.go:18,56`) pin it without reading extracted game data.
 
 The one hazard the builder has to enforce: **489 characters.** The destination buffer for this
 resource is 1024 bytes (`resource+156`, read live) and neither apply route compares the payload
@@ -655,27 +618,21 @@ against it — the `<= 1024` test in `0x76A0F0` and `0x76BB30` gates the *payloa
 destination. Oversize is refused rather than truncated, because a silently shortened message reads
 exactly like a working one.
 
-## The obelisk test, ready to run
+## The obelisk test (manual push source, removed)
 
-> **Historical, 2026-12-21:** the manual `DSO_REGULATION_PUSH_FILE` / `_PATH` knobs used in the
-> recipe below are removed; the obelisk push is schedule-driven now. The single-path safety
-> reasoning and the memscan readout below still apply to any .fmg push.
+The test used the manual push source, removed on 2026-12-21. The single-path safety rule and the
+memscan readout below apply to any `.fmg` push.
 
-`data/regpush/armed/regulationEnglish.fmg` is already built — 128 bytes, byte-identical to the stock
-file except the string, which reads `0x038B LANDED. THE PUSH REACHED THE FMG!`. The live buffer at
-`0x312883F0` matches the stock file word for word, so the payload is size-correct by construction.
-
-```
-DSO_REGULATION_PUSH_FILE=data/regpush/armed/regulationEnglish.fmg
-DSO_REGULATION_PUSH_PATH=regulation.fmg
-DSO_REGULATION_PUSH_VERSION_REQUIRED=11500
-```
+The payload, `data/regpush/armed/regulationEnglish.fmg` (local, gitignored, no longer kept), was
+128 bytes, byte-identical to the stock file except the string `0x038B LANDED. THE PUSH REACHED THE
+FMG!`. The live buffer at `0x312883F0` matched the stock file word for word, so the payload was
+size-correct by construction.
 
 **Send exactly this one path.** The 1024-byte cap in both `0x76A0F0` and `0x76BB30` is a payload
 gate, not a destination gate — a speculative name that *hits* is memory corruption. This one is safe
 because the bucket walk above shows it resolves to a single 1024-byte record.
 
-Read the result with `tools/memscan`, not with your eyes: Majula copies the string into its own
+Read the result with `tools/memscan`, not visually: Majula copies the string into its own
 display state at map load, so the on-screen text can read "unchanged" on a complete success.
 
 ```
@@ -690,7 +647,7 @@ A hit at guest `0x312883F0`+0x28 is the apply. A hit only in the server's own me
 published calibrations, including two dated on event days — yet the event demonstrably ran. This
 message explains that cleanly: **FromSoftware pushed whole param files at runtime over `0x038B`**,
 so the weekly data never had to appear in the S3 calibration channel at all. Nothing needs to be
-scheduled client-side, which is consistent with `start_at`/`end_at` being dead.
+scheduled client-side, which is consistent with no reader for `start_at`/`end_at` having been found.
 
 See `tasks/majula-event-chest.md` for the chest gate itself (`OnlineEventParam` row 0, `u16` at `+2`).
 
@@ -704,8 +661,8 @@ env knobs:
 - `DSO_REGULATION_PUSH_PATH` — comma-separated candidate `path` values (field 3), sent as
   separate pushes; empty fell back to the payload's base name.
 - `DSO_REGULATION_PUSH_VERSION_REQUIRED` — kept; every push from every source is stamped with it
-  by `regulationPushEntries`. `DSO_REGULATION_PUSH_VERSION_NEW` is code-only now (no env read;
-  defaults to `VERSION_REQUIRED` in code).
+  by `regulationPushEntries`. `DSO_REGULATION_PUSH_VERSION_NEW` was removed (commit `516c4b2`);
+  `version_new` is always sent equal to `version_required`.
 
 (At the time, `DSO_REGULATION_PUSH_DELAY_SECONDS` / `_GAP_SECONDS` were env knobs too; the
 spacing is now fixed in code — `RegulationPushGapSeconds`, default 2 s.)
