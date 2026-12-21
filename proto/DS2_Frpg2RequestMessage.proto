@@ -1,13 +1,7 @@
-/*
- * Dark Souls 3 - Open Server
- * Copyright (C) 2021 Tim Leonard
- *
- * This program is free software; licensed under the MIT license. 
- * You should have received a copy of the license along with this program. 
- * If not, see <https://opensource.org/licenses/MIT>.
- */
-
-// Credit: Parts of this are based on research by: AmirBohd, Radai
+// DSO - Dark Souls 2 open server (PS3, BLUS41045).
+// Game-service Frpg2 request and push message schemas.
+// Wire-protocol references: docs/protocol-map.md,
+// docs/protocol-map-ps3.md.
 
 syntax = "proto2";
 option optimize_for = LITE_RUNTIME;
@@ -19,17 +13,18 @@ import "DS2_Frpg2PlayerData.proto";
 // Not sure why they do it in this manner when they already have a perfectly good
 // message-id system build into their transport layer. But whatever.
 //
-// The message-id thats received on the reliable udp message layer is always 0x0320, and the first
-// field is read to disambiguate the actual message.
-// LOCAL DIVERGENCE FROM THE REFERENCE SCHEMA
-// The fields FromSoftware named `steam_id` / `player_steam_id` are renamed here
-// to `psn_id` / `player_psn_id`. This project targets Dark Souls 2 on PS3, where
-// that field carries the PSN online ID; the Steam naming is an artifact of the
-// reference having been reversed from the PC build.
-//
-// This is a NAME change only. Field numbers and wire types are untouched, so the
-// wire format is identical and captures remain comparable with the reference.
-// Everything else in this file is kept pristine for diffing against ref/ds3so.
+// The older note here said the reliable-UDP message-id is always 0x0320 with the first
+// field read to disambiguate the actual message. That matches the PC build's server
+// source; the capture corpus and the PS3 binary instead show s2c pushes on dedicated
+// opcodes (signs 0x039B-0x039D, info 0x038C, evaluate 0x03AA, ring bell 0x03EF;
+// break-in alias block 0x03B9-0x03C8, visitor alias block 0x03C9-0x03D1) with index
+// 0xFFFFFFFF. 0x0320 remains a real c2s message (RequestSendMessageToPlayers) that
+// tunnels serialized pushes. Field 1 carries the push id either way. See
+// docs/protocol-map-ps3.md and tasks/live-capture-corpus.md.
+// The game's PC build named these fields `steam_id` / `player_steam_id`; on
+// PS3 the field carries the PSN online ID, so they are named `psn_id` /
+// `player_psn_id` here. NAME change only: field numbers and wire types are
+// untouched, so the wire format is unchanged.
 enum PushMessageId {
 	PushID_PushRequestRemoveSign               = 0x039D; 
 	PushID_PushRequestSummonSign               = 0x039B; 
@@ -51,7 +46,7 @@ enum PushMessageId {
 	// message. Read off GetTypeName in BLUS41045: registered at v1.10 0x15CFCD8
 	// (`li r4,0x3EF`), handler 0x15D0528, ctor 0x16418E4, vtable 0x1CE1AE0.
 	PushID_PushRequestNotifyRingBell           = 0x03EF;
-	PushID_RegulationFileUpdatePushMessage     = 0x038B; // check
+	PushID_RegulationFileUpdatePushMessage     = 0x038B; // confirmed live on PS3 (dispatcher 0x158C1E0; tasks/regulation-push-038b.md)
 	PushID_PushRequestRejectMirrorKnightSign   = 0x03A6; 
 	PushID_PushRequestRemoveMirrorKnightSign   = 0x03A7; 
 	PushID_PushRequestSummonMirrorKnightSign   = 0x03A5; 
@@ -83,8 +78,8 @@ message RequestWaitForUserLoginResponse {
 	required uint32 player_id = 2;
 }
 
-// Field names recovered from BLUS41045; the previous ones (player_data_mask,
-// upload_interval) were the reference's guesses.
+// Field names recovered from BLUS41045; the previous names (player_data_mask,
+// upload_interval) were guesses.
 //
 // Carried by 0x038C PlayerInfoUploadConfigPushMessage, which is UPLOAD SCHEDULING
 // AND NOTHING ELSE — see the note on that message. Its handler applies only lower
@@ -178,11 +173,11 @@ message RequestGetPlayerCharacterResponse {
 }
 
 message RequestGetLoginPlayerCharacter {
-	required int64 player_id = 1; // 290333, 1764181, 1867879, 1056527, 2553538, 1307605, 1563822
+	required int64 player_id = 1; // [redacted], [redacted], [redacted], [redacted], [redacted], [redacted], [redacted]
 }
 
 message RequestGetLoginPlayerCharacterResponse {
-	required int64 player_id = 1; // 290333, 1764181, 1867879, 1056527, 1307605, 2553538, 1563822
+	required int64 player_id = 1; // [redacted], [redacted], [redacted], [redacted], [redacted], [redacted], [redacted]
     required uint32 character_id = 2;           
     required bytes  character_data = 3;
 }
@@ -272,11 +267,14 @@ message RequestGetBloodMessageEvaluationResponse {
 
 message PushRequestEvaluateBloodMessage {
     required PushMessageId push_message_id = 1;     
-	required uint32 player_id = 2;          // Might be cell id
+	required uint32 player_id = 2;          // PC reference names this player_id; PS3 0x03AA name inferred (medium confidence)
 	required uint32 message_id = 3;
 	required string player_psn_id = 4;
 }
 
+// Opcode 0x03FF: DS2/PC-only per docs/protocol-map.md; absent from the PS3 v1.00
+// binary (docs/protocol-map-ps3.md). Captured from PC-client traffic (124 c2s files).
+// Kept: the schema documents the full protocol, PS3 wire stays authoritative.
 message RequestGetAreaBloodMessageList {
 	required uint32 online_area_id = 1;
 	required uint32 count = 2;              
@@ -308,6 +306,8 @@ message RequestGetBloodstainList {
 	repeated CellLimitData search_areas = 3;
 }
 
+// Opcode 0x0400: DS2/PC-only per docs/protocol-map.md; absent from the PS3 v1.00
+// binary (docs/protocol-map-ps3.md). Captured from PC-client traffic (124 c2s files).
 message RequestGetAreaBloodstainList {
 	required uint32 online_area_id = 1;
 	required uint32 count = 2;              
@@ -363,9 +363,9 @@ message RequestNotifyDeath {
 	required uint32 cell_id = 2;
 	required int64 field_3 = 3; // see above. corpus: 0 (34), 14 (20)
 	required int64 field_4 = 4; // 0, 3, 1, 5
-	required int64 field_5 = 5; // 0, 302000, 301005, 226000, 319000
-	required int64 field_6 = 6; // 0, 4483, 11220, 5190, 5890, 25380, 837, 3167, 36, 1400, 86, 1005387, 1057, 857
-	required int64 field_7 = 7; // 25380, 0, 1005387, 11220, 36, 1200
+	required int64 field_5 = 5; // enemy id when field_4 = 1; corpus (54): non-zero in 11 (e.g. 836000, 753004, 324000, 836300, 753003)
+	required int64 field_6 = 6; // corpus (54): 0 (49), 2515 (4), 188 (1)
+	required int64 field_7 = 7; // corpus (54): 0 in all 54 — no signal
 	// THE DEATH POSITION. These 15 bytes are themselves protobuf --
 	// `0d <f32> 15 <f32> 1d <f32>`, i.e. a Vector of three little-endian
 	// IEEE-754 fixed32, the same encoding as PlayerLocation.position.
@@ -477,7 +477,7 @@ message RequestNotifyKillEnemyResponse {
 // Sent by the KILLER after killing another player.
 //
 // Decoded from a live PS3 capture on 2026-08-06 with known ground truth: player
-// 100000 killed player 100005 in a Bell Keeper session (kind 14) in Belfry Luna.
+// [redacted] killed player [redacted] in a Bell Keeper session (kind 14) in Belfry Luna.
 // The frame was 08 00 10 a5 8d 06 18 0e 20 00 28 00, giving
 //
 //	field_1 = 0
@@ -584,6 +584,8 @@ message MatchingParameter {
 	required uint32 soul_level = 2;                 
 	required uint32 clear_count = 3;                 
 	required uint32 unknown_4 = 4;                  // 77, 154, 231, 693 77 Seems to change in tandem with clear_count
+	// Field 5 is deliberately absent — confirmed in the reference (docs/protocol-map.md).
+	// Do not renumber: the gap is on the wire.
 	required uint32 covenant = 6;                   // 4, 2, 0, 6, 7
 	required uint32 unknown_7 = 7;                  // 2            nat type?
 	required uint32 disable_cross_region_play = 8;  // 1
@@ -607,12 +609,12 @@ message MatchingParameter {
 }
 
 // CONFIRMED field-for-field against FromSoftware's own push, 2026-08-08:
-// {923, player 3232428, sign 194224127, 65-byte struct, psn}. Note their sign ids
+// {923, player [redacted], sign [redacted], 65-byte struct, psn}. Note their sign ids
 // run around 194 million; ours start at 100000.
 message PushRequestSummonSign {
 	required PushMessageId push_message_id = 1;
-	required int64 player_id = 2; // 290333, 1705594, 2514885
-	required int64 sign_id = 3; // 178362284, 178361321, 178358629, 178358887
+	required int64 player_id = 2; // [redacted], [redacted], [redacted]
+	required int64 sign_id = 3; // [redacted], [redacted], [redacted], [redacted]
 	required bytes player_struct = 4; // 
 	required string player_psn_id = 5;
 }
@@ -638,7 +640,7 @@ message PushRequestRejectSign {
 }
 
 // CONFIRMED field-for-field against a live push, 2026-08-08:
-// {925, player 2997752, sign 194220913, psn}.
+// {925, player [redacted], sign [redacted], psn}.
 message PushRequestRemoveSign {
 	required PushMessageId push_message_id = 1;
 	required int64 player_id = 2; 
@@ -663,19 +665,19 @@ message RequestGetSignList {
 	repeated SignCellInfo search_areas = 2;
 	required uint32 max_signs = 3;
 	required MatchingParameter matching_parameter = 4;
-	required uint32 unknown_5 = 5; //1
-	required uint32 unknown_6 = 6; //1
-	required uint32 unknown_7 = 7; //0
+	required uint32 unknown_5 = 5; // 1 — constant across 1,719 captures (tasks/unknown-fields.md)
+	required uint32 unknown_6 = 6; // 1 — constant across 1,719 captures (tasks/unknown-fields.md)
+	required uint32 unknown_7 = 7; // 0 — constant across 1,719 captures (tasks/unknown-fields.md)
 }
 
 message RequestGetSignListResponse {
 	repeated SignInfo sign_info = 1; 
-	repeated SignData sign_data = 2; // I think its SignData, guestimating a bit.
+	repeated SignData sign_data = 2; // Existing signs arrive as bare SignInfo field 1; new signs as full SignData field 2 (PM:353).
 }
 
 message RequestRejectSign {
 	required int64 online_area_id = 1;  // 10190000
-	required int64 sign_id = 2;         // 1001
+	required int64 sign_id = 2;         // [redacted]
 	required SummonErrorId error = 3;   // 2
 	required int64 unknown_4 = 4;       // 2
 	required int64 cell_id = 5;         // 4294966272
@@ -717,7 +719,8 @@ message SignInfo {
 }
 
 enum SignType {
-    // TODO: Probably a mirror knight sign type as well in here.
+    // MirrorKnight is a separate message family (PM:351/388); no wire sign type exists for it.
+    // The sentinel below is internal only.
     SignType_WhiteSoapstoneSunlight = 0;
     SignType_WhiteSoapstone = 1;
     SignType_SmallWhiteSoapstoneSunlight = 2;
@@ -793,13 +796,13 @@ message RequestGetMirrorKnightSignList {
 }
 
 message RequestGetMirrorKnightSignListResponse {
-    repeated SignData sign_data = 2;
+    repeated SignData sign_data = 2; // Tag 1 deliberately skipped (docs/protocol-map.md).
 }
 
 // This is never used, the game seems to just use RequestRejectSign instead.
 message RequestRejectMirrorKnightSign {
 	required int64 online_area_id = 1;  // 10190000
-	required int64 sign_id = 2;         // 1001
+	required int64 sign_id = 2;         // [redacted]
 	required SummonErrorId error = 3;   // 2
 	required int64 unknown_4 = 4;       // 2
 	required int64 cell_id = 5;         // 4294966272
@@ -915,7 +918,7 @@ message RequestGetBreakInTargetListResponse {
 }
 
 message RequestRejectBreakInTarget {
-	required int64 player_id = 1; // 290333
+	required int64 player_id = 1; // [redacted]
 	required int64 unknown_2 = 2; // 1 // pretty sure this is reason
 	required int64 online_area_id = 3; // 10190000
 	required int64 cell_id = 4; // 101910
@@ -944,7 +947,7 @@ message RequestGetGhostDataList {
 
 message RequestGetGhostDataListResponse {
 	required uint32 online_area_id = 1;
-	// FIELD 2 ON PS3, NOT 3. The PC/reference proto says 3 and is wrong here.
+	// FIELD 2 ON PS3, NOT 3. The PC schema says 3 and is wrong here.
 	//
 	// Recovered from BLUS41045 and identical in v1.00 and v1.10. The client's
 	// parser (v1.10 0x1685110) tests only field 1 and field 2 and sends anything
@@ -983,7 +986,7 @@ enum VisitorType {
 };
 
 message VisitorData {
-	required int64 player_id = 1; // 290333
+	required int64 player_id = 1; // [redacted]
 	required string player_psn_id = 2;
 }
 
@@ -992,8 +995,8 @@ message RequestGetVisitorList {
 	required int64 cell_id = 2; // 101650, 101630, 101520, 101610, 101660, 101670, 101920, 202140, 101620, 0, 202410, 101640, 103410, 101970
 	required int64 max_targets = 3; // 5
 	required MatchingParameter matching_parameter = 4; 
-	required VisitorType type = 5; // 1, 2, 0
-	required int64 field_6 = 6; // 0
+	required VisitorType type = 5; // 1 — constant across 797 list captures (tasks/unknown-fields.md)
+	required int64 field_6 = 6; // 0 — constant across 797 captures, all type 1 (tasks/unknown-fields.md)
 }
 
 message RequestGetVisitorListResponse {
@@ -1006,7 +1009,7 @@ message RequestGetVisitorListResponse {
 // {974, player, psn, type 1}. We deliberately never send this one.
 message PushRequestRemoveVisitor {
 	required PushMessageId push_message_id = 1;
-	required int64 player_id = 2; // 290333
+	required int64 player_id = 2; // [redacted]
 	required string player_psn_id = 3;
 	required VisitorType type = 4; // 2, 1
 }
@@ -1015,7 +1018,7 @@ message RequestVisit {
 	required int64 online_area_id = 1; // 10160000, 10340000
 	required int64 cell_id = 2; // 101640, 103410
 	required VisitorType type = 3; // 1, 2
-	required int64 player_id = 4; // 290333
+	required int64 player_id = 4; // [redacted]
 	required bytes player_struct = 5; // 
 }
 
@@ -1025,7 +1028,7 @@ message RequestVisitResponse {
 
 message RequestRejectVisit {
 	required int64 player_id = 1;       // 1
-	required int64 unknown_2 = 2;       // 2 - pretty sure this is rejection reason
+	required int64 unknown_2 = 2;       // 2 — rejection reason; corpus: {0, 1, 2} over 6 captures (tasks/unknown-fields.md)
 	required int64 online_area_id = 3;  // 10190000
 	required int64 cell_id = 4;         // 101940
 	optional VisitorType type = 5;      // 1
@@ -1050,7 +1053,7 @@ message PushRequestRejectVisit {
 // {972, player, psn, 67-byte struct, type 1 = BellKeepers, area, cell}.
 message PushRequestVisit {
 	required PushMessageId push_message_id = 1;
-	required int64 player_id = 2; // 290333
+	required int64 player_id = 2; // [redacted]
 	required string player_psn_id = 3;
 	required bytes player_struct = 4; 
 	required VisitorType type = 5; // 1, 2
@@ -1148,7 +1151,7 @@ message RequestGetRegulationFileResponse {
 //     exactly (0x770DE4) or the entry is skipped in silence. Rows can be edited
 //     but not added or removed.
 //   - For a .fmg the payload is capped at 1024 bytes (0x76A0F0).
-//   - version_new (field 1, "importance" in the reference schema) becomes the
+//   - version_new (field 1, formerly named "importance") becomes the
 //     client's new regulation version; version_required (field 2) must equal the
 //     version it already holds. They form a chain, not a priority. version_new
 //     must be <= 999999.
@@ -1252,7 +1255,7 @@ enum QuickMatchGameMode {
 
 message PushRequestAllowQuickMatch {
 	required PushMessageId push_message_id = 1;
-	required int64 player_id = 2;       // 287420
+	required int64 player_id = 2;       // [redacted]
 	required int64 online_area_id = 3;  // 10230000, 10310000
 	required int64 cell_id = 4;         // 102350, 103140
 	required bytes field_5 = 5;         //
@@ -1260,7 +1263,7 @@ message PushRequestAllowQuickMatch {
 
 message PushRequestJoinQuickMatch {
 	required PushMessageId push_message_id = 1;
-	required int64 player_id = 2;           // 290333
+	required int64 player_id = 2;           // [redacted]
 	required string player_psn_id = 3;
 	required int64 online_area_id = 4;      // 10230000, 10310000
 	required int64 cell_id = 5;             // 102350, 103140
@@ -1281,7 +1284,7 @@ message PushRequestRejectQuickMatch {
 
 message PushRequestRemoveQuickMatch {
 	required PushMessageId push_message_id = 1;
-	required int64 player_id = 2;       // 287420
+	required int64 player_id = 2;       // [redacted]
 	required int64 online_area_id = 3;  // 10230000, 10310000
 	required int64 cell_id = 4;         // 102350, 103140
 	required string player_psn_id = 5;
@@ -1378,10 +1381,6 @@ message RequestGetTotalDeathCountResponse {
 // ------------------------------------------------------------------------------------------------------------
 // Game Server Messages - Misc
 // ------------------------------------------------------------------------------------------------------------
-
-message PushRequestHeader {
-	required PushMessageId push_message_id = 1;
-}
 
 // ------------------------------------------------------------------------------------------------------------
 // Game Server Messages - Management artifacts / Useless junk
@@ -1513,14 +1512,14 @@ message CellLimitData {
 	required uint32 max_items = 2;
 }
 
-message DateTime {
-}
-
 message RequestGetPlayerCharacterList {
 	required uint32 player_id = 1;
-	required uint32 charatcer_id = 2;
+	required uint32 character_id = 2;
 	required bytes  character_data = 3;
 }
 
 message RequestGetPlayerCharacterListResponse {
+	required uint32 player_id = 1;
+	required uint32 character_id = 2;
+	required bytes  character_data = 3;
 }

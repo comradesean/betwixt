@@ -289,7 +289,7 @@ func (s *Service) handleGetPlayerCharacterList(log *slog.Logger, cs *clientSessi
 	}
 	log.Info("player character list requested",
 		"by_player_id", cs.playerID, "for_player_id", req.GetPlayerId(),
-		"target_character_id", req.GetCharatcerId(),
+		"target_character_id", req.GetCharacterId(),
 		"data_bytes", len(req.GetCharacterData()))
 	return proto.Marshal(&ds2pb.RequestGetPlayerCharacterListResponse{})
 }

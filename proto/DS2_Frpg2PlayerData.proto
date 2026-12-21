@@ -1,13 +1,6 @@
-/*
- * Dark Souls 3 - Open Server
- * Copyright (C) 2021 Tim Leonard
- *
- * This program is free software; licensed under the MIT license. 
- * You should have received a copy of the license along with this program. 
- * If not, see <https://opensource.org/licenses/MIT>.
- */
-
-// Credit: Parts of this are based on research by: AmirBohd, Radai
+// DSO - Dark Souls 2 open server (PS3, BLUS41045).
+// Player status data schemas. Wire-protocol references:
+// docs/protocol-map.md, docs/protocol-map-ps3.md.
 
 syntax = "proto2";
 option optimize_for = LITE_RUNTIME;
@@ -68,7 +61,7 @@ message LevelStatus {
 	optional uint32 endurance = 2;
 	optional uint32 vitality = 3;
 	optional uint32 attunement = 4;
-	optional uint32 strenght = 5;
+	optional uint32 strength = 5;
 	optional uint32 dexterity = 6;
 	optional uint32 intelligence = 7;
 	optional uint32 faith = 8;
@@ -110,7 +103,7 @@ message PhysicalStatus {
 
 message PlayerLocation {
 	optional uint32 online_area_id = 1;
-	optional uint32 cell_id = 2;        // 1074321607, 3225573558, 1078414675,
+	optional uint32 cell_id = 2;        // values are raw fixed32 bit patterns, not cell ids (0 of 31 match 0x03E8.field_8)
 	optional uint32 online_activity_area_id = 3;      // 0, 101640, 103130, 103110, 103120,
 	optional Vector position = 4;
 	// AN ANGLE IN RADIANS, wrapped to (-pi, pi]. 2,490 live values in the
@@ -166,7 +159,7 @@ message PlayerStatus {
 	// deaths). Do not treat it as live. See tasks/unknown-fields.md.
 	optional uint32 unknown_16 = 16;
 	optional uint32 unknown_17 = 17;
-	optional uint32 play_time_seconds = 18;        
+	optional uint32 calibration_version_copy = 18; // reads 20200 in 169/169 captures = MatchingParameter.calibration_version; NOT play time        
 	optional uint32 soul_memory = 19;
 	optional uint32 unknown_20 = 20;
 	optional string unknown_21 = 21;
