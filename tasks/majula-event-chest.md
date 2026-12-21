@@ -58,7 +58,8 @@ and rejects any whose version is not strictly greater than the best accepted so 
 whether several accepted entries all apply is untraced. Betting on that branch would be exactly the
 kind of guess this file exists to record the cost of. The version sweep that once absorbed the
 increment is retired: the push keeps the client's regulation version where it is
-(`DSO_REGULATION_PUSH_VERSION_NEW` empty means unchanged), so there is no increment to absorb.
+(VersionNew defaults to VersionRequired in code, so the holder never moves), so there is no
+increment to absorb.
 
 **The lot is pushed first.** If only one lands, the chest stays shut rather than opening on the
 wrong prize.

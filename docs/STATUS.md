@@ -362,8 +362,8 @@ The build-out phase is essentially over; what is left is verification and depth.
    never together. The applier accepts one entry per pass and destroys the rest, so the three
    login pushes are now spaced two seconds apart — reasoned from the disassembly (`0x770454`
    recomputes `cr4` after each accept) and unit-tested, but not yet observed on a client. If only
-   one takes, widen `DSO_REGULATION_PUSH_GAP_SECONDS`. This is the last thing standing between
-   `0x038B` and "done".
+   one takes, widen the code-fixed gap (`RegulationPushGapSeconds` in `internal/config`; it is no
+   longer an env knob). This is the last thing standing between `0x038B` and "done".
 5. **Capture `0x0387`/`0x0388`/`0x038A`.** Patch 1.10 added population hints to the warp screen —
    server-supplied, no known opcode, and these three are emitted early in boot and never seen.
    Warping on 1.10 with full logging may catch them.

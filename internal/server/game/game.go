@@ -734,8 +734,7 @@ func nextScheduleBoundary(sc *config.Schedule, mode config.ScheduleMode, replayS
 // Caveat — client-side, unfixable server-side (research note 6): the chest's
 // arm method may only fire when the object registers at map load, so even a
 // fresh push does not refresh a player already standing in the room; they must
-// leave and return. DSO_REGULATION_PUSH_DELAY_SECONDS keeps its
-// deliberate-reload purpose for that reason.
+// leave and return.
 func (s *Service) maybeRepushOnScheduleChange() {
 	key, err := s.currentScheduleKey()
 	if err != nil {

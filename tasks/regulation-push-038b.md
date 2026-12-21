@@ -6,7 +6,8 @@ holder — 11500 became 11501 in memory. The whole chain from push dispatcher to
 observed behaviour, not inference.
 
 All addresses are v1.10 vaddrs unless noted. Everything marked CONFIRMED was read out of the
-disassembly; INFERRED and UNKNOWN are called out.
+disassembly; INFERRED and UNKNOWN are called out. This file is the RE record for the transport;
+the procedure for adding a NEW patchable resource on top of it is `docs/regulation-push.md`.
 
 ---
 
@@ -287,8 +288,21 @@ RegulationFileUpdatePushMessage {
 }
 ```
 
-The client reports `regulation_version` in `PlayerStatus` via `RequestUpdatePlayerStatus` (`0x03B8`),
-which is where both version numbers come from.
+**OPEN QUESTION — does the client report its regulation version on the wire at all?** An earlier
+revision of this file asserted that the client reports `regulation_version` in `PlayerStatus` via
+`RequestUpdatePlayerStatus` (`0x03B8`), "where both version numbers come from." That was never
+verified against PS3 wire data, and the PC corpus contradicts the obvious candidate: `PlayerStatus`
+field 18 (formerly named `play_time_seconds`) reads `20200` in 169 of 169 captures across two
+characters and 15 hours — and `20200` is `MatchingParameter.calibration_version`, not a
+regulation/build version. The proto now comments it `calibration_version_copy`
+(`proto/DS2_Frpg2PlayerData.proto`). Evidence: `tasks/live-capture-corpus.md` §"Placeholder fields
+identified from the corpus", `tasks/unknown-fields.md` §5.1, `tasks/wire-critical-flags.md` §7.
+So either field 18 is the calibration-version copy (the evidenced reading) or a second field
+nobody has identified carries the regulation version; no PS3 capture analysis of `PlayerStatus`
+exists either way. The working position does not depend on resolving it: the version to send
+(11500) was read from the holder with the debugger and is hardcoded as
+`DSO_REGULATION_PUSH_VERSION_REQUIRED`. Do not build a recipe on the `0x03B8` lead until a PS3
+capture settles it.
 
 Hard constraints from the disassembly:
 
@@ -302,14 +316,20 @@ Hard constraints from the disassembly:
   entry after the first; then `0x77049C` destroys the whole list, rejected entries included. Since we
   deliberately hold field 1 steady, a second entry at the same version is always dropped. **This
   applies across pushes, not just within one** — two pushes arriving in the same frame are appended
-  to the same vector and only one survives. Space them apart in time
-  (`DSO_REGULATION_PUSH_GAP_SECONDS`).
+  to the same vector and only one survives. The server spaces consecutive pushes
+  2 seconds apart, fixed in code, for exactly this reason.
 - A `.fmg` payload is capped at **1024 bytes**.
 
 ## IMPLEMENTED — how to run the live test
 
+> **Historical, 2026-12-21:** the manual `DSO_REGULATION_PUSH_FILE` / `DSO_REGULATION_PUSH_PATH`
+> source was removed from the server; 0x038B pushes are schedule-driven only (Majula chest,
+> obelisk). The recipes below are kept as the record of how the mechanism was proven. For the
+> knobs and the removal rationale, see "History: the manual push source" at the end of this file.
+
 `internal/server/game/regulationpush.go`, sent from the login handler right after the management
-text. Off unless `DSO_REGULATION_PUSH_FILE` is set.
+text. It was off unless `DSO_REGULATION_PUSH_FILE` is set — that manual knob is gone; see the
+note above.
 
 The payload is already built: **`data/regpush/OnlineEventParam.armed.param`** is 0114's own
 `OnlineEventParam.param` with the claim threshold at row 0 `+2` raised from `0` to `1`, and nothing
@@ -320,7 +340,6 @@ not in length.
 ```
 DSO_REGULATION_PUSH_FILE=data/regpush/armed/OnlineEventParam.param
 DSO_REGULATION_PUSH_VERSION_REQUIRED=11500   # the client's build version, read from the holder
-DSO_REGULATION_PUSH_DELAY_SECONDS=0
 ```
 
 Build a different payload with `tools/gamedata/regparam.py` — it refuses to change a file's length,
@@ -596,6 +615,29 @@ effect. That is why a param push visibly moved the chest.
 5. **v1.00 not cross-checked** beyond confirming the `L"param:/"` and `L".fmg"` literals exist
    (`0x17FD600` / `0x17FD4C8`).
 
+## Unresolved tensions — recorded so they are not rediscovered
+
+These do not block a payload; they block a *different build's* disassembly, and one of them is a
+mystery a future reader should not have to re-find.
+
+1. **Holder `+4 = 11300` is unidentified.** The 2026-08-06 debugger dump (above) shows a second
+   version-shaped field, `+4 = 0x2C24 = 11300` (1.13). No reader or writer was found, nothing
+   depends on it, and it was never revisited. It stays in the record as **UNKNOWN** so nobody
+   re-discovers it or reads meaning into it without this note.
+2. **v1.10 vaddrs vs a 1.15 holder.** Every address in this file is a **v1.10** vaddr, yet the
+   holder's `+0` reads 11500 on a v1.15 client and the game's own menu shows 1.15. No doc explains
+   the relationship between the EBOOT/title-update version (1.10) and the "game build" number
+   (1.15 / 11500). Anyone disassembling a *different* build must re-derive every address here;
+   the recorded ones belong to v1.10 only.
+3. **Is 11500 the build version or the loaded regulation's version?** The holder is seeded from
+   the loaded regulation at regulation load (`0x76C8D0` → `0x76E7E8`, `stw r11,0(singleton)`),
+   and this file asserts 11500 is the game *build* number. Both readings fit the evidence seen
+   so far — the live calibration moves ended at "1.15" after serving 0114, whose stamp
+   `01001500` is numerically suggestive but unadjudicated, and no doc connects a calibration to a
+   build (`docs/regulation-format.md` §1 records that negative) — so the assertion stands but the
+   seeding sentence leaves the door open. The operative fact is unchanged either way: the holder
+   reads 11500 at boot on the test client, and `VERSION_REQUIRED` must equal it. **UNRESOLVED.**
+
 ## CONFIRMED ON SCREEN — the obelisk reads what we send (2026-08-07)
 
 With `path = regulation.fmg` the obelisk displayed `0x038B LANDED. THE PUSH REACHED THE FMG!`. Both
@@ -614,6 +656,10 @@ destination. Oversize is refused rather than truncated, because a silently short
 exactly like a working one.
 
 ## The obelisk test, ready to run
+
+> **Historical, 2026-12-21:** the manual `DSO_REGULATION_PUSH_FILE` / `_PATH` knobs used in the
+> recipe below are removed; the obelisk push is schedule-driven now. The single-path safety
+> reasoning and the memscan readout below still apply to any .fmg push.
 
 `data/regpush/armed/regulationEnglish.fmg` is already built — 128 bytes, byte-identical to the stock
 file except the string, which reads `0x038B LANDED. THE PUSH REACHED THE FMG!`. The live buffer at
@@ -647,3 +693,37 @@ so the weekly data never had to appear in the S3 calibration channel at all. Not
 scheduled client-side, which is consistent with `start_at`/`end_at` being dead.
 
 See `tasks/majula-event-chest.md` for the chest gate itself (`OnlineEventParam` row 0, `u16` at `+2`).
+
+## History: the manual push source (removed 2026-12-21)
+
+A third push source existed alongside `obelisk` and `event_chest`: a manual `regulation_file`
+source that read an arbitrary payload off disk and pushed it over `0x038B`, driven by operator
+env knobs:
+
+- `DSO_REGULATION_PUSH_FILE` — the payload file (field 4, `diff_data`).
+- `DSO_REGULATION_PUSH_PATH` — comma-separated candidate `path` values (field 3), sent as
+  separate pushes; empty fell back to the payload's base name.
+- `DSO_REGULATION_PUSH_VERSION_REQUIRED` / `DSO_REGULATION_PUSH_VERSION_NEW` — kept; every push
+  from every source is stamped with them by `regulationPushEntries`.
+
+(At the time, `DSO_REGULATION_PUSH_DELAY_SECONDS` / `_GAP_SECONDS` were env knobs too; the
+spacing is now fixed in code — `RegulationPushGapSeconds`, default 2 s.)
+
+**Why it was removed.** Both live features became schedule-driven sources that reconstruct their
+payloads in code — `obelisk.go` builds the FMG from the schedule's text, `eventchestparam.go`
+builds the two PARAMs — so the file-based backdoor had no remaining consumer, and asking an
+operator to hex-edit a binary to change a sentence is friction with no payoff (the reason recorded
+in `obelisk.go`'s header comment). Its multi-path affordance was also the exact pattern that
+crashed the client twice on 2026-08-06 — nine candidate FMG paths in one login, HAZARD above: a
+speculative sweep is a memory-corruption risk for FMGs. And every manual failure mode is silent,
+so an operator mistake (wrong size, wrong path, wrong version) had no diagnostic; code-built
+payloads are pinned by tests instead (`TestEventChestPayloadsKeepTheirSize`,
+`TestObeliskFMGStructure`, the `TestBuildSvrEventLotParam*` / `TestBuildOnlineEventParamLayout`
+family).
+
+**The capability is reconstructable in ~45 lines** — the producer function and its comma-split
+helper, two config fields, two env reads, one registration line in `resourcePushSources()`, three
+imports — and every piece of knowledge that made it work survives in this file, in the
+`obelisk.go` / `eventchest.go` comments, and in `docs/game-data.md`. A future "custom regulation
+update" feature should not resurrect the knobs; it should add one `resourcePushSource` line plus
+its payload producer. The procedure is `docs/regulation-push.md`.

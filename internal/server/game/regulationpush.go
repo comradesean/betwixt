@@ -3,9 +3,6 @@ package game
 import (
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -51,96 +48,6 @@ var (
 	}
 )
 
-// sendRegulationPush pushes one whole replacement resource to a client.
-//
-// CONFIRMED LIVE (2026-08-06). The client accepts the entry and applies it on the
-// next frame — no restart, no calibration download. Proven twice: a replacement
-// regulationEnglish.fmg moved the holder's version counter, and a replacement
-// OnlineEventParam.param armed the Majula event chest, which reset in front of
-// the player and paid out. See tasks/regulation-push-038b.md.
-//
-// That second result also closed the one question the disassembly could not: the
-// applier's resource repository (*(*(0x1E1D810))+24) IS the one the game reads
-// params from (*(*(0x1E1EAB4+32))+24), despite the different globals.
-//
-// Constraints the client enforces. EVERY ONE OF THEM FAILS SILENTLY — no error,
-// no log, no visible difference — so a negative result isolates nothing on its
-// own. Change one variable at a time, and read the holder's version counter with
-// a debugger rather than guessing from in-game effects:
-//
-//   - VersionRequired must equal the version in the holder at 0x1E1D388. That is
-//     the game's BUILD version (11500 = 1.15) at boot, and becomes whatever
-//     VersionNew we last sent after each accepted push (0x7705A8, 0x770480). It
-//     is skipped only when the holder's value is 0, which it never is once a
-//     regulation has loaded. Nothing in the protocol reports it.
-//   - For a .param the payload size must equal the loaded resource's size
-//     exactly (0x770DE4). Rows can be edited, never added or removed.
-//   - For a .fmg the payload is capped at 1024 bytes (0x76A0F0).
-//   - VersionNew must be <= 999999 and, among entries accepted in one push,
-//     strictly greater than any accepted before it (0x770438, 0x770418).
-//
-// One caveat about testing: the .fmg route memcpys into the buffer the file was
-// loaded into, so anything that already copied a string out of it keeps showing
-// the old text. A visible-text probe can therefore read "no change" on complete
-// success, which is how the obelisk misled us. The version counter cannot.
-func (s *Service) regulationFilePushes(log *slog.Logger) []resourcePush {
-	cfg := s.cfg
-	if cfg.RegulationPushFile == "" {
-		return nil
-	}
-
-	data, err := os.ReadFile(cfg.RegulationPushFile)
-	if err != nil {
-		log.Warn("regulation push: cannot read payload", "file", cfg.RegulationPushFile, "err", err)
-		return nil
-	}
-
-	// path is the key the client registered the resource under, and for both
-	// routes that is a bare file name: "OnlineEventParam.param" armed the chest,
-	// and the obelisk FMG is registered as "regulation.fmg" — read out of live
-	// memory at the resource object's +4. Not "regulationEnglish.fmg" (its BND4
-	// entry name) and not "text:/Text/English/regulation.fmg" (the load path an
-	// earlier pass inferred from the format template and sent in vain).
-	// See tasks/regulation-push-038b.md.
-	//
-	// Accepts a comma-separated list so several candidate paths can be tried in
-	// one login. Sent as separate pushes rather than separate entries in one:
-	// entries share the version chain and at most one is accepted per pass, so
-	// bundling them would test exactly one path and quietly discard the rest.
-	//
-	// DANGER, for .fmg payloads only: DO NOT list speculative paths. A wrong path
-	// that MISSES is harmless, but a wrong path that HITS is memory corruption —
-	// both 0x76A0F0 and 0x76BB30 check only that the payload is <= 1024 bytes and
-	// never compare it against the destination, so the memcpy runs over whatever
-	// resource matched and leaves everything past your bytes stale with a string
-	// table pointing into garbage. Sending nine candidates crashed the client
-	// twice on load. The name "regulation.fmg" repeats across many archive
-	// containers, so it is only safe because the repository bucket was walked and
-	// holds exactly one resource under it.
-	//
-	// Params are safe to sweep this way: their route requires an exact size match,
-	// so a wrong destination is skipped rather than clobbered.
-	paths := parsePushPaths(cfg.RegulationPushPath)
-	if len(paths) == 0 {
-		paths = []string{filepath.Base(cfg.RegulationPushFile)}
-	}
-	out := make([]resourcePush, 0, len(paths))
-	for _, path := range paths {
-		out = append(out, resourcePush{path: path, data: data})
-	}
-	return out
-}
-
-func parsePushPaths(spec string) []string {
-	var out []string
-	for _, f := range strings.Split(spec, ",") {
-		if f = strings.TrimSpace(f); f != "" {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
 // resourcePush is one whole-resource replacement queued for a client.
 type resourcePush struct {
 	// feature names whatever asked for this push, for the log only. The schedule
@@ -163,7 +70,6 @@ type resourcePushSource struct {
 
 func (s *Service) resourcePushSources() []resourcePushSource {
 	return []resourcePushSource{
-		{"regulation_file", s.regulationFilePushes},
 		{"obelisk", s.obeliskPush},
 		// The chest goes last so a run cut short by a disconnect leaves it shut
 		// rather than open on a stale prize.
@@ -257,6 +163,18 @@ func (s *Service) pushResource(log *slog.Logger, cs *clientSession, path string,
 // version we can map onto it — the calibration manifest's own Version field is 1
 // in every published calibration, so it carries no information either. The
 // client accepts at most one entry per pass.
+//
+// The client enforces more constraints on every push, and ALL of them fail
+// silently — no error, no log, no visible difference: VersionRequired must equal
+// the holder's version (0x1E1D388); a .param payload must exactly match the
+// loaded resource's size (0x770DE4); a .fmg payload is capped at 1024 bytes
+// (0x76A0F0); VersionNew must be <= 999999 and strictly increasing among entries
+// accepted in one push. A negative result isolates nothing on its own — change
+// one variable at a time and read the holder's version counter with a debugger;
+// a visible-text probe of a .fmg can read "no change" on complete success,
+// because the applier memcpys in place and anything that copied a string out
+// keeps showing the old text. Full constraint list with evidence:
+// tasks/regulation-push-038b.md.
 func (s *Service) regulationPushEntries(path string, data []byte) []*ds2pb.RegulationFileDiffData {
 	cfg := s.cfg
 

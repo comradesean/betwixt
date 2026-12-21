@@ -15,8 +15,7 @@ import (
 //
 // Replacing it means pushing a whole FMG over 0x038B, which is why this builds
 // one from scratch rather than editing bytes in a file: asking an operator to
-// hex-edit a binary to change a sentence is friction with no payoff. The general
-// mechanism (RegulationPushFile) is still there for arbitrary payloads.
+// hex-edit a binary to change a sentence is friction with no payoff.
 //
 // See tasks/regulation-push-038b.md for how the key and the route were found.
 const (

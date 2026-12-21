@@ -4,9 +4,8 @@ Two directories hold resources extracted from the retail game. **Neither is in t
 repo**, and neither can be: they come out of FromSoftware's own files and are not
 redistributable. Both are gitignored, and **no test reads either one** — the
 builders are verified by structural tests that need nothing but the documented
-format (docs/regulation-format.md). The data exists for the manual
-`DSO_REGULATION_PUSH_FILE` workflow and for re-verifying a builder against the
-client's own files.
+format (docs/regulation-format.md). The data exists for re-verifying a builder
+against the client's own files.
 
 | Path | Holds |
 |---|---|
@@ -48,9 +47,11 @@ python3 tools/gamedata/regparam.py extract /tmp/reg0114.bnd \
 
 ### The armed variants
 
-`data/regpush/armed/` holds the same files with our edits applied — the payloads
-of the manual `DSO_REGULATION_PUSH_FILE` workflow. They are **patched in place,
-never rebuilt**:
+`data/regpush/armed/` holds the same files with our edits applied. It is no
+longer consumed by the server — the chest and obelisk payloads are
+reconstructed in code — and is kept only for local diff-testing with
+`tools/gamedata/regparam.py`. The files are **patched in place, never
+rebuilt**:
 
 ```sh
 python3 tools/gamedata/regparam.py patch data/regpush/stock/OnlineEventParam.param \

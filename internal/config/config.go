@@ -118,26 +118,18 @@ type Config struct {
 	// replaces one whole resource file in the running client — no restart, no
 	// calibration download. See tasks/regulation-push-038b.md.
 	//
-	// RegulationPushFile is the payload; empty disables the push. For a .param
-	// it MUST be exactly the same size as the resource it replaces, or the
-	// client skips it in silence.
-	//
-	// RegulationPushPath is the `path` field. Empty uses the payload's base
-	// name, which is what the client expects — it prepends "param:/" itself for
-	// anything that is not a .fmg. Overridable because the client's path
-	// normalisation was never fully decoded.
-	//
 	// RegulationPushVersionRequired must match the regulation version the client
 	// already holds; 0 makes the client skip the check. RegulationPushVersionNew
-	// becomes its new version; 0 defaults it to required, which leaves the
-	// client's version where it was so the same config keeps working on later
-	// logins.
+	// becomes its new version. It is not read from the environment: the
+	// schedule-driven features (chest, obelisk) do not change the regulation
+	// version, so it stays 0, which defaults it to required and leaves the
+	// client's version where it was on every later login.
 	//
-	// RegulationPushDelaySeconds delays the push after login, so it can be timed
+	// RegulationPushDelaySeconds delays the push after login. It is set in code
+	// (default 0: send at login) rather than by the environment: timing a push
 	// against a deliberate area reload — some consumers may only re-read their
-	// param when their object is registered at map load.
-	RegulationPushFile            string
-	RegulationPushPath            string
+	// param when their object is registered at map load — is a client-side
+	// caveat, not a server setting.
 	RegulationPushVersionRequired uint64
 	RegulationPushVersionNew      uint64
 	RegulationPushDelaySeconds    uint64
@@ -153,7 +145,8 @@ type Config struct {
 	// away, silently, and a lost push is indistinguishable from a wrong path.
 	//
 	// The applier runs per frame, so anything comfortably above one frame works;
-	// the default leaves room for a loading hitch.
+	// the default leaves room for a loading hitch. Like the delay, it is set in
+	// code rather than by the environment.
 	RegulationPushGapSeconds uint64
 
 	// ScheduleFile points at the JSON schedule file that dates the Majula
@@ -318,17 +311,12 @@ func Load() (Config, error) {
 	c.ManagementText = envStr("DSO_MANAGEMENT_TEXT", c.ManagementText)
 	c.ManagementTextLanguage = envUint("DSO_MANAGEMENT_TEXT_LANGUAGE", c.ManagementTextLanguage)
 
-	c.RegulationPushFile = envStr("DSO_REGULATION_PUSH_FILE", c.RegulationPushFile)
-	c.RegulationPushPath = envStr("DSO_REGULATION_PUSH_PATH", c.RegulationPushPath)
 	c.RegulationPushVersionRequired = envUint("DSO_REGULATION_PUSH_VERSION_REQUIRED", c.RegulationPushVersionRequired)
-	c.RegulationPushVersionNew = envUint("DSO_REGULATION_PUSH_VERSION_NEW", c.RegulationPushVersionNew)
-	c.RegulationPushGapSeconds = envUint("DSO_REGULATION_PUSH_GAP_SECONDS", c.RegulationPushGapSeconds)
 
 	c.ScheduleFile = envStr("DSO_SCHEDULE_FILE", c.ScheduleFile)
 	c.ScheduleMode = ScheduleMode(envStr("DSO_EVENT_SCHEDULE_MODE", string(c.ScheduleMode)))
 	c.ScheduleReplayStart = envStr("DSO_EVENT_SCHEDULE_REPLAY_START", c.ScheduleReplayStart)
 	c.MajulaEventLockoutCounter = envUint("DSO_MAJULA_EVENT_LOCKOUT_COUNTER", c.MajulaEventLockoutCounter)
-	c.RegulationPushDelaySeconds = envUint("DSO_REGULATION_PUSH_DELAY_SECONDS", c.RegulationPushDelaySeconds)
 	c.BootstrapHTTPEnabled = envBool("DSO_BOOTSTRAP_HTTP", c.BootstrapHTTPEnabled)
 	c.BootstrapHTTPPort = envInt("DSO_BOOTSTRAP_HTTP_PORT", c.BootstrapHTTPPort)
 	c.BootstrapContentsFile = envStr("DSO_BOOTSTRAP_CONTENTS_FILE", c.BootstrapContentsFile)

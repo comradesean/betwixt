@@ -1113,8 +1113,7 @@ and the verification recipe live in `tasks/majula-event-chest.md`. Obelisk prove
   (`internal/server/game/eventchest.go`).
 - **Operator note — the chest re-arms at map load.** The arm method may fire only when the chest's
   object is registered at area load, so a fresh push does not refresh a player already standing in
-  the room: they must leave and return. `DSO_REGULATION_PUSH_DELAY_SECONDS` keeps its
-  deliberate-reload purpose — time the push against an area change.
+  the room: they must leave and return.
 
 ---
 
