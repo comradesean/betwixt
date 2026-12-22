@@ -321,6 +321,10 @@ func (s *Service) Serve(ctx context.Context) error {
 
 	go func() {
 		<-ctx.Done()
+		// Reset every client before the socket closes. The session keys exist
+		// only in memory, so after a restart the server cannot send a client
+		// anything it will accept; this is the last chance to tell it.
+		s.resetAllSessions()
 		_ = pc.Close()
 	}()
 
@@ -867,6 +871,22 @@ func pushRunSpan(cfg config.Config, n int) time.Duration {
 // A departing host's summon signs must go with them: otherwise the sign lingers
 // in other players' worlds and summoning it fails in a way that looks like a
 // server bug rather than a player who logged off. Caller holds s.mu.
+// resetAllSessions drops every session, sending each client an RST
+// (dropSession). Called on shutdown so connected clients disconnect at once
+// instead of sending into a restarted server that rejects their token ("game:
+// rejecting datagram ... unknown or expired auth token") until they give up.
+func (s *Service) resetAllSessions() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.sessions)
+	for key, cs := range s.sessions {
+		s.dropSession(key, cs)
+	}
+	if n > 0 {
+		s.log.Info("game: shutting down, reset sessions", "sessions", n)
+	}
+}
+
 func (s *Service) dropSession(key string, cs *clientSession) {
 	// Tell the client before forgetting it. Dropping silently leaves the two
 	// sides disagreeing: the client keeps transmitting into a server that has no
