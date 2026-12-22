@@ -155,20 +155,6 @@ func (s *Service) handleGetBreakInTargetList(log *slog.Logger, cs *clientSession
 		}
 	}
 
-	// With the rejection harness on, offer a synthetic target when nothing real is
-	// available. Without it a lone client gets an empty list, never sends
-	// RequestBreakInTarget at all, and shows "Unable to find a world to invade" of
-	// its own accord — which looks exactly like a working rejection but exercises
-	// nothing. The id is deliberately one no player can hold.
-	if s.cfg.DebugForceBreakInReject && len(targets) == 0 {
-		targets = append(targets, &ds2pb.BreakInTargetData{
-			PlayerId: proto.Uint32(debugPhantomTargetID),
-			PsnId:    proto.String("dso-reject-test"),
-		})
-		log.Debug("injected a synthetic break-in target so the client will " +
-			"send RequestBreakInTarget")
-	}
-
 	log.Info("break-in target list",
 		"area_id", req.GetOnlineAreaId(),
 		"cell_id", req.GetCellId(), "type", req.GetType(),
@@ -195,15 +181,6 @@ func (s *Service) handleBreakInTarget(log *slog.Logger, cs *clientSession, paylo
 	var req ds2pb.RequestBreakInTarget
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("parse RequestBreakInTarget: %w", err)
-	}
-
-	if s.cfg.DebugForceBreakInReject {
-		cs.rememberBreakInType(req.GetType())
-		log.Debug("forcing break-in rejection instead of invading",
-			"invader_player_id", cs.playerID, "target_player_id", req.GetPlayerId(),
-			"push_id", fmt.Sprintf("%#04x", s.rejectPushID(req.GetType())))
-		s.pushBreakInRejected(log, cs, req.GetPlayerId())
-		return proto.Marshal(&ds2pb.RequestBreakInTargetResponse{})
 	}
 
 	target, live := s.sessionForPlayerLocked(req.GetPlayerId())
@@ -277,11 +254,6 @@ func (s *Service) handleRejectBreakInTarget(log *slog.Logger, cs *clientSession,
 	return proto.Marshal(&ds2pb.RequestRejectBreakInTargetResponse{})
 }
 
-// debugPhantomTargetID is the fake target offered by the rejection harness. No
-// real player can hold it: ids are AUTOINCREMENT from 100000 and this is below
-// that floor, while still being non-zero.
-const debugPhantomTargetID = 1
-
 // Push alias layout, CONFIRMED at the instruction level in both v1.00 and v1.10.
 //
 //	opcode = breakInPushBase + 4*mode + role
@@ -313,17 +285,12 @@ func breakInPushIDFor(mode ds2pb.BreakInType, role int) int32 {
 	return int32(breakInPushBase + 4*int(mode) + role)
 }
 
-// rejectPushID is the alias actually sent, honouring the debug override.
-func (s *Service) rejectPushID(mode ds2pb.BreakInType) int32 {
-	if v := s.cfg.BreakInRejectPushID; v != 0 {
-		return int32(v)
-	}
-	return breakInPushIDFor(mode, breakInRoleReject)
-}
-
 // pushBreakInRejected tells an invader their attempt failed. Caller holds s.mu.
+// The invader's client acts on the role-1 alias (0x03BA for mode 0): its
+// search ends at once with "Unable to find a world to invade" (live,
+// 2026-12-21).
 func (s *Service) pushBreakInRejected(log *slog.Logger, invader *clientSession, hostID uint32) {
-	pushID := s.rejectPushID(invader.breakInType)
+	pushID := breakInPushIDFor(invader.breakInType, breakInRoleReject)
 	s.sendPush(log, invader, &ds2pb.PushRequestRejectBreakInTarget{
 		PushMessageId: ds2pb.PushMessageId(pushID).Enum(),
 		PlayerId:      proto.Int64(int64(hostID)),

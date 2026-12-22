@@ -81,26 +81,6 @@ type Config struct {
 	// also requires DSO_LOGGING_LEVEL=debug.
 	DebugRaw bool
 
-	// DebugForceBreakInReject makes every invasion attempt fail immediately with a
-	// rejection push instead of invading. It exists to test which push alias the
-	// client actually recognises as a rejection: provoking a real refusal needs
-	// two players in an awkward state, whereas this fires on every orb use.
-	//
-	// Leave off for play.
-	DebugForceBreakInReject bool
-
-	// BreakInRejectPushID overrides the alias used for the rejection push.
-	//
-	// Zero keeps the per-mode default, breakInPushIDFor(mode, breakInRoleReject)
-	// in internal/server/game/breakin.go: 0x03BA for mode 0, 0x03BE for mode 1,
-	// 0x03C2 for mode 2. The client acts on 0x03BA: the invader's search ends
-	// at once with "Unable to find a world to invade". 0x03BC (role 3, no
-	// handler in the client) is ignored and the search runs to its own timeout.
-	//
-	// Parsed as decimal only (envUint): 954 = 0x03BA, 956 = 0x03BC. A hex
-	// string fails to parse and the default is used.
-	BreakInRejectPushID uint64
-
 	// ManagementText is pushed to the client after login as a
 	// ManagementTextMessage. It is the only free-text server->client channel the
 	// DS2 client has. It is NOT the Majula obelisk: the obelisk text is
@@ -299,8 +279,6 @@ func Load() (Config, error) {
 	c.LogFormat = envStr("DSO_LOGGING_FORMAT", c.LogFormat)
 	c.LogDispatch = envBool("DSO_LOGGING_DISPATCH", c.LogDispatch)
 	c.DebugRaw = envBool("DSO_DEBUG_RAW", c.DebugRaw)
-	c.DebugForceBreakInReject = envBool("DSO_DEBUG_FORCE_BREAKIN_REJECT", c.DebugForceBreakInReject)
-	c.BreakInRejectPushID = envUint("DSO_BREAKIN_REJECT_PUSH_ID", c.BreakInRejectPushID)
 	c.ManagementText = envStr("DSO_MANAGEMENT_TEXT", c.ManagementText)
 	c.ManagementTextLanguage = envUint("DSO_MANAGEMENT_TEXT_LANGUAGE", c.ManagementTextLanguage)
 
