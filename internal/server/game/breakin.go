@@ -183,6 +183,10 @@ func (s *Service) handleBreakInTarget(log *slog.Logger, cs *clientSession, paylo
 		return nil, fmt.Errorf("parse RequestBreakInTarget: %w", err)
 	}
 
+	// Recorded before the offline check: pushBreakInRejected picks its alias
+	// from this, so it must be this attempt's orb, not the previous one's.
+	cs.rememberBreakInType(req.GetType())
+
 	target, live := s.sessionForPlayerLocked(req.GetPlayerId())
 	if !live {
 		log.Info("break-in target is offline",
@@ -190,8 +194,6 @@ func (s *Service) handleBreakInTarget(log *slog.Logger, cs *clientSession, paylo
 		s.pushBreakInRejected(log, cs, req.GetPlayerId())
 		return proto.Marshal(&ds2pb.RequestBreakInTargetResponse{})
 	}
-
-	cs.rememberBreakInType(req.GetType())
 
 	// Tell the host where the session actually happens: THEIR cell, not the one
 	// the invader's client happened to ask about.
