@@ -319,7 +319,7 @@ What is left is verification and depth. Mirror Knight and the duelling arenas bo
    rides in every heartbeat and nothing reads it) is unused; and the Blue Sentinel tier window is
    disputed — the code uses 5/4 (`matchmaking.go:631`), sources split between 5/4 and 7/6, and the
    window is untested live (`tasks/remaining-features.md`, "Confidence in the numbers").
-3. **Derive each bell's audible areas from the client binary** rather than walking every map, then set `bellRegions` (`bell.go:299-302`) per bell from that set (`tasks/bell-broadcast.md`). The partial walk with the unfiltered test toll (`DSO_BELL_TEST_SECONDS=45`) heard it in Lost Bastille (area 10160000, activity area 101670, reached from Forest of Fallen Giants) and not in Forest of Fallen Giants (10100000) over two tolls; both match `bellRegions`. Lost Bastille reports area 10160000, previously recorded only for the Servants' Quarters bonfire. Known audible so far: Belfry Luna, Iron Keep/Belfry Sol, Sinner's Rise and Lost Bastille.
+3. **Bell toll recipients: done 2026-12-21.** Derived from the client binary: a toll goes to players whose reported position is within the bell sphere's radius + 129 of its centre (Luna 189, Sol 479; `bellrange.go`, `tasks/bell-broadcast.md`). The area filter `bellRegions` is removed. `DSO_BELL_BROADCAST` selects distance, everyone or disabled.
 4. **Probe the four unidentified opcodes with `0x038C`.** Send it once with short periods and watch the
    log for `game: no handler, not replying` on `0x0387`/`0x0388`/`0x038A`/`0x0390`
    (`tasks/remaining-opcodes.md` §C). The v1.10 warp-screen population hint is not one of them: it is

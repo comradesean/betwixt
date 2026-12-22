@@ -5,7 +5,6 @@ import (
 	"os"
 	"sort"
 	"strconv"
-	"strings"
 
 	"google.golang.org/protobuf/proto"
 
@@ -61,6 +60,12 @@ type matchProfile struct {
 	// standing in, so requiring cell equality would enforce a restriction the
 	// game does not have.
 	onlineArea uint32
+
+	// position is the character's x/y/z from PlayerLocation, in the
+	// coordinates of the map onlineArea names. The bell toll's distance check
+	// uses it (bellrange.go). hasPosition is false until a heartbeat carries one.
+	position    [3]float32
+	hasPosition bool
 
 	sittingAtBonfire bool
 
@@ -190,6 +195,10 @@ func (p *matchProfile) applyStatus(blob []byte) {
 		}
 		if loc.OnlineAreaId != nil {
 			p.onlineArea = *loc.OnlineAreaId
+		}
+		if v := loc.GetPosition(); v != nil {
+			p.position = [3]float32{v.GetX(), v.GetY(), v.GetZ()}
+			p.hasPosition = true
 		}
 	}
 	if st := all.GetStatsInfo(); st != nil {
@@ -392,11 +401,7 @@ var (
 	// unmapped cell" warning is how the next one gets found — the request is
 	// served either way, so the cost of a gap is a log line rather than a
 	// covenant that quietly does nothing.
-	//
-	// Overridable at runtime with DSO_BELL_KEEPER_CELLS — a comma-separated list
-	// REPLACING this set — so a cell can be added from play without a rebuild.
-	// Same idea as DSO_BELL_REGION_<mapid> for the toll broadcast, which is a
-	// different filter on different ids; see bellRegions in bell.go.
+
 	bellKeeperCells = map[uint32]bool{
 		// DSO PS3 capture, from a Bell Keeper summon that worked.
 		101640: true, // Belfry Luna zone
@@ -434,19 +439,9 @@ var (
 // isBellKeeperCell reports whether a cell is somewhere a Bell Keeper trespasser
 // can be summoned into.
 //
-// DSO_BELL_KEEPER_CELLS replaces the built-in set entirely, so a cell found by
-// play can be added without a rebuild — the map is hand-built and known
-// incomplete. An unmapped cell logs a warning naming the id; the request is
-// served either way (see visitor.go).
+// The map is hand-built and known incomplete. An unmapped cell logs a warning
+// naming the id; the request is served either way (see visitor.go).
 func isBellKeeperCell(cell uint32) bool {
-	if raw := os.Getenv("DSO_BELL_KEEPER_CELLS"); raw != "" {
-		for _, f := range strings.Split(raw, ",") {
-			if v, err := strconv.ParseUint(strings.TrimSpace(f), 10, 32); err == nil && uint32(v) == cell {
-				return true
-			}
-		}
-		return false
-	}
 	return bellKeeperCells[cell]
 }
 
@@ -638,9 +633,8 @@ var visitorTierWindows = map[ds2pb.VisitorType]tierWindow{
 // and the server discards it.
 //
 // PlayerLocation carries `position` as a Vector of three floats, in every status
-// heartbeat, and applyStatus reads only online_area_id and
-// online_activity_area_id from that message. So the server has every player's
-// x/y/z and does nothing with it.
+// heartbeat. applyStatus stores it, but only the bell toll's distance check
+// uses it (bellrange.go); matchmaking does not.
 //
 // Two readings, and this does not distinguish them:
 //

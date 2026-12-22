@@ -158,9 +158,9 @@ Not opcodes to build — live tests and open questions.
 5. **Physical distance in auto-summon range**, and **the places the covenant icon does not glow** —
    both believed real from play, both unmeasured. See `tasks/remaining-features.md`.
 6. **The bell toll's reach beyond the belfry maps.** A toll does not cross between Belfry Luna and
-   Belfry Sol (0 of 6, `tasks/bell-broadcast.md`); the server sends each toll to its own belfry map
-   only (`bell.go:313-316`). Unknown: whether FromSoftware also sent it to other maps whose script
-   plays a bell, such as Sinner's Rise (`10170000`). A partial walk on 2026-12-21 with an unfiltered test toll heard it in Lost Bastille (area `10160000`) and not in Forest of Fallen Giants (`10100000`), both matching `bellRegions`. Next: derive each belfry's audible areas from the client binary instead of walking.
+   Belfry Sol (0 of 6, `tasks/bell-broadcast.md`); since 2026-12-21 the server sends each toll by
+   distance from the bell (`bellrange.go`), not by map. Unknown: whether FromSoftware also sent it to other maps whose script
+   plays a bell, such as Sinner's Rise (`10170000`). A partial walk on 2026-12-21 with an unfiltered test toll heard it in Lost Bastille (area `10160000`) and not in Forest of Fallen Giants (`10100000`), both matching `bellRegions`. Done 2026-12-21: replaced by the distance rule from the client binary.
 
 ---
 

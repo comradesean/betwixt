@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -17,9 +16,9 @@ import (
 //
 // Two directions meet here. Inbound, 0x03EE arrives when a Bell Keeper beats the
 // host and the bell tolls; outbound, 0x03EF is the server telling other clients
-// to play the toll. The region filter in between is load-bearing rather than an
-// optimisation — the client cannot tell which bell rang, so a Luna toll delivered
-// to someone standing in Sol plays Sol's bell. See bellregion_test.go.
+// to play the toll. Who is sent it is decided by distance from the bell rung
+// (bellrange.go): the client cannot tell which bell rang, so a Luna toll
+// delivered to someone standing in Sol plays Sol's bell.
 //
 // The synthetic toll at the bottom of this file exists to prove the outbound
 // path works at all, and is the only way to test 0x03EF without a live duel.
@@ -242,102 +241,6 @@ func (s *Service) handleNotifyRingBell(log *slog.Logger, cs *clientSession, payl
 // field 4 = empty still played, in a map the listener was not in. That matches
 // the consumer resolved at the dispatch bctrl (v1.10 0x15D0924, v1.00
 // 0x15667DC; see above), which never reads the payload.
-//
-// bellRegions maps a ringing belfry's map id to the areas its toll reaches.
-//
-// ONLY CONFIRMED ENTRIES BELONG HERE. Each one should be traceable to something
-// observed, because a wrong entry either silences a bell or rings the wrong one,
-// and both are worse than an honest gap.
-//
-//   - THE FILTER IS REQUIRED, CONFIRMED BY EXPERIMENT 2026-08-08. An UNFILTERED
-//     synthetic toll claiming map 10160000 (Belfry Luna) was sent to a client
-//     that then walked from Luna cells into Belfry Sol (101910) — and it rang
-//     there too. The client does NOT mute on field 3. So a toll delivered to the
-//     wrong map rings the WRONG BELL, and this table is load-bearing rather than
-//     an optimisation.
-//
-//   - ~~Belfry Luna (10160000) -> Lost Bastille (10140000)~~ REMOVED 2026-08-08.
-//     The only support for it was that same synthetic toll being heard "in the
-//     Lost Bastille" — but the synthetic path sends to EVERYONE regardless of
-//     location, so hearing it there shows only that the map's script asks
-//     IsBellRung(), never that FromSoftware would have targeted it. The
-//     observation cannot support the entry it was cited for.
-//
-//     Nor do the PC captures: the listener who heard Luna tolls from "Lost
-//     Bastille" was at the Servants' Quarters bonfire, which reports 10160000 —
-//     the SAME map as the bell. No client was ever in 10140000 at all.
-//
-//     Dropped rather than kept on the project's own stated principle: a false
-//     positive rings the wrong bell, which players notice, while a false
-//     negative costs one person one toll. Re-add it if a client standing in
-//     10140000 is ever shown to receive a Luna toll from FromSoftware.
-//
-//   - Belfry Sol -> Iron Keep needs NO extra entry: 10190000 IS Iron Keep, with
-//     Belfry Sol inside it. CONFIRMED from live captures — a player at the
-//     Threshold Bridge bonfire (activity cell 101950, ~200 units from cell
-//     101910) received three Belfry Sol tolls, all while reporting map
-//     10190000.
-//
-// A belfry always reaches itself.
-//
-// CONFIRMED 2026-08-08 that a belfry does NOT reach the OTHER belfry. Across
-// three capture batches, a machine standing in one belfry's map heard the other
-// belfry's bell 0 times out of 6, while machines in the bell's own map heard it
-// 27 times out of 29.
-//
-// The decisive case was set up deliberately: a client parked at the SERVANTS'
-// QUARTERS bonfire in Lost Bastille (area 10160000, position -184.4, 7.2, 534),
-// while the player died on the other client in Iron Keep and let the invader
-// pull the lever. Two Sol rings went out at 04:39:42 and 04:39:54 and NO 0x03EF
-// was delivered to anyone at all -- the listener's position is pinned unmoved
-// both before and 74s after. So keeping these two entries separate is right, and
-// note that 10160000 covers Servants' Quarters as well as the belfry above it.
-//
-// Region membership is overridable at runtime via DSO_BELL_REGION_<mapid>, a
-// comma-separated list of area ids, so a gap can be filled from evidence without
-// a rebuild.
-var bellRegions = map[uint32][]uint32{
-	10160000: {10160000}, // Belfry Luna + Servants' Quarters (same area id)
-	10190000: {10190000}, // Iron Keep, Belfry Sol inside it
-}
-
-// bellReaches reports whether a toll from ringMap should go to a player in area.
-//
-// An unknown area (0, profile not yet received) is NOT sent to. That is the
-// deliberate choice: a false positive rings the wrong bell, which players notice,
-// while a false negative costs one person one toll. The previous code failed open
-// here for the opposite reason, which was defensible when the filter was believed
-// to be a pure optimisation. It is not one.
-func bellReaches(ringMap, area uint32) bool {
-	if area == 0 {
-		return false
-	}
-	for _, m := range bellRegionFor(ringMap) {
-		if m == area {
-			return true
-		}
-	}
-	return false
-}
-
-func bellRegionFor(ringMap uint32) []uint32 {
-	if raw := os.Getenv(fmt.Sprintf("DSO_BELL_REGION_%d", ringMap)); raw != "" {
-		var out []uint32
-		for _, f := range strings.Split(raw, ",") {
-			if v, err := strconv.ParseUint(strings.TrimSpace(f), 10, 32); err == nil {
-				out = append(out, uint32(v))
-			}
-		}
-		if len(out) > 0 {
-			return out
-		}
-	}
-	if r, ok := bellRegions[ringMap]; ok {
-		return r
-	}
-	// Unknown belfry: reach only itself. Conservative on purpose.
-	return []uint32{ringMap}
-}
 
 // Sent to everyone EXCEPT the sender of the 0x03EE.
 //
@@ -347,7 +250,8 @@ func bellRegionFor(ringMap uint32) []uint32 {
 // anyone else standing in the area. Their own client already played the bell
 // locally, and a relay would give them a second one.
 func (s *Service) broadcastBellToll(log *slog.Logger, from *clientSession, mapID uint32) {
-	if !bellBroadcastEnabled() {
+	mode := bellBroadcast()
+	if mode == bellBroadcastDisabled {
 		return
 	}
 	// FIELD ASSIGNMENT TAKEN FROM REAL CAPTURES (2026-08-07).
@@ -389,56 +293,20 @@ func (s *Service) broadcastBellToll(log *slog.Logger, from *clientSession, mapID
 		return
 	}
 
-	// Only send to players in the map the bell is in.
-	//
-	// The saving is real but the REASON is not what it first appeared. The
-	// client does not filter on field 2 — it does not read the message body at
-	// all. A toll sets a boolean latch, and only the script in a belfry map ever
-	// asks whether that latch is set. So a player elsewhere hears nothing
-	// because their script never asks, not because the message named a map they
-	// were not in.
-	//
-	// Either way the packet is wasted on them, so it is still worth not sending.
-	// But note this filter is a PROXY: it works because the server's idea of a player's
-	// area matches the map whose script would poll. If those ever disagree, a
-	// player could miss a bell they should have heard.
-	//
-	// Worth trimming rather than shrugging at: a push to every session is the
-	// same shape as the burst that killed a session earlier — four large replies
-	// at once overran a client's receive window. This is a small message, but
-	// "broadcast to everyone" scales with player count for no benefit.
-	//
-	// FAILS OPEN on an unknown location. A player whose profile has not arrived
-	// yet has onlineArea 0 and still gets the toll: the client will discard it if
-	// they are elsewhere, so a false positive costs one small packet, while a
-	// false negative would silence a bell someone should have heard.
-	var sent, skipped int
+	// Who is sent it: bellRecipient (bellrange.go). Without a filter the WRONG
+	// BELL RINGS: the push sets a latch and whichever belfry map is loaded
+	// plays its own bell, so a Luna toll delivered in Belfry Sol plays Sol's
+	// bell (seen on PS3, 2026-08-08). DSO_BELL_BROADCAST=everyone turns the filter
+	// off for testing.
+	counts := map[string]int{}
+	var sent int
 	for _, other := range s.sessions {
 		if !other.identified() || other.playerID == from.playerID {
 			continue
 		}
-		// REGIONAL FILTER. Not an optimisation — without it the WRONG BELL RINGS.
-		//
-		// The client cannot tell which bell rang: the push sets a boolean latch,
-		// and whichever belfry map is loaded plays its own bell. So a Luna toll
-		// delivered to someone standing in Belfry Sol makes them hear SOL. That
-		// is not hypothetical — with filtering off on PS3, a player in Iron Keep
-		// heard Belfry Sol's bell from a toll carrying Belfry Luna's map.
-		//
-		// The history here is worth keeping, because both previous versions were
-		// wrong in opposite directions:
-		//
-		//  1. Filter to the ringing bell's map exactly. Too narrow — a capture of
-		//     FromSoftware's live server shows a player in Lost Bastille (m10_14)
-		//     receiving a toll for Belfry Luna (m10_16). This dropped it.
-		//  2. No filter at all. Too wide — it reintroduces the wrong-bell bug
-		//     above, which is a visible defect rather than a missing packet.
-		//
-		// The rule is REGIONAL: a toll reaches the belfry's surrounding region.
-		// bellRegions holds what is actually established; anything not in it is
-		// not guessed at.
-		if !bellReaches(mapID, other.profile.onlineArea) {
-			skipped++
+		ok, why := bellRecipient(mode, mapID, &other.profile)
+		counts[why]++
+		if !ok {
 			continue
 		}
 		other.conn.SendPush(body)
@@ -447,7 +315,7 @@ func (s *Service) broadcastBellToll(log *slog.Logger, from *clientSession, mapID
 	log.Info("broadcast bell toll",
 		"reporting_host_player_id", from.playerID, "map_id", mapID,
 		"push_id", fmt.Sprintf("%#04x", int(ds2pb.PushMessageId_PushID_PushRequestNotifyRingBell)),
-		"recipients", sent, "skipped_out_of_region", skipped,
+		"mode", mode.String(), "recipients", sent, "by_reason", counts,
 		"payload_bytes", len(body))
 }
 
@@ -461,11 +329,14 @@ func (s *Service) broadcastBellToll(log *slog.Logger, from *clientSession, mapID
 // server-generated toll with nobody ringing anything anywhere is the only clean
 // test of whether 0x03EF does anything on the receiving end.
 //
-// Off unless explicitly set. Sends to every player, since there is no reporting host to
-// exclude.
+// Off unless explicitly set. DSO_BELL_TEST_BELFRY picks the bell it rings, and
+// DSO_BELL_BROADCAST picks who is sent it, as for a real ring: distance tests
+// the range rule, everyone sends it to every player. Nobody is excluded, since there is no
+// reporting host.
 func (s *Service) maybeSendTestBellToll(log *slog.Logger) {
 	every := testBellInterval()
-	if every <= 0 || !bellBroadcastEnabled() {
+	mode := bellBroadcast()
+	if every <= 0 || mode == bellBroadcastDisabled {
 		return
 	}
 	if !s.lastTestBell.IsZero() && time.Since(s.lastTestBell) < every {
@@ -473,7 +344,7 @@ func (s *Service) maybeSendTestBellToll(log *slog.Logger) {
 	}
 	s.lastTestBell = time.Now()
 
-	mapID := testBellMapID()
+	mapID := testBellBelfry()
 
 	body, err := proto.Marshal(&ds2pb.PushRequestNotifyRingBell{
 		PushMessageId: ds2pb.PushMessageId_PushID_PushRequestNotifyRingBell.Enum(),
@@ -491,7 +362,7 @@ func (s *Service) maybeSendTestBellToll(log *slog.Logger) {
 		// 10190000. This used to send 101640, a CELL id, from a period when
 		// field 2 was believed to be the map and field 3 unknown. Both readings
 		// were wrong; the code that sends real tolls was already right.
-		Field_3: proto.Uint32(uint32(mapID)),
+		Field_3: proto.Uint32(mapID),
 
 		// Empty in all 27 captured tolls, mirroring the empty field 2 of the
 		// 0x03EE that provokes them.
@@ -500,45 +371,39 @@ func (s *Service) maybeSendTestBellToll(log *slog.Logger) {
 	if err != nil {
 		return
 	}
-	// Sends to EVERYONE, unlike the real relay, and deliberately so: broadcasting
-	// regardless of location is what makes the client's own map filter
-	// observable. A player roams, hears the toll only in the map this names, and
-	// that is the experiment. Adding the location filter here would quietly
-	// destroy it.
+	counts := map[string]int{}
 	var sent int
 	for _, other := range s.sessions {
 		if !other.identified() {
 			continue
 		}
+		ok, why := bellRecipient(mode, mapID, &other.profile)
+		counts[why]++
+		// One line per player, so a walk can be matched against what was
+		// heard: where the server thought they were, and how far that is.
+		attrs := []any{"player_id", other.playerID, "sent", ok, "reason", why,
+			"area", other.profile.onlineArea}
+		if other.profile.hasPosition {
+			p := other.profile.position
+			attrs = append(attrs, "x", p[0], "y", p[1], "z", p[2])
+			if e, known := bellEmitters[mapID]; known {
+				audible, d := e.audibleFrom(p[0], p[1], p[2])
+				attrs = append(attrs, "emitter", e.name, "distance_from_sphere", d,
+					"audible_by_distance", audible)
+			}
+		}
+		log.Info("TEST bell toll recipient", attrs...)
+		if !ok {
+			continue
+		}
 		other.conn.SendPush(body)
 		sent++
 	}
-	if sent > 0 {
-		// No skipped count here on purpose: the old line logged
-		// skipped_out_of_region, which is now permanently 0 and would read as
-		// evidence that a filter ran. Nothing is filtered on this path.
-		log.Info("TEST bell toll sent with no bell rung anywhere — UNFILTERED, every session",
-			"recipients", sent, "claimed_map_id", mapID, "reporting_host", 0)
+	if len(counts) > 0 {
+		log.Info("TEST bell toll sent with no bell rung anywhere",
+			"claimed_map_id", mapID, "mode", mode.String(),
+			"recipients", sent, "by_reason", counts, "reporting_host", 0)
 	}
-}
-
-// testBellMapID is the belfry a synthetic toll claims to come from.
-//
-// Configurable because the experiment it exists for is "walk somewhere and see
-// whether a bell sounds", and that has to be run once per belfry. Belfry Luna by
-// default; 10190000 is Iron Keep, which contains Belfry Sol.
-//
-// NOTE this does not change WHO the toll is sent to. The test path deliberately
-// sends to everyone regardless of location — see the comment at the send loop —
-// so what this selects is what the message SAYS, which is the client-side half
-// of the question.
-func testBellMapID() uint64 {
-	if v := os.Getenv("DSO_BELL_TEST_MAP"); v != "" {
-		if n, err := strconv.ParseUint(v, 10, 32); err == nil && n > 0 {
-			return n
-		}
-	}
-	return 10160000 // Belfry Luna
 }
 
 func testBellInterval() time.Duration {
@@ -547,15 +412,4 @@ func testBellInterval() time.Duration {
 		return 0
 	}
 	return time.Duration(n) * time.Second
-}
-
-// bellBroadcastEnabled gates the relay. Defaults ON: this is confirmed working
-// in game, and it reproduces a behaviour players remember. Set to 0 to silence.
-func bellBroadcastEnabled() bool {
-	v := os.Getenv("DSO_BELL_BROADCAST")
-	if v == "" {
-		return true
-	}
-	on, err := strconv.ParseBool(v)
-	return err != nil || on
 }

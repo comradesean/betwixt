@@ -411,10 +411,10 @@ somebody.
 > | | **Who HEARS a rung bell** | **Who is a Bell Keeper trespasser** |
 > |---|---|---|
 > | Feature | the belfry bell toll, `0x03EF` | the Bell Keeper auto-summon, `0x03D5` |
-> | Map | `bellRegions`, `bell.go` | `bellKeeperCells`, `matchmaking.go` |
-> | Id space | **area** ids, 8 digits — `10160000` | **cell** ids, 6 digits — `101640` |
+> | Map | `bellEmitters` and `bellRegions`, `bellrange.go` | `bellKeeperCells`, `matchmaking.go` |
+> | Id space | positions (`distance`) or **area** ids, 8 digits — `10160000` (`region`) | **cell** ids, 6 digits — `101640` |
 > | Behaviour | a real gate, deliberately fails **closed** | **diagnostic only**, gates nothing |
-> | Override | `DSO_BELL_REGION_<mapid>` | `DSO_BELL_KEEPER_CELLS` |
+> | Override | `DSO_BELL_BROADCAST` | none (edit the map) |
 > | Write-up | `tasks/bell-broadcast.md` | this section, and §13 |
 >
 > **The toll filter is required (confirmed 2026-08-08).** An unfiltered synthetic toll claiming
@@ -930,7 +930,9 @@ set a persistent world-state flag.
 **Status in Lands Betwixt Reborn: Working.** `bell.go`. Both directions confirmed live 2026-08-06
 (a muted non-participant heard the bell); the recipient filter proven required 2026-08-08. The
 handler parses the payload, logs the ring, and rebroadcasts the toll as `0x03EF` to players whose
-area is the ringing belfry's map (`bellRegions`, `bell.go:299`). Full write-up:
+position is in earshot of the bell (`DSO_BELL_BROADCAST=distance`, the default), or whose area
+is the belfry's map (`region`: Luna 10160000, Sol 10190000) (`bellrange.go`: within the bell sphere's radius + 129 of its centre, Luna 189,
+Sol 479, from the client's own rule). `DSO_BELL_BROADCAST=everyone` sends to every player instead. Full write-up:
 `tasks/bell-broadcast.md`.
 
 **Notes**

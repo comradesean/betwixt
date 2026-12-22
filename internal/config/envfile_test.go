@@ -97,8 +97,8 @@ func TestExampleFileParses(t *testing.T) {
 // TestEnvFileInlineComment pins the fix for a value that parsed as garbage and
 // then silently fell back to a default.
 //
-// `DSO_BELL_TEST_MAP=10190000  # Belfry Sol` used to set the value to
-// "10190000  # Belfry Sol". Every numeric parse of that fails, so the caller
+// `DSO_BELL_TEST_SECONDS=45  # odd interval` used to set the value to
+// "45  # odd interval". Every numeric parse of that fails, so the caller
 // used its default and the operator saw no error at all.
 func TestEnvFileInlineComment(t *testing.T) {
 	dir := t.TempDir()

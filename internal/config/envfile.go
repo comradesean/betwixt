@@ -62,8 +62,8 @@ func LoadEnvFile(path string) error {
 		}
 		// Strip a trailing ` # comment` from UNQUOTED values.
 		//
-		// Without this, `DSO_BELL_TEST_MAP=10190000  # Belfry Sol` sets the value
-		// to "10190000  # Belfry Sol", every numeric parse of it fails, and the
+		// Without this, `DSO_BELL_TEST_SECONDS=45  # odd interval` sets the value
+		// to "45  # odd interval", every numeric parse of it fails, and the
 		// code silently falls back to its default — a wrong value with no error
 		// anywhere.
 		//

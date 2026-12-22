@@ -3,13 +3,14 @@
 > **This file is about the BELL TOLL — who hears a bell that has been rung.** It is not about the
 > Bell Keeper covenant, which is a different feature with a confusingly similar name: that is the
 > auto-summon that pulls a grey spirit into a trespasser's world, and it lives in
-> `docs/features.md` §6. This file's filter works on **area** ids (`bellRegions`, `bell.go`);
+> `docs/features.md` §6. This file's filter works on **positions** (`bellEmitters`, `bellrange.go`);
 > the covenant's works on **cell** ids (`bellKeeperCells`, `matchmaking.go`). Conflating the two
 > has already caused one wrong change.
 
-**Status: working end to end.** A toll never crosses between the two belfries, and the server
-filter enforces that. Unknown: whether FromSoftware sent tolls to other maps whose script plays
-a bell (Sinner's Rise). The plan is to derive each belfry's audible areas from the client binary and set `bellRegions` per bell from that ("THE FILTER IS REQUIRED" below). CONFIRMED means observed on the wire, read out of the executable, or
+**Status: working end to end.** Since 2026-12-21 the server sends a toll only to players whose
+reported position is in earshot of the bell rung, by the client's own rule (radius + 129 from
+the bell sphere's centre; "Who can hear it" below). The area-based filter (`bellRegions`)
+is kept as `DSO_BELL_BROADCAST=region`; its `DSO_BELL_REGION_<mapid>` override was removed. CONFIRMED means observed on the wire, read out of the executable, or
 verified in game.
 
 ---
@@ -356,16 +357,25 @@ pointer-to-member thunk at `0x68BCC8` and thence the real handler:
 | `IsBellRung` (notifier `vt+0x90`) | `0x6E0228` | `0x6A83D8` |
 | `ClearBellRung` (notifier `vt+0x94`) | `0x6E0248` | `0x6A83F8` |
 
-That consumer takes the payload pointer and its size as arguments and **never references
-either**, verified across the whole function in both builds. Its entire effect is:
+Re-read 2026-12-21 in both builds (v1.00 `EBOOT.elf` from the disc, v1.10 from
+`dev_hdd0/game/BLUS41045`): the consumer's first instruction is `cmpwi r4,0`, and when `r4`
+is non-zero it returns without setting the latch. It never reads `r5`/`r6` or any payload
+bytes. `r4` is most likely a status code, 0 on a normal delivery, since a pointer or a
+non-empty size there would mean the bell never rings. Apart from that test, its entire
+effect is:
 
 ```
 this->0x10 = 1        // a boolean latch
 ```
 
-A per-frame poll does TestAndClear and forwards it; the script in the loaded map asks
-`IsBellRung()`. **So every field of the push is inert on PS3.** Field 1 is not read by the
-handler, fields 2, 3 and 4 are not read by the consumer.
+A per-frame update (`0x6ABD04` v1.00, a virtual taking the frame time) tests and clears the
+latch and, when set, writes 1 to a second flag at `+0x224`. `IsBellRung` reads that flag and
+`ClearBellRung` zeroes it. Nothing else writes 1 to it; the only other writers zero it (the
+constructor `0x6AC21C` and a virtual reset `0x6AC330`, vtable `0x1C26300` slot 5, whose
+callers are not yet found). **So the flag stays set until a script clears it or the reset
+runs.** If the reset does not run on map load, a toll received away from both belfries rings
+later, when a belfry map loads. Untested. **Every field of the push is inert on PS3.** Field
+1 is not read by the handler, fields 2, 3 and 4 are not read by the consumer.
 
 Tested rather than assumed: field 3 was set to Belfry Luna's cell (`101640`) instead of the
 literal `0`, and nothing changed.
@@ -380,6 +390,116 @@ literal `0`, and nothing changed.
 - **The client's own packet is sufficient to identify the bell.** The two belfries are in
   different maps (Luna `10160000`, Sol `10190000`), one belfry each, so the map id in
   `0x03EE` is unambiguous. No finer location is needed.
+
+## Who can hear it: the scripts and the sound data (2026-12-21)
+
+Read from the PS3 disc data (`BLUS41045` `GameData.bhd/bdt`, `sound/`) and both EBOOTs.
+Addresses are v1.10 unless marked.
+
+### The scripts
+
+- Only `event_m10_16_00_00.esd` (Luna) and `event_m10_19_00_00.esd` (Sol) play the bell.
+  A third file that contains the value 140611, `event_m20_21_00_00.esd`, holds it as one of a
+  run of consecutive state ids (140600, 140609, 140611, 140613…), not as a command.
+- **140611 is not a bell check.** Parsed structurally, it is a bank-1 command used beside
+  `140601` and `140651`, and the script then waits on `f140001(n)`. The `f140001` handler
+  (`0xA12D88`) asks a timer manager about slot `n`, so these are timer commands. An earlier
+  note called 140611 the `IsBellRung` condition; that was wrong.
+- The bell event is group 4010 in Luna and group 10010 in Sol. Each calls a subroutine group
+  with `(region, 1, 1, 1)`: Luna region 12000, Sol region 10010. The subroutine waits on a
+  timer, then plays the region's sound three times with `131201(region)`, waiting on `f3()`
+  between plays. **Nothing in either script tests the toll flag or a distance.** Native code
+  must start the event when the flag is set; that code is not yet found.
+- `131201` (`0xA17184`) resolves the region and calls `0xA42288` →
+  `0x936C60` → `0x931840`, which starts the sound objects the map created for that region
+  (`0x931210`). No distance test on that path.
+
+### The sound
+
+- The bell is FMOD event **`a009601111`** (the MSB sound id 9601111 with an `a` prefix),
+  playing wave `o009601100`. It exists only in the `frpg2_m1016` and `frpg2_m1019` banks.
+  **The `frpg2_m1017` bank has no bell event.**
+- The two copies are identical apart from a sound-definition index:
+
+| Field | Value |
+|---|---|
+| Mode | `0x04080010`: FMOD Ex `3D` `0x10`, `WORLDRELATIVE` `0x80000`, `CUSTOMROLLOFF` `0x4000000` |
+| 3D min / max distance (by position in the record, not confirmed by name) | 60 / 1500 |
+| User properties | `playDistance` 129.0, `stopDistance` 129.0, `returnType` 1, `mixerNum` 1, `mixerID_0` 1, `NoHDR` 1 |
+| Volume / pitch | 1.0 / −0.146 |
+| Effects on the event | FMOD Lowpass Simple, FMOD Flange; the bank defines a `(distance)` parameter |
+
+- **The engine reads `PlayDistance` and `StopDistance` by name** when it loads a sound bank
+  (`0xFA5458`). Per event it fills a 0x20-byte record: `+0` PlayDistance (200.0 when the
+  event and its group both lack it), `+4` StopDistance, `+8` and `+0xC` FMOD event
+  properties read by index (14 and 35), `+0x10` returnType, `+0x14` NoHDR.
+- **The cutoff, found.** Each frame `0xF9EF48` (per playing sound) takes up to 4 listener
+  positions (sound manager `0xF926F4()` `+0x420`: count at `+0x240`, slots of 0x70 bytes
+  from `+0x80`, position at slot `+0x30..+0x38`), computes the distance from the sound
+  object's position (`+0x10`, via vtable slot 22 `0xFABB60`, a plain 3D Euclidean distance)
+  to each, and keeps the **minimum** `d`. It passes `d` to `0xFA2FF8`, which reads the event's
+  record (`this+0x138`):
+  - not muted and `StopDistance < d` → calls the sound's vtable `+0x3C` and sets the muted
+    flag;
+  - muted and `d ≤ StopDistance` → clears the flag and resumes;
+  - muted and still `d > StopDistance` → calls `+0x3C` again.
+
+  For the bell, StopDistance is 129. **The client mutes the bell whenever the nearest listener
+  is more than 129 units from the sound's position, and plays it at 129 or closer.** Where
+  `+0` PlayDistance is used is not yet found; for the bell both are 129, so it does not
+  change the result. Inside 129, loudness follows FMOD's custom rolloff curve (not yet
+  parsed).
+- **The listener slots are filled outside the sound module;** the writer was not found. They
+  are taken to be the camera.
+- **The sound's position is not fixed:** for a sphere region it moves with the listener
+  ("The emitter", below).
+
+### The emitter
+
+One MSB region per belfry carries the bell (decoded from the EDGE-compressed `.msb`):
+
+| | Position | Shape | Sound | Region id |
+|---|---|---|---|---|
+| Luna (`m10_16_00_00.msb`) | (−176.736, 23.205, 510.902) | sphere r = 60 | 9601111 | 12000 |
+| Sol (`m10_19_00_00.msb`) | (−814, 216, 645) | sphere r = 350 | 9601111 | 10010 |
+
+`131201(region)` starts every sound instance registered under the region id
+(`0x931840`); each map has only one. The instance is built by `0x9314AC` from the region's
+shape byte: shape 0 (point) → mode 0, a fixed point at `+0x1C..+0x24`; **shape 2 (sphere) →
+mode 1**, the vector `(x, y, z, radius)` from `0x9060B8`; shape 5 (box) → mode 2. Both bell
+regions are shape 2.
+
+For mode 1, `0x931210` → `0xC3C704` creates a 0x110-byte sphere source (`0xFACDF4`,
+vtable `0x1CC06C8`) holding the sphere at `+0xC0`. Its distance method (vtable slot 22,
+`0xFACAF4`, the one `0xF9EF48` calls) first runs `0xFAC7AC` with the listener position P:
+
+- **P inside** (`|P−C|² < r²`): the emitter (`+0xD0`) is set to P, so the distance is 0.
+- **P outside**: `0xE1FF28` intersects the segment P→C with the sphere. The hit point, the
+  point of the surface nearest P, becomes the emitter, so the distance is `|P−C| − r`.
+
+**The bell is heard when `max(0, |P−C| − r) ≤ 129`, i.e. `|P−C| ≤ r + 129`:**
+
+| | Centre C | r | Audible to |
+|---|---|---|---|
+| Luna | (−176.736, 23.205, 510.902) | 60 | 189 |
+| Sol | (−814, 216, 645) | 350 | 479 |
+
+All of it is float32 on the client; at the edge the server's float64 result can differ only
+in the last bits, far below the camera offset.
+
+### Listener
+
+The listener is believed to be the camera. The server only receives the character's
+position (`PlayerLocation.position` in every status heartbeat), so a server-side rule has to
+use the character's position and accept the camera offset as error.
+
+### How it was read
+
+Scratch tools (not in the repo): an ESD parser for the PS3 big-endian short format, a
+decoder for the command-id switch, and FEV readers for the 4.45 `LGCY` event records and
+`STRR` string table. Event records start `flags(8), STRR name index, GUID, volume`; user
+properties are `count`, then `length-prefixed name, type (0 int, 1 float, 2 string), value`.
+The xoreos FEV1 reader was the guide to the record shape.
 
 ---
 
@@ -423,11 +543,10 @@ belfry's map.
 ```
 
 - The reporting host is excluded (`bell.go:433`).
-- A player whose area is still unknown (0) is not sent to (`bell.go:325-328`): a false positive rings
-  the wrong bell where players hear it; a false negative costs one person one toll.
-- Region membership is overridable without a rebuild via `DSO_BELL_REGION_<mapid>`, a
-  comma-separated list of area ids, e.g. `DSO_BELL_REGION_10190000=10190000,10170000` adds Sinner's
-  Rise to Belfry Sol's region (`bell.go:337-354`, `bellregion_test.go:57-60`).
+- A player who has not yet reported a position is not sent to: a false positive rings the wrong
+  bell where players hear it; a false negative costs one person one toll.
+- The area filter `bellRegions` is the `region` mode of `DSO_BELL_BROADCAST`. Its
+  `DSO_BELL_REGION_<mapid>` override was removed on 2026-12-21.
 
 Rejected alternatives:
 
@@ -483,22 +602,29 @@ the running client: `tools/keydump`, `dsotool verifykey`, `dsotool decodecap`
   unfiltered synthetic toll; no captured client was there when a real bell rang. The 2026-12-21 partial walk heard the toll in Lost Bastille (activity area `101670`, which reports area `10160000`) and not in Forest of Fallen Giants (`10100000`). Next: derive each belfry's audible areas from the client binary, then set `bellRegions` per bell.
 - **Two same-zone silences** in the first batch (09:12:16, 09:47:24), above.
 - **Whether the covenant matters.** No observation bears on it.
-- **Whether the polling script uses map or bell identity from its own local state.** That lives in
-  the event-script data, which the decompilation does not reach.
+- **Which native code starts the bell event** when the toll flag is set, and whether the flag
+  is reset on map load ("Who can hear it", above).
+- **Where `PlayDistance` is used.** The mute cutoff (`0xFA2FF8`, StopDistance) is found; for
+  the bell both are 129, so the rule does not depend on it.
 
 ### Settings
 
-Defaults from `dso.env.example:143,167,178`:
+From `dso.env.example`:
 
 ```
-DSO_BELL_BROADCAST=1          relay on
+DSO_BELL_BROADCAST=distance   who is sent a toll: distance (default), region, everyone or disabled
 DSO_BELL_TEST_SECONDS=0       synthetic toll interval in seconds; 0 = off
-DSO_BELL_TEST_MAP=10160000    map id the synthetic toll claims (10190000 = Belfry Sol)
-DSO_BELL_REGION_<mapid>=      optional region override, comma-separated area ids
+DSO_BELL_TEST_BELFRY=luna     bell the synthetic toll rings: luna or sol
 ```
 
-The synthetic toll goes to **every** session regardless of location (`bell.go:519-531`), so the
-client's own behaviour is observable; the real relay is filtered.
+Real rings and the synthetic toll use the same recipient rule (`bellRecipient`,
+`bellrange.go`). With `distance`, a player is sent a toll when their last reported position is
+within the bell sphere's radius + 129 of its centre (Luna 189, Sol 479). The area is not
+checked. A player with no position yet is not sent it. With `region`, a player is sent a toll
+when their area is the belfry's map (`bellRegions`: Luna 10160000, Sol 10190000); position is
+not checked, and an unknown area (0) is not sent to. With
+`everyone`, every connected player is sent it, which is the old unfiltered test. `disabled`
+sends no tolls.
 
 ---
 

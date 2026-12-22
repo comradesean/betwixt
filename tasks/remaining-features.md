@@ -511,12 +511,13 @@ wrong bell, so the server-side filter is required (`bell.go:265-270`).
 
 **A toll does not cross between Belfry Luna and Belfry Sol:** 0 of 6 deliveries to a client in the
 other belfry's map, 27 of 29 in the bell's own map, across three capture batches (`bell.go:297-300`).
-The server sends each toll only to players whose area is the ringing belfry's map (`bellRegions`,
-`bell.go:313-316`) and not to players whose area is still unknown (`bell.go:325-328`).
+Since 2026-12-21 the server sends each toll only to players whose reported position is in earshot
+of the bell, by the client's own rule (`bellrange.go`; Luna 189, Sol 479 from the centre). The
+area is not checked.
 
 **Open:** whether FromSoftware also sent tolls to other maps whose script plays a bell. Sinner's
 Rise (`10170000`) plays one for an unfiltered synthetic toll; no captured client was there when a
-real bell rang. A partial walk on 2026-12-21 heard the unfiltered toll in Lost Bastille (activity area `101670`, which reports area `10160000`) and not in Forest of Fallen Giants (`10100000`), both matching `bellRegions`. Next: derive each belfry's audible areas from the client binary, then set `bellRegions` per bell.
+real bell rang. A partial walk on 2026-12-21 heard the unfiltered toll in Lost Bastille (activity area `101670`, which reports area `10160000`) and not in Forest of Fallen Giants (`10100000`), both matching `bellRegions`. Done 2026-12-21: replaced by the distance rule from the client binary; `bellRegions` removed.
 
 ## 8. Server pushes — status
 
