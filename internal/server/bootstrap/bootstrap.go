@@ -74,7 +74,7 @@ func (s *Service) Serve(ctx context.Context) error {
 	if err != nil {
 		// Port 80 needs privilege. Log an actionable message but do NOT fail the
 		// whole server — login/auth should keep running.
-		s.log.Error("bootstrap http could not bind; run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80 (then restart)",
+		s.log.Error("bootstrap http could not bind; port 80 must be free and bindable (Linux: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80, then restart)",
 			"addr", addr, "err", err)
 		return nil
 	}

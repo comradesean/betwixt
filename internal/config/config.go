@@ -91,19 +91,14 @@ type Config struct {
 
 	// BreakInRejectPushID overrides the alias used for the rejection push.
 	//
-	// The client registers SIXTEEN aliases across 0x03B9-0x03C8 for four message
-	// types, in four groups of four (registration order):
+	// Zero keeps the per-mode default, breakInPushIDFor(mode, breakInRoleReject)
+	// in internal/server/game/breakin.go: 0x03BA for mode 0, 0x03BE for mode 1,
+	// 0x03C2 for mode 2. The client acts on 0x03BA: the invader's search ends
+	// at once with "Unable to find a world to invade". 0x03BC (role 3, no
+	// handler in the client) is ignored and the search runs to its own timeout.
 	//
-	//	group 1: 0x3BD 0x3BE 0x3C0 0x3BF
-	//	group 2: 0x3C1 0x3C2 0x3C4 0x3C3
-	//	group 3: 0x3B9 0x3BA 0x3BC 0x3BB   <- BreakInTarget, 0x3B9 confirmed live
-	//	group 4: 0x3C5 0x3C6 0x3C8 0x3C7
-	//
-	// Each group is four aliases of ONE type, so the reject push must lead one of
-	// groups 1, 2 or 4 — the candidates are 0x3BD, 0x3C1 and 0x3C5. Being
-	// configurable means all three can be tried in one session without a rebuild.
-	//
-	// Zero keeps the built-in default.
+	// Parsed as decimal only (envUint): 954 = 0x03BA, 956 = 0x03BC. A hex
+	// string fails to parse and the default is used.
 	BreakInRejectPushID uint64
 
 	// ManagementText is pushed to the client after login as a

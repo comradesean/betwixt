@@ -75,7 +75,7 @@ func (s *Service) Serve(ctx context.Context) error {
 	case err := <-errc:
 		// Port 53 needs privilege; make this non-fatal so the rest of the server
 		// keeps running.
-		s.log.Error("dns bind failed; port 53 needs privilege (sudo sysctl -w net.ipv4.ip_unprivileged_port_start=53)",
+		s.log.Error("dns bind failed; port 53 must be free and bindable (Linux: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=53; on Windows it is often held by svchost)",
 			"addr", addr, "err", err)
 		return nil
 	}

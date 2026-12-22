@@ -292,9 +292,9 @@ const debugPhantomTargetID = 1
 // for one mode. The shared callback re-derives the role from opcode-0x3B9 with
 // the bitmasks 0x1111 (target), 0x2222 (reject), 0x4444 (allow).
 //
-// Getting this wrong cost three live test cycles: 0x3BD, 0x3C1 and 0x3C5 were
-// tried as rejections and all ignored, because they are TARGET pushes for modes
-// 1, 2 and 3. An invader naturally discards those.
+// 0x3BD, 0x3C1 and 0x3C5 are TARGET pushes for modes 1, 2 and 3; an invader
+// ignores them as rejections. The mode-0 rejection 0x3BA is acted on by the
+// invader's client (live, 2026-12-21).
 //
 // mode is the BreakInType from the request: RedEyeOrb=0, BlueEyeOrb=2.
 const breakInPushBase = 0x03B9
