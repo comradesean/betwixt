@@ -103,7 +103,7 @@ Edit `dso.env`:
 | Setting | Value |
 |---|---|
 | `DSO_SERVER_ADVERTISE_ADDRESS` | The server machine's LAN IP, e.g. `192.168.1.50`. **Not** `127.0.0.1`. |
-| `DSO_DNS` | `0` for RPCS3 (RPCS3 redirects the hostnames itself, step 5). |
+| `DSO_DNS` | `0` for RPCS3 (RPCS3 redirects the hostnames itself, step 5). On Windows, UDP 53 is often held by the system (svchost, Internet Connection Sharing), so `1` may fail to bind there. |
 | `DSO_BOOTSTRAP_HTTP` | `1` |
 | `DSO_BOOTSTRAP_CALIBRATION_DIR` | `calibrations` |
 
@@ -194,7 +194,7 @@ Repeat steps 4 and 5 on the second machine. Both clients then see each other's m
 | `DSO_CALIBRATION_VERSION` | Serve another calibration in place of 0101, e.g. `0107`. The game checks only on a cold start from the XMB. |
 | `DSO_SCHEDULE_FILE` | Enable the Majula event chest and obelisk. `config/schedules/majula-events-schedule.json` reproduces the 2014 history. See [`docs/worn-writing.md`](docs/worn-writing.md). |
 | `DSO_EVENT_SCHEDULE_MODE` | `dates` matches the schedule against the wall clock; `rotation` loops it. |
-| `DSO_REGULATION_PUSH_VERSION_REQUIRED` | Version gate for the resource push; must equal the regulation version the client holds. `11500` is the value read from tested clients. |
+| `DSO_REGULATION_PUSH_VERSION_REQUIRED` | Version gate for the resource push that drives the chest and obelisk; must equal the version of the calibration the client has loaded, read from the title screen's "Calibrations X.YY": 1.01 → `10100`, 1.15 → `11500`. A wrong value makes the client ignore every push. |
 | `DSO_MANAGEMENT_TEXT` | Post-login banner text. Empty disables it. |
 | `DSO_MATCHMAKING_FILTERS` | Soul Memory, covenant and area filtering. On by default. |
 | `DSO_BELL_BROADCAST` | Relay belfry bell tolls to other players. On by default. |
@@ -209,7 +209,8 @@ Persistent state lives in `data/dso.db` (SQLite): blood messages, the death coun
 | Server logs `decrypt: crypto/rsa: decryption error`; the game hangs on login | The RSA patch is not applied. The patch is keyed to the executable hash, so check that the entry for the installed game version is enabled. |
 | The game says it cannot connect and stays offline | The bootstrap HTTP request failed: port 80 is not bound, the IP/Hosts switch is wrong, or the calibration files are missing. The server logs every bootstrap request. |
 | Login and auth succeed, then no game traffic arrives | `DSO_SERVER_ADVERTISE_ADDRESS` is not reachable from the client. |
-| Clients drop with `unknown or expired auth token` | The server restarted. Auth tokens are held in memory, so a restart drops every client. Return to the main menu and go online again. |
+| Clients drop with `unknown or expired auth token` | The server restarted. Auth tokens are held in memory, so a restart drops every client. For about 45 s after a restart, the client keeps retransmitting on its old connection and going online fails even though login and auth succeed; retrying during that window does not help. Return to the main menu and go online again after that; the next attempt connects. |
+| The game reports `failed to obtain calibrations` after the server logs only `contents_0101.bin` | The calibration RSA key patch is enabled, so the client rejects FromSoftware's signature. Enable only the login RSA key entry (step 4); the calibration key patch is only for self-signed calibrations (`tools/calibration/calibration.py`). |
 | A calibration other than 0101 does not apply | The game checks for a calibration only on a cold start from the XMB, and writes it only on a clean exit. 0114 crashes on a v1.00 install. |
 | Blood messages, signs or arena searches never complete | An earlier request is still unanswered; the client will not open other online menus until it gets a reply. Check the log for `game: no handler, not replying` or `game: message handler failed`. |
 

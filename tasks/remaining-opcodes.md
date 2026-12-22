@@ -35,6 +35,8 @@ Every named multiplayer mode has an implementation:
   Note the PC map is wrong here: it puts `RequestGetPlayerCharacterList` at `0x03A1`, which on PS3
   is `RequestGetMirrorKnightSignList`.
 
+  On PS3 `RequestGetPlayerCharacterList` is `0x03B5`. The server answers it since commit 487a1ea (it echoes the requested ids and returns the stored character data, or an empty blob). What makes the client send it is unknown: no PS3 client sent it in the 2026-12-21 session, and opening Player Info from the Champion's Tablet does not send it. The remaining candidate is inspecting another player's sign or phantom, which needs two clients.
+
 ---
 
 ## B. Pushes the server never sends — 1 opcode
@@ -120,7 +122,7 @@ discarded on all sixteen ids.
 
 **Earlier misreading:** `0x3BD`, `0x3C1` and `0x3C5` were each tested live as rejections and ignored,
 because they are TARGET pushes for modes 1/2/3. The original `breakInPushID + 1` = `0x3BA` was
-right all along for mode 0 — and is **still** untested. See §F.
+right all along for mode 0, and the invader's client acts on it (§F item 1).
 
 ---
 
@@ -147,11 +149,8 @@ also asserts every dispatched opcode appears as present in the PS3 map.
 
 Not opcodes to build — live tests and open questions.
 
-1. **A declined invasion.** `pushBreakInRejected` assumes the alias immediately after
-   `breakInPushID`, i.e. `0x3BA` for mode 0. Never tested. Minutes of play.
-2. **The chest and the obelisk landing in one login.** Both confirmed individually; the three
-   login pushes are now spaced apart because the applier accepts one entry per pass, but the client
-   side of that has not been watched.
+1. **A declined invasion.** `pushBreakInRejected` sends the alias immediately after `breakInPushID`, i.e. `0x3BA` for mode 0, and the invader's client acts on it. Test (2026-12-21, one client, `DSO_DEBUG_FORCE_BREAKIN_REJECT=1`, Cracked Red Eye Orb in Forest of Fallen Giants): the server listed a synthetic target, the client sent `RequestBreakInTarget` (`0x03D3`), the server pushed `0x03BA`, and "Unable to find a world to invade" appeared immediately (list to push in 66 ms). Control with `DSO_BREAKIN_REJECT_PUSH_ID=956` (`0x03BC`): the client kept "Searching for world to invade" for more than 22 s and showed the same message only at its own timeout. `DSO_BREAKIN_REJECT_PUSH_ID` is parsed base 10 only (`envUint`); a hex value falls back to the default. Remaining: whether a real host's client sends `RequestRejectBreakInTarget` (`0x03D4`) when it declines; needs two clients.
+2. **The chest and the obelisk landing in one login.** Confirmed 2026-12-21: the three login pushes (`regulation.fmg` at 0 s, `ItemLotParam2_SvrEvent.param` at 2 s, `OnlineEventParam.param` at 4 s) all applied in the same login, in four logins. The 2 s gap is sufficient.
 3. **`0x038C` as a probe for §C.**
 4. **`PushRequestRemoveVisitor` (`0x03CB`/`0x03CE`/`0x03D1` by mode) is never sent.** Telling a host their visitor left needs
    to know which host a departing player was in, and no visit session is tracked. The phantom clears
@@ -161,7 +160,7 @@ Not opcodes to build — live tests and open questions.
 6. **The bell toll's reach beyond the belfry maps.** A toll does not cross between Belfry Luna and
    Belfry Sol (0 of 6, `tasks/bell-broadcast.md`); the server sends each toll to its own belfry map
    only (`bell.go:313-316`). Unknown: whether FromSoftware also sent it to other maps whose script
-   plays a bell, such as Sinner's Rise (`10170000`).
+   plays a bell, such as Sinner's Rise (`10170000`). A partial walk on 2026-12-21 with an unfiltered test toll heard it in Lost Bastille (area `10160000`) and not in Forest of Fallen Giants (`10100000`), both matching `bellRegions`. Next: derive each belfry's audible areas from the client binary instead of walking.
 
 ---
 

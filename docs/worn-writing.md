@@ -105,7 +105,7 @@ plus a `text` field:
 The server builds the whole FMG around the text — there is no file to edit. `\n` starts a new
 line, since a JSON string cannot carry a real one.
 
-Two constraints:
+Three constraints:
 
 - **489 UTF-16 units.** The client's buffer for this resource is 1024 bytes and *neither* apply
   route compares the payload against it (`internal/server/game/obelisk.go:39-46`), so overrunning
@@ -116,8 +116,7 @@ Two constraints:
   there does not change the stone until the player leaves and comes back. The server pushes at
   login (the push delay is 0 and set in code, `internal/config/config.go:135,148-149`), which is
   the right order.
-- **A pushed text persists until a full game restart.** It stays in client memory after the
-  obelisk state ends (`config/schedules/majula-events-schedule.json`, `obelisk._note`).
+- **A later push replaces the text; only a game restart restores the stock text.** A second obelisk push in one game session replaces the first (Black Gulch text, then Iron Keep text, 2026-12-21), and a schedule boundary re-pushes the new state's text to a connected client. The server never pushes the stock worn-letters text, so when no state matches, the last pushed text stays in client memory until a full game restart (`config/schedules/majula-events-schedule.json`, `obelisk._note`). The stone copies its text at map load, so a change shows after warping out and back or reloading the area.
 
 The event chest carries the same caveat: its arm method may only fire at map load, so a fresh
 push does not refresh a player already standing in the room; the player must leave and return.

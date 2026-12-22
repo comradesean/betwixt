@@ -9,7 +9,7 @@
 
 **Status: working end to end.** A toll never crosses between the two belfries, and the server
 filter enforces that. Unknown: whether FromSoftware sent tolls to other maps whose script plays
-a bell (Sinner's Rise). CONFIRMED means observed on the wire, read out of the executable, or
+a bell (Sinner's Rise). The plan is to derive each belfry's audible areas from the client binary and set `bellRegions` per bell from that ("THE FILTER IS REQUIRED" below). CONFIRMED means observed on the wire, read out of the executable, or
 verified in game.
 
 ---
@@ -178,9 +178,9 @@ map only, so a player in Sinner's Rise gets nothing from the server — while th
 played something. Whether FromSoftware sent it there is still unknown, and the PC captures cannot
 say: no client was ever in `10170000` when a bell rang.
 
-The remaining cheap experiment is the rest of that walk — Lost Bastille proper, Majula, Iron Keep's
-lower reaches — with the toll running, to get the complete client-side set. That sizes every region
-at once and costs one login.
+A partial walk on 2026-12-21 (`DSO_BELL_TEST_SECONDS=45`, unfiltered synthetic toll claiming Belfry Luna) heard the toll in Lost Bastille (area `10160000`, activity area `101670`, reached from Forest of Fallen Giants) and did not hear it in Forest of Fallen Giants (`10100000`) over two tolls. Both results match `bellRegions`. Lost Bastille at activity area `101670` reports area `10160000`, the same id as Belfry Luna; before this only the Servants' Quarters bonfire was recorded under that id. Under the current rule a player there already receives Luna tolls (`bellReaches`).
+
+The walk was stopped there. The plan is to derive each belfry's audible areas from the client binary (which maps' scripts play the toll for which bell) instead of walking, then set `bellRegions` per bell from that.
 
 ### `10140000` REMOVED from Belfry Luna's region
 
@@ -480,7 +480,7 @@ the running client: `tools/keydump`, `dsotool verifykey`, `dsotool decodecap`
 ### Unknown
 
 - **Region width beyond the two belfry maps.** Sinner's Rise (`10170000`) plays a bell for an
-  unfiltered synthetic toll; no captured client was there when a real bell rang.
+  unfiltered synthetic toll; no captured client was there when a real bell rang. The 2026-12-21 partial walk heard the toll in Lost Bastille (activity area `101670`, which reports area `10160000`) and not in Forest of Fallen Giants (`10100000`). Next: derive each belfry's audible areas from the client binary, then set `bellRegions` per bell.
 - **Two same-zone silences** in the first batch (09:12:16, 09:47:24), above.
 - **Whether the covenant matters.** No observation bears on it.
 - **Whether the polling script uses map or bell identity from its own local state.** That lives in

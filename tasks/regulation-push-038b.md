@@ -299,9 +299,7 @@ regulation/build version. The proto now comments it `calibration_version_copy`
 identified from the corpus", `tasks/unknown-fields.md` §5.1, `tasks/wire-critical-flags.md` §7.
 So either field 18 is the calibration-version copy (the evidenced reading) or a second field
 nobody has identified carries the regulation version; no PS3 capture analysis of `PlayerStatus`
-exists either way. The working position does not depend on resolving it: the version to send
-(11500) was read from the holder with the debugger and is configured as
-`DSO_REGULATION_PUSH_VERSION_REQUIRED` (default 11500, `dso.env.example:68`). Do not build a recipe on the `0x03B8` lead until a PS3
+exists either way. The working position does not depend on resolving it: the version to send is the holder's `current_version`, the loaded calibration's version (11500 read with the debugger on a calibration 0114 client; 10100 on a "Calibrations 1.01" client), configured as `DSO_REGULATION_PUSH_VERSION_REQUIRED` (`dso.env.example:68` ships 11500, which fits only calibration 0114 clients). Do not build a recipe on the `0x03B8` lead until a PS3
 capture settles it.
 
 Hard constraints from the disassembly:
@@ -318,6 +316,7 @@ Hard constraints from the disassembly:
   applies across pushes, not just within one** — two pushes arriving in the same frame are appended
   to the same vector and only one survives. The server spaces consecutive pushes
   2 seconds apart, fixed in code, for exactly this reason.
+- Three pushes 2 s apart (`regulation.fmg` at 0 s, `ItemLotParam2_SvrEvent.param` at 2 s, `OnlineEventParam.param` at 4 s) all applied in the same login, observed in four logins on 2026-12-21. A schedule-boundary re-push of the same three to a connected client also applied without a relog (`tasks/majula-event-chest.md`, "Live results (2026-12-21)").
 - A `.fmg` payload is capped at **1024 bytes**.
 
 ## The param live test (manual push source, removed)
@@ -344,6 +343,8 @@ chest (object `10045510`, the pair-mate of the ordinary Soul Vessel one).
 **Result.** The chest gave a Torch: the applier's repository and the chest's are the same and
 `0x038B` works end to end, which closed OPEN items 1 and 2 below.
 
+The Torch (`60420000`) is the stock content of `ItemLotParam2_SvrEvent[10045500]`: this test pushed only the arm. Pushed prizes were first claimed on 2026-12-21, after commit 688a469 sized the pushed lot table to the client's calibration (`tasks/majula-event-chest.md`).
+
 Everything about this push fails **silently** on the client — wrong size, wrong path, wrong version,
 wrong repository all look identical from outside. A negative result therefore isolates nothing on its
 own; change one variable at a time.
@@ -356,8 +357,7 @@ Holder read after an FMG push with `version_required = 11500` and path `regulati
 +0x00  0x00002CED = 11501      <- was 11500; the applier wrote the pushed version_new
 ```
 
-**The entry passed the version check.** This confirms that `version_required` must equal the game's
-build version and that the applier writes field 1 into the holder as `0x770480` says.
+**The entry passed the version check.** This confirms that `version_required` must equal the holder's `current_version` (the loaded calibration's version) and that the applier writes field 1 into the holder as `0x770480` says.
 
 It does not confirm the FMG was replaced. `regulationEnglish.fmg` is the BND4 entry name, not the
 registered key; the lookup misses and the entry is skipped silently after the version write
@@ -379,12 +379,12 @@ strictly-greater-than-the-best-accepted-**within one pass** (`0x770438`, accumul
 and each push carries one entry, so the second rule never binds. Whether the holder survives a
 network logout (`0x7722A0` destroys it on teardown) is unchecked.
 
-## `current_version` is the client's build version (read by debugger)
+## `current_version` is the loaded calibration's version (read by debugger)
 
 **Read live from RPCS3 (2026-08-06).** `0x1E1D388` held `0x312813B0`; dumping the holder there:
 
 ```
-+0x00  0x00002CEC = 11500      <- current_version  (game build 1.15)
++0x00  0x00002CEC = 11500      <- current_version  (calibration 0114, "Calibrations 1.15")
 +0x04  0x00002C24 = 11300      <- second version-shaped field (1.13), unidentified
 +0x08  0x01CBADB8              <- vtable pointer (the mutex object)
 +0x28  allocator 0x30A00F1C
@@ -395,10 +395,7 @@ network logout (`0x7722A0` destroys it on teardown) is unchecked.
 
 Two things settled at once.
 
-**The version to send is 11500**, the game build number — 1.15, exactly as shown in the game's own
-menu. Not a calibration number, not the manifest's `Version` field (which is 1 in every published
-manifest and carries no information). Nothing in the protocol reports it, which is why three live
-tests sending `0` were rejected at the first comparison and looked identical to every other failure.
+**The version to send is the loaded calibration's version**, 11500 on this client. The holder is seeded from the loaded regulation at regulation load (`0x76C8D0` → `0x76E7E8`, `stw r11,0(singleton)`), and the value is the "Calibrations X.YY" number on the title screen, not the game build: this client showed "Calibrations 1.15" after calibration 0114 was served (11500), and a v1.00 client showing "Calibrations 1.01" accepted every push with 10100 on 2026-12-21 (obelisk text, chest arm, chest prize). The calibration stamps at BND4 `+24` are 0101/0104 `00010100`, 0107 `00010600`, 0110 `00010810`, 0114 `01001500`. It is not the manifest's `Version` field (which is 1 in every published manifest and carries no information). Nothing in the protocol reports it, which is why three live tests sending `0` were rejected at the first comparison and looked identical to every other failure. Operators set `DSO_REGULATION_PUSH_VERSION_REQUIRED` from the title screen: 1.01 → 10100, 1.15 → 11500.
 
 **The whole receive chain is CONFIRMED WORKING.** Capacity is `0x31288710 - 0x312878A0` = 3696 bytes
 = exactly **42 x 88**, the record stride. A 1.5x-growth vector reaches 42 via `...19, 28, 42` — which
@@ -587,19 +584,7 @@ These do not block a payload; they block disassembly of a *different* build.
 1. **Holder `+4 = 11300` is unidentified.** The 2026-08-06 debugger dump (above) shows a second
    version-shaped field, `+4 = 0x2C24 = 11300` (1.13). No reader or writer was found, nothing
    depends on it, and it was never revisited. It is recorded as **UNKNOWN**.
-2. **v1.10 vaddrs vs a 1.15 holder.** Every address in this file is a **v1.10** vaddr, yet the
-   holder's `+0` reads 11500 on a v1.15 client and the game's own menu shows 1.15. No doc explains
-   the relationship between the EBOOT/title-update version (1.10) and the "game build" number
-   (1.15 / 11500). Anyone disassembling a *different* build must re-derive every address here;
-   the recorded ones belong to v1.10 only.
-3. **Is 11500 the build version or the loaded regulation's version?** The holder is seeded from
-   the loaded regulation at regulation load (`0x76C8D0` → `0x76E7E8`, `stw r11,0(singleton)`),
-   and this file asserts 11500 is the game *build* number. Both readings fit the evidence seen
-   so far — the live calibration moves ended at "1.15" after serving 0114, whose stamp
-   `01001500` is numerically suggestive but unadjudicated, and no doc connects a calibration to a
-   build (`docs/regulation-format.md` §1 records that negative) — so the assertion stands but the
-   seeding sentence leaves the door open. The operative fact is unchanged either way: the holder
-   reads 11500 at boot on the test client, and `VERSION_REQUIRED` must equal it. Which reading holds is open.
+2. **Addresses are v1.10 only.** Every address in this file is a **v1.10** vaddr. The holder's 11500 on the test client and the menu's 1.15 are the "Calibrations" value of the loaded calibration 0114, not the EBOOT/title-update version, so they say nothing about which build the addresses fit (see "`current_version` is the loaded calibration's version"). Anyone disassembling a *different* build must re-derive every address here.
 
 ## CONFIRMED ON SCREEN — the obelisk reads what the server sends (2026-08-07)
 

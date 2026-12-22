@@ -1,20 +1,19 @@
 # The Majula event chest
 
-**Reproduced live 2026-08-06.** The chest reset visibly and handed over a
-Torch, the prize sitting in stock 0114's `ItemLotParam2_SvrEvent[10045500]`.
+**Armed live 2026-08-06; scheduled prizes claimed live 2026-12-21.** On 2026-08-06 the pushed `OnlineEventParam.param` armed the chest, which reset visibly and paid a Torch (`60420000`), the stock content of `ItemLotParam2_SvrEvent[10045500]`: that claim was the arm-only path, not a pushed prize. Scheduled prizes were first claimed on 2026-12-21, after commit 688a469 made the pushed lot table match the size of the client's calibration (see "Live results (2026-12-21)" below).
 
 The full chain, every step now observed rather than inferred:
 
 ```
 server pushes 0x038B carrying a replacement OnlineEventParam.param,
-  with version_required = the client's BUILD version (11500 = 1.15)
+  with version_required = the loaded calibration's version (11500 for 0114)
     -> listener at PushMessageManager+76 fires
     -> RegulationDiffHolder::Append queues the 88-byte record
     -> the per-frame applier reloads OnlineEventParam.param in place
     -> row 0, u16 at +2, goes 0 -> 1
     -> chest arm method 0x58E360: stored(0) >= threshold(1) is now FALSE
     -> chest arms and visibly resets
-    -> claim reads ItemLotParam2_SvrEvent[10045500] -> Torch x1
+    -> claim reads ItemLotParam2_SvrEvent[10045500] -> Torch x1 (stock lot)
 ```
 
 Two open items closed by that run: the applier's resource repository **is** the one the chest's
@@ -49,8 +48,7 @@ reconstructed byte-exact in code (`internal/server/game/eventchestparam.go`)
 rather than read from operator-extracted files — no stock copies, no extra
 env vars:
 
-1. `ItemLotParam2_SvrEvent.param` with row `10045500`'s item at `+0x2C` set to
-   the active period's `item` from the schedule file
+1. `ItemLotParam2_SvrEvent.param` built from the stock table for the client's calibration, with row `10045500`'s slots set to the active period's `items` from the schedule file. Calibrations 0101-0113 carry a 28-row, 3876-byte table; 0114 carries a 32-row, 4420-byte table (adds rows 11250, 11260, 11270, 11280 and a second slot in 11030, 11180, 11190, 11200, 11220). `DSO_REGULATION_PUSH_VERSION_REQUIRED` selects the table: below 11500 the 0101-0113 table, 11500 and above the 0114 table (`svrEventLotTableFor`, `eventchestparam.go`). The push log line carries `lot_bytes`.
 2. `OnlineEventParam.param` with row 0's `u16` at `+2` set to `base + index`
 
 **Two pushes, not two entries in one push.** The applier accepts exactly one entry per pass and
@@ -63,6 +61,23 @@ VersionRequired, `regulationpush.go:189-192`), so the holder never moves.
 **The lot is pushed first.** If only one lands, the chest stays shut rather than opening on the
 wrong prize.
 
+At login the server sends three pushes 2 s apart: `regulation.fmg` (obelisk) at 0 s, `ItemLotParam2_SvrEvent.param` at 2 s, `OnlineEventParam.param` at 4 s. All three applied in the same login in four logins on 2026-12-21, so the 2 s gap is sufficient and the chest and obelisk land in one login.
+
+### Live results (2026-12-21)
+
+Client: RPCS3, BLUS41045 v1.00, title screen "Calibrations 1.01", `DSO_REGULATION_PUSH_VERSION_REQUIRED=10100`, server at commit 688a469. Each claim: leave and re-enter the mansion basement, open the event chest (object `10045510`). Claimed prizes:
+
+- Divine Blessing `60105000` ×1 (threshold 3000).
+- Elizabeth Mushroom `60035000` ×3, Wilted Dusk Herb `60060000` ×2 and Poison Stone `61100000` ×5 in one claim (threshold 4000).
+- Twinkling Titanite `61000000` ×2 (threshold 5000).
+- Smooth & Silky Stone `50880000` ×5 (threshold 5001).
+
+The two chests share coordinates: the first open in that session gave the Soul Vessel from the ordinary chest (object `10045500`, lot `10045600`).
+
+Before commit 688a469 the server built only the 0114 lot table. On a 0101 client the 4420-byte lot was discarded (size mismatch with the loaded 3876-byte table) while the 96-byte `OnlineEventParam.param`, the same size in every calibration, applied, so the chest armed and paid its stock Torch.
+
+Boundary re-push works on a connected client. With a dates-mode schedule switching at 19:00, the server logged "event schedule boundary crossed" at 19:00:00.057 and "event schedule re-push" to the online client and sent all three pushes; without a relog the chest paid the new period's prize (Smooth & Silky Stone ×5, threshold 5001), and the obelisk showed the new text after a map reload.
+
 ### The threshold base: `DSO_MAJULA_EVENT_LOCKOUT_COUNTER`
 
 The threshold must exceed the per-object claim counter, and **nothing reports that counter**. It is
@@ -74,6 +89,8 @@ base of 2 was right during bring-up, where 1 was spent on the first live test.)
 
 If the chest stops arming, that counter has caught up with the ladder — raise
 `DSO_MAJULA_EVENT_LOCKOUT_COUNTER`.
+
+Each claim writes the claimed threshold into the counter, so after a server restart the same period stays claimed on that save. A further claim on the same save needs a higher `DSO_MAJULA_EVENT_LOCKOUT_COUNTER` or the next ladder step; the 2026-12-21 claims used 3000, 4000, 5000 and 5001.
 
 **Answered: the counter survives a game restart.** A fixed threshold therefore re-arms the chest
 once ever, not once per boot. NG+ is the only in-period reset; the exact save location remains
@@ -224,7 +241,7 @@ Smooth & Silky Stone ×5, Murakumo) are all trivially expressible as an `ITEM_LO
 the delivery vehicle was almost certainly **a regulation carrying a different row `10045500`** —
 one never obtained.
 
-### Prize quantities (added 2026-12-20)
+### Prize quantities
 
 The weekly prizes carried quantities, and an `ITEM_LOT_PARAM2` row has a per-slot quantity byte at
 `+0x04` (`docs/regulation-format.md` section 8.1). The shipped event lots sit at quantity 1
@@ -233,14 +250,9 @@ certainly wrote that byte along with the item id. The schedule now carries an op
 field per item (default 1, validated 1–255) and the builder writes it to the slot's `+0x04+j`
 byte.
 
-**Not yet live-verified.** The byte's meaning is inferred from the format analysis and the soul-lot
-cross-check (soul lots carry 10/20/30), not from a captured official push — the archived
-calibrations are resting states and the event pushes never travelled through them. Verification recipe:
-point a test schedule at a `quantity: 3` period, push, claim the chest in game, and count the
-items. A count of 3 confirms the reading; a count of 1 means the quantity lives somewhere else and
-the write must be reverted.
+The quantity byte at `+0x04+j` is confirmed by claim on 2026-12-21: Elizabeth Mushroom ×3, Wilted Dusk Herb ×2, Poison Stone ×5, Twinkling Titanite ×2 and Smooth & Silky Stone ×5 each arrived in the scheduled count ("Live results (2026-12-21)" above).
 
-### Multiple items per period (added 2026-12-20)
+### Multiple items per period
 
 The format supports up to ten items per lot row, and the official history carried more than one
 item in some weeks: Poison Stone + Bleed Stone (Jul 1–8 2014), Elizabeth Mushroom + Wilted Dusk
@@ -255,14 +267,7 @@ builder writes each item into its own slot: id at `+0x2C+4j`, quantity at `+0x04
 class `03 01`, the same class as the four 0114 upgrade lots that gained a second enabled slot
 (11030, 11190, 11200, 11220 — each with two slots at weight 1.0).
 
-**The grant-all semantics are inferred, not live-verified.** Class `03` is read as "grant every
-enabled slot" (weights unused in that mode) because weights exist precisely for the class `00`
-rows, and FromSoftware adding a second equal-weight slot as a reward upgrade would otherwise
-dilute the first reward by 50%. Same epistemic tier as the quantity byte. Verification recipe
-(extends the quantity one — one session settles both): point a test schedule at a two-item
-period, push, claim the chest, and count. Two items confirms grant-all; one item means the
-enable/weight fields mean something else and the multi-slot write must be reverted to
-single-item periods.
+A class `03 01` row with several enabled weight-1.0 slots pays every item in one claim, not a weighted single pick: the three-item period (Elizabeth Mushroom ×3, Wilted Dusk Herb ×2, Poison Stone ×5) paid all three in one claim on 2026-12-21 ("Live results (2026-12-21)" above).
 
 **Open question — simultaneous vs sequential for the July weeks.** No source records per-day
 dates for the Poison/Bleed and Elizabeth/Herb weeks: the wikidot table and the official page
@@ -339,8 +344,8 @@ the obvious candidate: `PlayerStatus` field 18 (formerly `play_time_seconds`) re
 not a regulation version (`tasks/live-capture-corpus.md`, `tasks/unknown-fields.md` §5.1,
 `tasks/wire-critical-flags.md` §7; the proto now comments it `calibration_version_copy`). Whether
 field 18 is the calibration copy or an unidentified second field exists is open; the server's
-actual version source is the holder, read at `11500` and configured as
-`DSO_REGULATION_PUSH_VERSION_REQUIRED` (default 11500, `dso.env.example:68`). See the open question in `tasks/regulation-push-038b.md`
+actual version source is the holder's `current_version`, the loaded calibration's version (10100 on a "Calibrations 1.01" client, 11500 on 0114), configured as
+`DSO_REGULATION_PUSH_VERSION_REQUIRED` (`dso.env.example:68` ships 11500, which fits only calibration 0114 clients). See the open question in `tasks/regulation-push-038b.md`
 §"What to send".
 
 Beyond that, **no message carries "already claimed"** — and none needs to. The latch is the
@@ -366,11 +371,7 @@ Then open the chest.
   and the question is closed. `0x038B` becomes only an optimisation (updating without a reboot).
 - **Chest gives Rubbish or a Soul Vessel** → a runtime gate exists, and `0x038B` is next: its payload
   is now fully known, so set `start_at` in the past, `end_at` in the future, and
-  `target_regulation_version` to whatever the client reports in `PlayerStatus`.
-  **[Correction 2026-12-21: the `PlayerStatus` recipe is wrong — field 18 is the
-  `calibration_version` copy (`20200`), not the regulation version, and the applier silently
-  rejects a mismatch. Send the holder's build version (`11500`, read with the debugger); see the
-  open question in `tasks/regulation-push-038b.md` §"What to send".]**
+  `target_regulation_version` to the holder's `current_version`, which is the loaded calibration's version (10100 for "Calibrations 1.01", 11500 for 0114). `PlayerStatus` field 18 is the `calibration_version` copy (`20200`), not this value, and the applier silently rejects a mismatch; see `tasks/regulation-push-038b.md` §"What to send".
 
 Two practical notes for the live test:
 

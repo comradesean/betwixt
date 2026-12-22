@@ -516,7 +516,7 @@ The server sends each toll only to players whose area is the ringing belfry's ma
 
 **Open:** whether FromSoftware also sent tolls to other maps whose script plays a bell. Sinner's
 Rise (`10170000`) plays one for an unfiltered synthetic toll; no captured client was there when a
-real bell rang.
+real bell rang. A partial walk on 2026-12-21 heard the unfiltered toll in Lost Bastille (activity area `101670`, which reports area `10160000`) and not in Forest of Fallen Giants (`10100000`), both matching `bellRegions`. Next: derive each belfry's audible areas from the client binary, then set `bellRegions` per bell.
 
 ## 8. Server pushes — status
 
@@ -532,8 +532,10 @@ real bell rang.
 
 - **Four opcodes are unidentified**: `0x0387`, `0x0388`, `0x038A`, `0x0390` (the last is
   NRLogging-related). None have been observed live.
-- **`pushBreakInRejected` is unverified** — it assumes the alias immediately after
-  `breakInPushID`. A *declined* invasion may not notify the invader. Cheap to test.
+- **`pushBreakInRejected` works for the invader.** The invader's client acts on `0x03BA` (mode 0, the alias immediately after `breakInPushID`) and shows "Unable to find a world to invade" at once (`tasks/remaining-opcodes.md` §F item 1). Open: whether a real host's client sends `RequestRejectBreakInTarget` (`0x03D4`) when it declines; needs two clients.
+- **Faster reconnect after a server restart.** A client that was in game keeps retransmitting on its old reliable-UDP connection with the old token for about 42 s after a restart; logins in that window complete login and auth but open no game session, and the first login after the retransmits stop connects at once. Future work: persist auth tokens and session keys (SQLite) so a restarted server can end stale sessions with an RUDP FIN (opcode `0x06`) or resume them. Whether the client acts on a FIN is untested.
+- **`0x03B5` trigger.** `RequestGetPlayerCharacterList` is answered (§3) but no PS3 client has been seen sending it; opening Player Info from the Champion's Tablet does not send it. Remaining candidate: inspecting another player's sign or phantom, which needs two clients.
+- **Champion's Tablet record name.** The stored power-stone record carries a UTF-16 name; whether it is the PSN online id or the character name is unknown. The one stored entry's name equals its PSN id, so it does not distinguish. Test: a stone offered by a character whose name differs from the PSN id.
 - **Auto-summon range probably includes PHYSICAL distance, and the server ignores it.** Believed real from
   play (2026-08-07); neither the threshold nor the mechanism is known. It is recorded rather than
   dismissed because the data is on the wire and the server discards it: `PlayerLocation.position` is a

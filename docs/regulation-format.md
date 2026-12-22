@@ -50,18 +50,7 @@ All ten manifests are exactly 377 plaintext bytes — the only variable-length t
 (fixed 40 hex chars), the version in the URL (fixed 4 digits) and the two sizes (all 6 digits).
 **CONFIRMED (bytes)**
 
-**No calibration→build mapping exists, and none can be derived.** Nothing in any doc — or in the
-files themselves — connects a calibration number (0101..0114) to a game build (1.01..1.15). The
-only per-calibration version data is the BND4 `+0x18` version string (§7) — disc `00010000`,
-0101/0104 `00010100`, 0107 `00010600`, 0110 `00010810`, 0114 `01001500` — and **five of the ten
-have never been read** (0108, 0109, 0111, 0112, 0113; see `calibration-urls.md`). The manifest's
-`Version` field is 1 in every published calibration and carries no information. Two consequences
-for regulation work: the version a `0x038B` push must target is the client's version, which only
-a debugger read of the holder at `0x1E1D388` produces — see [`regulation-push.md`](regulation-push.md)
-(`tasks/regulation-push-038b.md`, "Unresolved tensions" 3, records that whether this is the build
-number or the loaded regulation's version is unsettled); and the choice of calibration to serve
-and the choice of version gate are **independent knobs** — nothing about a calibration indicates
-the version number its clients will hold.
+**The `0x038B` version gate is the loaded calibration's version.** The holder's `current_version` (`0x1E1D388`), which a push's `version_required` must equal, is the version of the calibration the client has loaded, not the game build, and the title screen shows it as "Calibrations X.YY": calibration 0101 shows "Calibrations 1.01" and holds 10100, calibration 0114 shows "Calibrations 1.15" and holds 11500 (a 1.01 client accepted every push at 10100 on 2026-12-21). The per-calibration version data in the files is the BND4 `+0x18` version string (§7) — disc `00010000`, 0101/0104 `00010100`, 0107 `00010600`, 0110 `00010810`, 0114 `01001500` — and **five of the ten have never been read** (0108, 0109, 0111, 0112, 0113; see `calibration-urls.md`). The manifest's `Version` field is 1 in every published calibration and carries no information. The title-screen values of the other calibrations are unrecorded, so the operator reads "Calibrations X.YY" from the title screen and sets `DSO_REGULATION_PUSH_VERSION_REQUIRED` from it ([`regulation-push.md`](regulation-push.md) §6). The served calibration and the version gate are therefore linked: the gate must match the calibration the client has loaded.
 
 ---
 
@@ -407,6 +396,17 @@ Caveat: the three `9000000x` soul lots have three item slots but four non-zero w
 of the two arrays is offset by one for that mode. Unresolved; irrelevant to the 11xxx lots,
 which are unambiguous. **Open.**
 
+The quantity byte at `+0x04+j` is the item count of slot `j`: pushed chest rows paid Divine Blessing ×1, Twinkling Titanite ×2, Smooth & Silky Stone ×5, and Elizabeth Mushroom ×3 + Wilted Dusk Herb ×2 + Poison Stone ×5. A header `03 01` row with several enabled weight-1.0 slots pays every slot's item in one claim, not one weighted pick. **CONFIRMED (live claims, 2026-12-21)**
+
+`ItemLotParam2_SvrEvent` has two stock shapes, and the client discards a pushed copy whose size differs from the loaded one (§11.2 lists the row differences):
+
+| calibrations | rows | bytes | differs by |
+|---|---|---|---|
+| 0101–0113 (all nine byte-identical) | 28 | 3876 | — |
+| 0114 | 32 | 4420 | adds rows 11250, 11260, 11270, 11280; adds slots to 11030, 11180, 11190, 11200, 11220 |
+
+The server builds both (`svrEventLotTable0101`, `svrEventLotTable0114` in `internal/server/game/eventchestparam.go`, commit 688a469) and `svrEventLotTableFor` picks one from the configured push version (below 11500: 0101–0113; 11500 and above: 0114). Both builds match the stock params extracted from regulation_0101/0113/0114.bin byte for byte.
+
 ### 8.2 RESULT_EVENT_PARAM (24 bytes)
 
 ```
@@ -542,7 +542,7 @@ of the whole inflated BND4 for `11000`, `11180`, `11240`, `11250`, `11280` finds
   by `ResultEventParam` to one (occasionally two or three) result-event rows. Three of them
   (`11090`, `11100`, `11130`) are empty in every version.
 - `10045500` — one guaranteed item `60420000` (**Torch ×1**), unchanged in all ten calibrations.
-  **Confirmed as the mansion event chest (2026-08-06):**
+  **Confirmed as the mansion event chest** (2026-08-06: an armed chest paid this stock Torch; 2026-12-21: pushed prizes written into this row paid out):
 
   Majula is `m10_04_00_00`, and the mansion holds **two chest objects at identical coordinates**,
   both model `o04_0230`, entries #563/#564 of `map\m10_04_00_00\m10_04_00_00.msb`:

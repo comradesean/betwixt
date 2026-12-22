@@ -12,9 +12,7 @@ cited below — is `tasks/regulation-push-038b.md`. The file-format side
 live-verified on this transport today (Majula chest, obelisk); both are
 schedule-driven, and both are the templates to copy.
 
-Everything below was established on a **v1.10 client at build 1.15** (holder reads
-11500). On a different build, every EBOOT address in the cited record must be
-re-derived — see "Unresolved tensions" in `tasks/regulation-push-038b.md`.
+The EBOOT addresses below were established on a **v1.10 client with calibration 0114 loaded** (title screen "Calibrations 1.15", holder reads 11500). The chest, obelisk and boundary re-push were confirmed again on 2026-12-21 on a v1.00 client with calibration 0101 loaded ("Calibrations 1.01", holder 10100). On a different game version, every EBOOT address in the cited record must be re-derived — see "Unresolved tensions" in `tasks/regulation-push-038b.md`.
 
 ---
 
@@ -51,13 +49,7 @@ stamps versions, guards concurrency and logs intent. The pieces, all in
   an env knob**). Logs the whole schedule before sending it ("resource push
   schedule" line: `feature=path@time`) — the server's account of intent is the
   only record that exists, because every client-side failure is silent.
-- **`pushResourceRun()` / `pushRunSpan()`** (`game.go:795-861`) — the one guarded
-  entry into a run per session. Called from the login handler (`boot.go:238-247`)
-  and from `maybeRepushOnScheduleChange()` (`game.go:738-780`), the boundary
-  re-push sweep that fires when the schedule key changes under a connected
-  client. The guard (`runInFlight` + recorded key) makes overlapping runs
-  impossible; a skipped caller keeps its stale key and converges on a later tick.
-  The hold span mirrors the wire spacing plus one gap of margin.
+- **`pushResourceRun()` / `pushRunSpan()`** (`game.go:795-861`) — the one guarded entry into a run per session. Called from the login handler (`boot.go:238-247`) and from `maybeRepushOnScheduleChange()` (`game.go:738-780`), the boundary re-push sweep that fires when the schedule key changes under a connected client. The guard (`runInFlight` + recorded key) makes overlapping runs impossible; a skipped caller keeps its stale key and converges on a later tick. The hold span mirrors the wire spacing plus one gap of margin. The boundary re-push is confirmed live (2026-12-21): with a dates-mode schedule switching at 19:00, the server logged "event schedule boundary crossed" at 19:00:00.057 and "event schedule re-push" for the connected client, sent all three pushes, and without a relog the chest paid the new period's prize and the obelisk showed the new text after a map reload.
 
 A new source gets all of this for free: registration, spacing, guarding,
 re-push-on-boundary, logging.
@@ -181,10 +173,7 @@ file and hope its size matches.
 - **Exact size for PARAMs** (`0x770DE4`); row count and layout are fixed.
 - **≤ 1024 bytes for FMGs** (`0x76A0F0` / `0x76BB30`); the destination is 1024 and is never
   checked — the builder must enforce its own ceiling.
-- **One entry per push, one entry per pass.** The applier accepts a single entry per pass
-  (`0x770438` strictly-greater version test, `0x770454` recompute, `0x77049C` destroy-the-list)
-  and destroys the list even when it rejects the entry. Two pushes in one frame: the second is
-  silently dropped. This is why `sendResourcePushes` spaces them (default 2 s, code-fixed).
+- **One entry per push, one entry per pass.** The applier accepts a single entry per pass (`0x770438` strictly-greater version test, `0x770454` recompute, `0x77049C` destroy-the-list) and destroys the list even when it rejects the entry. Two pushes in one frame: the second is silently dropped. This is why `sendResourcePushes` spaces them (default 2 s, code-fixed). The 2 s gap is sufficient: the three login pushes (`regulation.fmg` at 0 s, `ItemLotParam2_SvrEvent.param` at 2 s, `OnlineEventParam.param` at 4 s) all applied in the same login, observed in four logins on 2026-12-21.
 - **`version_new` ≤ 999999** (`0x770418`), and it is **always sent equal to `version_required`**
   (`regulationPushEntries`, `regulationpush.go`) so the holder never moves and the same config keeps working on
   every later login.
@@ -231,13 +220,7 @@ screen); probe the loaded resource buffer directly via the repository walk (§3)
 or add a temporary debug read. Without one, the feature's docs record the gap; a version bump is
 not evidence of success.
 
-**Version number source.** `VERSION_REQUIRED` must equal the client's build number — 11500 on
-the test client — which only a debugger read of the holder produces; it is configured as
-`DSO_REGULATION_PUSH_VERSION_REQUIRED` (`dso.env.example:68` sets 11500; the code default is 0,
-which passes only while the holder is unseeded). Do **not** look for it on the wire:
-the "client reports `regulation_version` via `0x03B8`" claim is contradicted by the PC corpus
-(`PlayerStatus` field 18 = `20200` = `calibration_version`, 169/169 captures) and is recorded
-as an open question in `tasks/regulation-push-038b.md` §"What to send".
+**Version number source.** `VERSION_REQUIRED` must equal the holder's `current_version`, which is the version of the calibration the client has loaded, not the game build: calibration 0101 gives 10100 and calibration 0114 gives 11500 (the calibration's BND4 stamp at +24 reads `00010100` for 0101/0104, `00010600` for 0107, `00010810` for 0110 and `01001500` for 0114). The game's title screen shows it as "Calibrations X.YY", so the operator reads the value there and sets `DSO_REGULATION_PUSH_VERSION_REQUIRED` from it: "Calibrations 1.01" -> 10100, "Calibrations 1.15" -> 11500. Confirmed 2026-12-21: with 10100 on a "Calibrations 1.01" client every push applied (obelisk text, chest arm, chest prize). The code default is 0, which passes only while the holder is unseeded. The same value selects the chest's lot table (below 11500: calibrations 0101-0113; 11500 and above: 0114; `svrEventLotTableFor`, `eventchestparam.go`). Do **not** look for it on the wire: the "client reports `regulation_version` via `0x03B8`" claim is contradicted by the PC corpus (`PlayerStatus` field 18 = `20200` = `calibration_version`, 169/169 captures) and is recorded as an open question in `tasks/regulation-push-038b.md` §"What to send".
 
 ---
 

@@ -79,12 +79,7 @@ PS3** and is what proved the push transport model.
 - The health restore is the *client's* reaction to the `0x03AA` push. The server only forwards.
 - **The ten-message cap is enforced client-side.** The store has no per-character limit, so a
   modified client could flood the world; the reference has the same hole.
-- **Negative ratings are not representable.** Wiki sources describe DS2 rating as positive *or*
-  negative, but `RequestEvaluateBloodMessage` carries only `online_area_id`, `cell_id` and
-  `message_id` (`proto/DS2_Frpg2RequestMessage.proto:247-251`) and `BloodMessageData` exposes only
-  a `good` counter, so `handleEvaluateBloodMessage` counts every evaluation as praise
-  (`internal/server/game/bloodmessage.go:134-166`). Whether the PS3 client offers a negative rating
-  at all is unverified; one logged payload from a downvote attempt settles it (gap 2).
+- **Negative ratings do not exist on PS3.** Wiki sources describe DS2 rating as positive *or* negative, but the PS3 rating dialog offers only "Rate" (confirmed in game 2026-12-21). `RequestEvaluateBloodMessage` (`0x03AF`, a 15-byte payload live) carries only `online_area_id`, `cell_id` and `message_id` (`proto/DS2_Frpg2RequestMessage.proto:247-251`) and no sign, and `BloodMessageData` exposes only a `good` counter, so `handleEvaluateBloodMessage` counting every evaluation as praise matches the client (`internal/server/game/bloodmessage.go:134-166`). Rating message 100001 moved its stored rating from 2 to 3.
 - `0x03AA`'s message *name* is inferred from the enclosing manager; the *opcode* is certain — a
   directly registered push handler at `0x158ECEC`, not an alias.
 - **`RequestGetAreaBloodMessageList` (`0x03FF`) does not exist here.** Area-wide message queries are
@@ -289,7 +284,7 @@ for free — **except in the belfries, where neither works** (§6).
 | `0x03D3` | `RequestBreakInTarget` | R/R |
 | `0x03D4` | `RequestRejectBreakInTarget` | R/R |
 | `0x03B9` | `PushRequestBreakInTarget` — **confirmed live** | P |
-| `0x03BA` | `PushRequestRejectBreakInTarget` (mode 0) — formula-confirmed, never observed live | P |
+| `0x03BA` | `PushRequestRejectBreakInTarget` (mode 0) — **confirmed live**: the invader's client acts on it | P |
 | `0x0320` | `RequestSendMessageToPlayers` — carries the host's "allow" back to the invader | M / relay |
 | `0x03ED` | `RequestNotifyKillPlayer` | M |
 
@@ -339,10 +334,8 @@ completed between two consoles.
 - **`PushRequestAllowBreakInTarget` is never sent by the server.** The host's client serialises it
   itself and tunnels it through `0x0320`. With that relay unhandled, invasions time out even though
   the break-in push lands. Any invasion-adjacent feature has the same shape.
-- **A declined invasion is untested.** `pushBreakInRejected` sends the role-1 alias, `0x03BA` for
-  mode 0 (`breakin.go:311-325`), overridable with `DSO_BREAKIN_REJECT_PUSH_ID`. If that alias is
-  wrong, a declined invasion silently fails to notify the invader. A minutes-long live test settles
-  it (`tasks/remaining-opcodes.md` §F item 1).
+- **The invader's client acts on `0x03BA`.** `pushBreakInRejected` sends the role-1 alias, `0x03BA` for mode 0 (`breakin.go:311-336`), overridable with `DSO_BREAKIN_REJECT_PUSH_ID` (parsed base 10 only; a hex value silently falls back to the default). Tested 2026-12-21 with `DSO_DEBUG_FORCE_BREAKIN_REJECT=1`, one client and a Cracked Red Eye Orb in Forest of Fallen Giants: the server listed a synthetic target, the client sent `RequestBreakInTarget` (`0x03D3`), the server pushed `0x03BA`, and "Unable to find a world to invade" appeared at once (66 ms from list to push). Control with `DSO_BREAKIN_REJECT_PUSH_ID=956` (`0x03BC`, the dead role-3 slot): the same sequence left the client on "Searching for world to invade" for more than 22 s, ending with the same message only at its own timeout.
+- **A real host's decline is untested.** Whether the host's client sends `RequestRejectBreakInTarget` (`0x03D4`) when it declines an invasion needs two clients (`tasks/remaining-opcodes.md` §F item 1).
 - `0x03ED` is the *killer's* report of a death the victim already reported with `0x03F1`. Counting
   both doubles every PvP death — a capture shows the pair arriving 55 ms apart from two consoles.
   The server does not count `0x03ED` (`TestNotifyKillPlayerDoesNotCount`,
@@ -659,12 +652,7 @@ an **`increment`, not a total**, which is precisely "N Awestones were just offer
 precisely the paging UI the tablet presents. Neither the decompilation nor any wiki says "power
 stone"; the link is this document's inference.
 
-**Status in Lands Betwixt Reborn: Implemented; tablet opened in game.**
-`internal/server/game/ranking.go`, persisted in `power_stone_rankings`, with unit tests. The tablet
-has been opened under RPCS3: its *Confirm* option renders Player Info from the served record, and
-its *Profile* option hangs on a loading spinner because RPCS3 stubs `sceNpLookupNpIdAsync`,
-`sceNpLookupPollAsync` and `sceNpProfileCallGui` — an emulator limitation, not a protocol fault
-(`ranking.go:48-65`, commit 03062ea).
+**Status in Lands Betwixt Reborn: Working; list and Player Info confirmed in game 2026-12-21.** `internal/server/game/ranking.go`, persisted in `power_stone_rankings`, with unit tests. Opening the tablet sends `0x03F8` (record count), `0x03F5` (the player's own ranking) and `0x03F4` (ranking page), and all three are answered. The board's one stored entry (player 100000, character 4, score 50) rendered in the list, and *Confirm* opened its Player Info. Opening Player Info from the tablet sends no `0x03B5` (§14). Its *Profile* option hangs on a loading spinner because RPCS3 stubs `sceNpLookupNpIdAsync`, `sceNpLookupPollAsync` and `sceNpProfileCallGui` — an emulator limitation, not a protocol fault (`ranking.go:48-65`, commit 03062ea).
 
 **Notes**
 
@@ -684,6 +672,7 @@ its *Profile* option hangs on a loading spinner because RPCS3 stubs `sceNpLookup
   submissions carry a 56-byte blob holding a couple of counters and the player's name in UTF-16,
   which the server stores and echoes; the client reads a fixed 50 bytes from it with no length
   check, so the blob stays 56 bytes (`ranking.go:67-73`).
+- **Open: whether the stored name is the PSN online id or the character name.** The one stored entry's 56-byte record carries the UTF-16 name "comradesean", which equals that account's PSN id, so it does not distinguish the two. A stone offered by a character whose name differs from the PSN id settles it.
 
 ---
 
@@ -901,9 +890,10 @@ are persisted and keyed `(player_id, character_id)`.
   `(player_id, character_id)`, empty when none is stored (`handleGetPlayerCharacterList`,
   `internal/server/game/playerdata.go`). All three response fields are required
   (`proto/DS2_Frpg2RequestMessage.proto:1533-1537`); before this handler set them, the empty response
-  failed to marshal and the request went unanswered. The request carries the same three fields,
+  failed to marshal and the request went unanswered; commit 487a1ea sets them. The request carries the same three fields,
   including a `character_data` blob; what the client means by it is unconfirmed by capture, so it
   is logged in full.
+- **The `0x03B5` trigger is unobserved.** The client did not send it during the 2026-12-21 session (two accounts, 25 distinct request types sent, all answered). Ruled out: opening Player Info from the Champion's Tablet (§9). Remaining candidate: inspecting another player's sign or phantom, which needs two clients.
 - **Character ids are slot numbers, not global ids.** `character_id` is the client's local slot, so
   every player has a character 1; characters and the leaderboard are keyed
   `(player_id, character_id)` and persist across restarts (`internal/server/store/migrate.go:50-77`).
@@ -940,11 +930,12 @@ set a persistent world-state flag.
 **Status in Lands Betwixt Reborn: Working.** `bell.go`. Both directions confirmed live 2026-08-06
 (a muted non-participant heard the bell); the recipient filter proven required 2026-08-08. The
 handler parses the payload, logs the ring, and rebroadcasts the toll as `0x03EF` to players whose
-area is the ringing belfry's map (`bellRegions`, `bell.go:313`). Full write-up:
+area is the ringing belfry's map (`bellRegions`, `bell.go:299`). Full write-up:
 `tasks/bell-broadcast.md`.
 
 **Notes**
 
+- **Audible areas: partial walk results.** A test toll (`DSO_BELL_TEST_SECONDS=45`, unfiltered, 2026-12-21) was heard in the Lost Bastille at activity area 101670 (area 10160000, reached from Forest of Fallen Giants) and not heard in Forest of Fallen Giants (10100000) over two tolls; both match `bellRegions`. Area 10160000 therefore covers that part of the Lost Bastille as well as the Servants' Quarters bonfire. The walk stopped there: each bell's audible areas are to be derived from the game binary instead, and `bellRegions` set per bell from that.
 - **`0x03EE` announces a successful belfry defence**, not idle telemetry. The host's client sends
   it after a covenant defender has beaten the host and the lever is pulled; the send is gated on
   EzState script command 130631 (`bell.go:39-47`). Observed live 2026-08-06.
@@ -1030,28 +1021,7 @@ them, and the pre-order weapons (Homunculus Mace, Bound Hand Axe) were separate 
 stats — which is why there is still a real, confirmed Change.org petition asking for the chest to be
 re-run.
 
-**The reference schedule.** `config/schedules/majula-events-schedule.json` is a copy-and-edit
-reference, not auto-loaded; it reproduces the history above. Its dates and items come from the
-official treasurebox page (the Wayback 2014-07-30 capture of `contents.png`) and the wikidot table.
-The official page published item *names*, never ids, so every id in the file was name-matched
-against `docs/item-ids-0114.md` (calibration 0114) and carries that provenance, not official-page
-provenance; the only live-claim-verified id in the repo is the Torch, `60420000`. Every announced
-slot started 14:00 JST except the Feb-2015 finale (18:00). The Murakumo week is the only period
-with an official explicit end (Jul 31 23:59 JST); the official page listed it under a "Secret
-Item" slot with effect parameters identical to the real weapon — a pure cosmetic reskin. The
-Blacksteel week ran ~2 days past its announced end and the file seeds the observed end. A Nov-25
-2014 Great Club announcement was reverted before it ever ran, so the file needs no entry for it.
-Prize quantities (×2–×5) live in the lot row's per-slot quantity byte (`+0x04`;
-`docs/regulation-format.md` section 8.1) and each item's `quantity` field — the full list,
-including Smooth & Silky Stone ×5, is in `tasks/majula-event-chest.md`; the byte's meaning is
-inferred from the format analysis and the soul-lot cross-check, not from a captured official
-push, so the verification recipe there is still open. Some official weeks carried more than one
-item: the file's `items` array (1–10 entries per period) writes each into its own lot-row slot,
-and the finale seeds all four reskins (a player video shows them looted from the same chest).
-Whether the two July weeks were simultaneous or sequential pushes is unresolved — no source
-records per-day dates — and the multi-slot grant is inferred, not live-verified; both caveats
-and the verification recipe live in `tasks/majula-event-chest.md`. Obelisk provenance lives in
-`docs/worn-writing.md`.
+**The reference schedule.** `config/schedules/majula-events-schedule.json` is a copy-and-edit reference, not auto-loaded; it reproduces the history above. Its dates and items come from the official treasurebox page (the Wayback 2014-07-30 capture of `contents.png`) and the wikidot table. The official page published item *names*, never ids, so every id in the file was name-matched against `docs/item-ids-0114.md` (calibration 0114) and carries that provenance, not official-page provenance. Six of those ids are confirmed by live claims (2026-12-21): Divine Blessing `60105000`, Elizabeth Mushroom `60035000`, Wilted Dusk Herb `60060000`, Poison Stone `61100000`, Twinkling Titanite `61000000` and Smooth & Silky Stone `50880000`. Every announced slot started 14:00 JST except the Feb-2015 finale (18:00). The Murakumo week is the only period with an official explicit end (Jul 31 23:59 JST); the official page listed it under a "Secret Item" slot with effect parameters identical to the real weapon — a pure cosmetic reskin. The Blacksteel week ran ~2 days past its announced end and the file seeds the observed end. A Nov-25 2014 Great Club announcement was reverted before it ever ran, so the file needs no entry for it. Prize quantities (×2–×5) live in the lot row's per-slot quantity byte (`+0x04`; `docs/regulation-format.md` section 8.1) and each item's `quantity` field; the full list, including Smooth & Silky Stone ×5, is in `tasks/majula-event-chest.md`. Some official weeks carried more than one item: the file's `items` array (1–10 entries per period) writes each into its own lot-row slot, and the finale seeds all four reskins (a player video shows them looted from the same chest). Whether the two July weeks were simultaneous or sequential pushes is unresolved, because no source records per-day dates. Obelisk provenance lives in `docs/worn-writing.md`.
 
 **Opcodes**
 
@@ -1072,9 +1042,7 @@ and the verification recipe live in `tasks/majula-event-chest.md`. Obelisk prove
   `end_at`**. That shape match is the implementation: chest and obelisk content is driven from the
   schedule file named by `DSO_SCHEDULE_FILE` over `0x038B`;
   `config/schedules/majula-events-schedule.json` is the shipped reference.
-- `0x038B` is **confirmed to parse and to apply**: the client special-cases it, calls
-  `ParseFromArray`, and replaces the resource in the running client. Confirmed live 2026-08-06 —
-  the chest was armed and paid out.
+- `0x038B` is **confirmed to parse and to apply**: the client special-cases it, calls `ParseFromArray`, and replaces the resource in the running client. Confirmed live 2026-12-21: scheduled prizes paid out of the chest and the obelisk text changed. The 2026-08-06 claim that paid a Torch was the arm-only path: the pushed lot was discarded on the size check (below), and the Torch `60420000` is the stock content of row 10045500.
 - **The chest is not a calibration problem.** Calibration 0114 — the only payload that changes
   `ItemLotParam2_SvrEvent.param` — installed successfully and the chest stayed empty. The lots are in
   the client's regulation and nothing appears, so something must *select* an active lot: the
@@ -1088,6 +1056,12 @@ and the verification recipe live in `tasks/majula-event-chest.md`. Obelisk prove
 - **Operator note — the chest re-arms at map load.** The arm method may fire only when the chest's
   object is registered at area load, so a fresh push does not refresh a player already standing in
   the room: the player must leave and return.
+- **Scheduled prizes pay out, with quantities and multi-item claims.** Confirmed live 2026-12-21 on a calibration 1.01 client, each claim made by leaving and re-entering the mansion basement and opening the event chest: Divine Blessing ×1 (threshold 3000); Elizabeth Mushroom ×3, Wilted Dusk Herb ×2 and Poison Stone ×5 in one claim (threshold 4000); Twinkling Titanite ×2 (threshold 5000); Smooth & Silky Stone ×5 (threshold 5001). The per-slot quantity byte is read as the item count, and a `03 01` row with several enabled weight-1.0 slots pays every item in one claim, not one weighted pick.
+- **The lot table must match the client's calibration.** `ItemLotParam2_SvrEvent` is 28 rows / 3876 bytes in calibrations 0101-0113 and 32 rows / 4420 bytes in 0114, and the client discards a pushed param whose size differs from the loaded one. The 96-byte `OnlineEventParam` is the same size in every calibration, so a wrong-size lot still arms the chest, which then pays its stock Torch. `svrEventLotTableFor` picks the table from `DSO_REGULATION_PUSH_VERSION_REQUIRED` (below 11500: 0101-0113; 11500 and above: 0114), and the push log line carries `lot_bytes` (`internal/server/game/eventchestparam.go`, commit 688a469). `docs/regulation-format.md` section 8.1 lists the row differences.
+- **Majula has two chests at the same coordinates:** the ordinary chest (lot 10045500 in `ItemLotParam2`, a Soul Vessel) and the event chest (object 10045510, which reads `ItemLotParam2_SvrEvent` row 10045500). On 2026-12-21 the first open gave the Soul Vessel from the ordinary chest.
+- **A claim writes the threshold into the per-object counter.** The next server start on the same save needs a higher `DSO_MAJULA_EVENT_LOCKOUT_COUNTER` (or the next ladder step) for the chest to arm again.
+- **Chest and obelisk land in one login.** The three login pushes (`regulation.fmg` at 0 s, `ItemLotParam2_SvrEvent.param` at 2 s, `OnlineEventParam.param` at 4 s; `RegulationPushGapSeconds` = 2) all applied in the same login, in four logins out of four.
+- **Schedule boundaries re-push to connected clients.** With a dates-mode schedule switching at 19:00, the server logged "event schedule boundary crossed" at 19:00:00.057 and "event schedule re-push" for the online client and sent all three pushes; without a relog the chest paid the new period's prize (Smooth & Silky Stone ×5, threshold 5001) and the obelisk showed the new text after a map reload.
 
 ---
 
@@ -1138,9 +1112,7 @@ Everything below is something a DS2 player can observe or do that **no opcode in
    Way of Blue was the most visibly broken covenant in the original release; the answer separates a
    client bug from a server policy.
 
-2. **Negative blood-message ratings.** `RequestEvaluateBloodMessage` has no field for a rating sign
-   and the handler always increments (§1). Whether the PS3 client offers a negative rating at all
-   is unverified; one logged payload settles it.
+2. **Negative blood-message ratings do not exist on PS3.** The rating dialog offers only "Rate", and `RequestEvaluateBloodMessage` carries no sign, so the handler's always-increment matches the client (§1). Not a gap; the entry keeps its number because gaps 3-5 are cited by number elsewhere in this document.
 
 3. **Where announcements render.** The server answers `0x03EC` with empty lists, and non-empty
    content has never been sent (§12). A live-test gap.
@@ -1176,7 +1148,7 @@ Everything below is something a DS2 player can observe or do that **no opcode in
   2026-08-06 (`matchingarea.go`). `0x0387`/`0x0388`/`0x038A` are not involved.
 - **The Majula event chest** is two param edits (the `ItemLotParam2_SvrEvent` lot row and the
   `OnlineEventParam` claim threshold) pushed over `0x038B`, driven by the event schedule (§17,
-  `eventchest.go`). Confirmed live 2026-08-06: the chest armed and paid out.
+  `eventchest.go`). Confirmed live 2026-12-21: scheduled prizes, quantities and multi-item claims paid out.
 - **Arena map selection** is negotiated peer-to-peer and never reaches the server. Five captured
   `RequestRegisterQuickMatch` payloads from different statues are byte-identical, MatchingParameter
   included, and the only relayed client-to-client message (`0x0320`) carries a NexusRevolution2

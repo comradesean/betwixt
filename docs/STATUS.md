@@ -42,14 +42,15 @@ stretch.
 | Reliable-UDP under load | Working | 3-minute fight, no stalls; NACK-driven retransmit |
 | Covenant auto-summons (3 opcodes) | Working | Bell Keeper summon confirmed live, push id `0x03CC` |
 | Duelling arenas (6 opcodes) | Working | A full duel completed at Undead Purgatory |
-| Champion's Tablet ranking (4 opcodes) | Implemented | Unit-tested; persisted |
+| Champion's Tablet ranking (4 opcodes) | Working | Opening the tablet sends `0x03F8`, `0x03F5` and `0x03F4`, all answered; the stored entry (written in 2026-08) is listed and Confirm opens its Player Info (2026-12-21). Registration was not re-tested on 2026-12-21. Profile hangs on RPCS3's NP stubs |
 | Keepalive + bandwidth (4 opcodes) | Implemented | `ServerPing` is answered |
 | Telemetry notifies (8 opcodes) | Implemented | Kill/purchase counters persisted |
 | Serving calibrations | Working | Client applied served regulation_0107 and 0113; stored copy matches byte for byte |
 | Reading FromSoftware's live servers | Working | Session keys extracted from the PC client; 25,851 messages in 49 buckets from 79 captures in three batches, every response paired to its request; 39 placeholder fields identified (`tasks/live-capture-corpus.md`) |
-| Live regulation push (`0x038B`) | Working | Replaces a param or FMG in the running client, applied next frame, no restart |
-| The Majula event chest | Working | Armed by a pushed `OnlineEventParam`; it reset and paid out |
-| The Majula obelisk | Working | Displays pushed text; the key is the bare `regulation.fmg`, found in live memory |
+| Live regulation push (`0x038B`) | Working | Replaces a param or FMG in the running client, applied next frame, no restart. The three login pushes (obelisk text, chest lot, chest arm) all apply in one login, 2 s apart; a schedule boundary re-pushes to a connected client without a relog (2026-12-21) |
+| The Majula event chest | Working | Armed by a pushed `OnlineEventParam`; scheduled prizes, quantities and multi-item claims confirmed (2026-12-21); the pushed lot table matches the size of the client's calibration (commit 688a469) |
+| The Majula obelisk | Working | Displays pushed text; the key is the bare `regulation.fmg`, found in live memory; a later push in the same session replaces the text |
+| Invasion rejected push (`0x03BA`) | Working | Ends the invader's search at once with "Unable to find a world to invade" (forced by `DSO_DEBUG_FORCE_BREAKIN_REJECT`, 2026-12-21); a real host declining is untested |
 | Belfry bell toll | Working | A toll does not cross between Luna and Sol (0 of 6). The client reads none of the message; the server's choice of recipients is the only filter. Reach beyond the belfry maps is open |
 | Persistence (SQLite) | Working | Messages, counters, players, characters, rankings survive restart |
 | Stable player ids | Working | Same PSN account keeps its id across restarts |
@@ -121,15 +122,9 @@ wins for PS3. Most dangerous divergence: BreakIn pushes are `0x03B9`–`0x03C8`,
 message is unanswered; it silently retries instead. The Message menu appeared broken purely because an
 unanswered `RequestCreateGhostData` was outstanding.
 
-**A server restart invalidates every auth token.** The registry is in memory, so a client mid-session
-spins on `unknown or expired auth token`; backing out to the menu and re-entering online mode recovers
-it, retrying in place does not. A restart drops both clients at once and, from the game, looks like a
-crash in whatever feature was running: one restart produced a false Mirror Knight bug report for a
-summon that had worked two minutes earlier. Before restarting, check the server log for peers active
-in the last minute and let them finish.
+**A server restart invalidates every auth token.** The registry is in memory. A client that was in game keeps its old reliable-UDP connection and retransmits with the old token for about 42 s (backoff 0.4, 0.4, 0.8, 1.6 and 3.2 s, then every 5 s); the server rejects each datagram with `unknown or expired auth token`, logged at debug level. A login during that window completes login and auth and receives a new token, but the client sends no UDP with it, so no game session opens. The first login after the old retransmits stop opens the game session at once, from a new UDP port. After a restart, going online fails for about 45 s, and retrying before then does not help. A restart drops every client at once and, from the game, looks like a crash in whatever feature was running: one restart produced a false Mirror Knight bug report for a summon that had worked two minutes earlier. Before restarting, check the server log for peers active in the last minute and let them finish.
 
-**Run the server from WSL, not Windows.** Windows cannot bind TCP on the LAN address for any port; WSL
-shares the same IP and works (`README.md`, "On Windows, run it from WSL").
+**The server runs natively on Windows.** Login (TCP 50011), auth (TCP 50000) and game (UDP 50010) bind `0.0.0.0` by default (`DSO_SERVER_BIND_ADDRESS`); the bootstrap HTTP service binds the advertise address on port 80. Windows Firewall must allow TCP 80, 50000 and 50011 and UDP 50010. Windows often holds UDP 53 itself (svchost, Internet Connection Sharing), so set `DSO_DNS=0` under RPCS3, which redirects the hostnames itself.
 
 **Read the contents of a global out of live memory; do not chase pointers in the binary.** This
 compiler reaches globals through anchor registers (`lwz r30,-29428(r2)`, then `lwz rX,-32668(r30)`),
@@ -171,23 +166,21 @@ Three behaviours make a working delivery look broken:
 Version stamps, read from BND4+24: disc `00010000`, 0101/0104 `00010100`, 0107 `00010600`,
 0110 `00010810`, 0114 `01001500`.
 
+The `0x038B` version gate (the holder's `current_version`) equals the version of the calibration the client has loaded, not the game build. A client whose title screen reads "Calibrations 1.01" holds 10100; a client on calibration 0114 ("Calibrations 1.15") holds 11500. With `DSO_REGULATION_PUSH_VERSION_REQUIRED=10100`, every push applied on a 1.01 client (2026-12-21).
+
 **Known ceiling:** 0114 downloads in full and then crashes RPCS3 on a `BLUS41045_v01.00` install.
 It is an April 2015 payload in a different stamp format and expects a matching title update.
 Nothing is written when it fails, so the install survives.
 
-**The event-item chest works (2026-08-06).** It is not a calibration problem, an event flag or an
-opcode. The chest's arm method reads a `u16` threshold from `OnlineEventParam` row 0 and refuses to arm
-while the per-object claim counter is `>=` it. That row is sixteen zero bytes in every published
-regulation, so `0 >= 0` held and the chest never opened.
+**The event-item chest works.** It is not a calibration problem, an event flag or an opcode. The chest's arm method reads a `u16` threshold from `OnlineEventParam` row 0 and refuses to arm while the per-object claim counter is `>=` it. That row is sixteen zero bytes in every published regulation, so `0 >= 0` held and the chest never opened.
 
-Raising the threshold over `0x038B` armed it: the chest visibly reset and paid out its Torch. The claim
-writes the threshold back into the counter, so each bump reopens it exactly once; that is the weekly
-rotation, and the server drives it from the event schedule (`DSO_SCHEDULE_FILE`,
-`internal/server/game/eventchest.go`). See `tasks/majula-event-chest.md`.
+Raising the threshold over `0x038B` arms it (2026-08-06). The claim writes the threshold back into the counter, so each bump reopens it exactly once; that is the weekly rotation, and the server drives it from the event schedule (`DSO_SCHEDULE_FILE`, `internal/server/game/eventchest.go`). Because a claim stays in the save's counter, a later restart on the same save needs a higher `DSO_MAJULA_EVENT_LOCKOUT_COUNTER` or the next ladder step. See `tasks/majula-event-chest.md`.
 
-The official event page published prize names, never ids. Every historical prize name-matches
-`docs/item-ids-0114.md`; that is repo-derived provenance, not the official page's. The Torch `60420000`
-is the only id verified by a live claim.
+The prize is row 10045500 of `ItemLotParam2_SvrEvent`, pushed alongside. The client discards a pushed param whose size differs from the loaded one, and the table has two stock shapes: calibrations 0101-0113 have 28 rows / 3876 bytes (byte-identical across all nine), 0114 has 32 rows / 4420 bytes (adds rows 11250, 11260, 11270 and 11280, and slots in 11030, 11180, 11190, 11200 and 11220). The server builds the table that matches `DSO_REGULATION_PUSH_VERSION_REQUIRED` (below 11500: the 0101-0113 shape; 11500 and above: 0114), byte-identical to the stock params, and logs `lot_bytes` (commit 688a469). Before that commit only the 0114 table existed, so on a 0101 client the lot was discarded while the 96-byte `OnlineEventParam` (the same size in every calibration) applied: the 2026-08-06 claim that paid a Torch was the arm-only path, and Torch `60420000` is the stock content of row 10045500.
+
+Scheduled prizes paid out live on a 1.01 client (2026-12-21), each claim made by leaving and re-entering the mansion basement and opening the event chest: Divine Blessing `60105000` x1; Elizabeth Mushroom `60035000` x3, Wilted Dusk Herb `60060000` x2 and Poison Stone `61100000` x5 in one claim; Twinkling Titanite `61000000` x2; Smooth & Silky Stone `50880000` x5. The per-slot quantity byte at row `+0x04+j` is correct, and a `03 01` row with several enabled weight-1.0 slots pays every item in one claim rather than picking one. Majula has two chests at the same coordinates: the ordinary one (`ItemLotParam2` lot 10045500, a Soul Vessel) and the event one (object 10045510, which reads `ItemLotParam2_SvrEvent` row 10045500).
+
+The official event page published prize names, never ids. Every historical prize name-matches `docs/item-ids-0114.md`; that is repo-derived provenance, not the official page's. The ids verified by a live claim are Divine Blessing `60105000`, Elizabeth Mushroom `60035000`, Wilted Dusk Herb `60060000`, Poison Stone `61100000`, Twinkling Titanite `61000000` and Smooth & Silky Stone `50880000`; the rest rely on the name match.
 
 ## The random-disconnect bug
 
@@ -249,22 +242,18 @@ session.
 
 ## Open questions
 
-- **The declined-invasion push.** `pushBreakInRejected` sends `breakInPushIDFor(mode, 1)`
-  (`internal/server/game/breakin.go:311-326`), `0x03BA` for mode 0 — formula-derived, never observed
-  live (`tasks/remaining-opcodes.md` §F); `DSO_BREAKIN_REJECT_PUSH_ID` overrides it. A declined
-  invasion may not notify the invader.
 - **Four unidentified opcodes**: `0x0387`, `0x0388`, `0x038A`, `0x0390` (see "What remains").
 - **`start_at`/`end_at` in `0x038B`.** No reader was found in the applier module, but that search could
   not have seen an address-taken comparison, so the fields are unresolved rather than dead. The server
   sends the client's own 2000-01-01 / 2100-01-01 sentinels (`regulationpush.go:23-49`).
-- **What 11500 is.** The `0x038B` version gate must equal the holder's `current_version`, which reads
-  11500 on the test client (1.15 in the game's menu), read out of memory with the RPCS3 debugger.
-  Whether that is the build number or the loaded regulation's version is unsettled
-  (`tasks/regulation-push-038b.md`, "Unresolved tensions" 3). Nothing in the protocol reports it, and
-  the calibration manifest's `Version` field is 1 in every published manifest.
+- **The Champion's Tablet record name.** The 56-byte record carries a UTF-16 name, and it is open whether that is the PSN online id or the character name: the one stored entry's name, "comradesean", equals its PSN id. Settling it needs a stone offered by a character whose name differs from the PSN id.
+- **What sends `0x03B5` (`RequestGetPlayerCharacterList`).** The 2026-12-21 session sent 25 request types and not this one; opening Player Info from the Champion's Tablet does not send it. The remaining candidate is inspecting another player's sign or phantom, which needs two clients.
+- **One login failure after a regulation download.** Once after a cold boot the client fetched `regulation_0101.bin` (674,992 bytes; normally it fetches only `contents_0101.bin`), then completed login and auth twice with no game session; the third attempt connected. The server logged at info level, so whether the client sent UDP is unknown. Seen once.
 
 ## Settled
 
+- **The declined-invasion push.** `0x03BA` (BreakIn role 1, mode 0) is acted on by the invader's client (2026-12-21). With `DSO_DEBUG_FORCE_BREAKIN_REJECT=1`, one client using a Cracked Red Eye Orb in Forest of Fallen Giants was offered the synthetic target, sent `RequestBreakInTarget` (`0x03D3`), received `0x03BA` 66 ms after the list, and showed "Unable to find a world to invade" at once. With `DSO_BREAKIN_REJECT_PUSH_ID=956` (`0x03BC`) the client kept "Searching for world to invade" for more than 22 s and showed the same message only at its own timeout. Untested: whether a real host's client sends `RequestRejectBreakInTarget` (`0x03D4`) when it declines; that needs two clients.
+- **The `0x038B` version gate is the loaded calibration's version.** The holder's `current_version` reads 10100 on a client whose title screen shows "Calibrations 1.01" and 11500 on one that loaded calibration 0114 ("Calibrations 1.15"); it is not the game build. `DSO_REGULATION_PUSH_VERSION_REQUIRED=10100` applied every push on the 1.01 client (2026-12-21). Nothing in the protocol reports the value, and the calibration manifest's `Version` field is 1 in every published manifest, so the operator reads it from the title screen.
 - **Push transport.** The PC model — opcode `0x0320`, `msg_index 0xFFFFFFFF`, identity in the first
   protobuf field — is correct on PS3: a rating notification arrived live and summon brokering works.
   Decompilation did not settle this; the live test did.
@@ -325,23 +314,14 @@ What is left is verification and depth. Mirror Knight and the duelling arenas bo
 2026-08-05 (commits 44e701f, a3fdce6), and covenant auto-summons are confirmed for all three covenants
 (`docs/features.md` §6).
 
-1. **Live-test a declined invasion.** `pushBreakInRejected` sends `0x03BA` for mode 0
-   (`breakin.go:311-326`), never observed. Minutes of play.
+1. **Live-test a real host declining an invasion.** The rejection push works when forced (see "Settled"); with two clients, check that a declining host sends `RequestRejectBreakInTarget` (`0x03D4`) and that the invader receives `0x03BA`.
 2. **Finish matchmaking.** Sign listings are unfiltered; physical distance (`PlayerLocation.position`
    rides in every heartbeat and nothing reads it) is unused; and the Blue Sentinel tier window is
    disputed — the code uses 5/4 (`matchmaking.go:631`), sources split between 5/4 and 7/6, and the
    window is untested live (`tasks/remaining-features.md`, "Confidence in the numbers").
-3. **Finish the bell-region walk.** One login with `DSO_BELL_TEST_SECONDS` set: the synthetic toll is
-   unfiltered by design, so walking one character through every map and noting where a bell sounds
-   gives the complete client-side set in a single pass. Known so far: Belfry Luna, Iron Keep/Belfry
-   Sol and Sinner's Rise. `bellRegions` (`bell.go:313-316`) sends each toll to its own belfry map only,
-   so the filter is probably too narrow (`tasks/bell-broadcast.md`).
-4. **Watch the chest and the obelisk land in one login.** Both are confirmed individually, never
-   together. The applier accepts one entry per pass and destroys the rest, so the three login pushes
-   go out two seconds apart — reasoned from the disassembly (`0x770454` recomputes `cr4` after each
-   accept) and unit-tested, not yet observed on a client. If only one takes, widen
-   `RegulationPushGapSeconds` (`internal/config/config.go:259`; set in code, not by the environment).
-5. **Probe the four unidentified opcodes with `0x038C`.** Send it once with short periods and watch the
+3. **Derive each bell's audible areas from the client binary** rather than walking every map, then set `bellRegions` (`bell.go:299-302`) per bell from that set (`tasks/bell-broadcast.md`). The partial walk with the unfiltered test toll (`DSO_BELL_TEST_SECONDS=45`) heard it in Lost Bastille (area 10160000, activity area 101670, reached from Forest of Fallen Giants) and not in Forest of Fallen Giants (10100000) over two tolls; both match `bellRegions`. Lost Bastille reports area 10160000, previously recorded only for the Servants' Quarters bonfire. Known audible so far: Belfry Luna, Iron Keep/Belfry Sol, Sinner's Rise and Lost Bastille.
+4. **Probe the four unidentified opcodes with `0x038C`.** Send it once with short periods and watch the
    log for `game: no handler, not replying` on `0x0387`/`0x0388`/`0x038A`/`0x0390`
    (`tasks/remaining-opcodes.md` §C). The v1.10 warp-screen population hint is not one of them: it is
    `0x03FA` `RequestGetRightMatchingArea`, implemented in `matchingarea.go`.
+5. **Persist auth tokens and session keys** (SQLite) so a restarted server can end stale sessions with an RUDP FIN (opcode `0x06`) or resume them, instead of leaving clients to wait out the old connection for about 45 s after a restart. Whether the client acts on a FIN is untested.
